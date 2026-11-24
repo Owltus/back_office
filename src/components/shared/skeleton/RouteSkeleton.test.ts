@@ -1,8 +1,11 @@
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import {
   SHELL_VARIANT,
   VARIANTES_DIVERGENTES,
+  joursDuMois,
   paramsClasseur,
   skeletonVariant,
 } from '#/components/shared/skeleton/RouteSkeleton.tsx'
@@ -11,82 +14,153 @@ import type { SkeletonVariant } from '#/components/shared/skeleton/RouteSkeleton
 /*
  * L'application est une SPA dont le shell HTML est PRÉRENDU UNE SEULE FOIS puis
  * servi tel quel pour toutes les routes (rewrite Vercel vers `_shell.html`).
- * Vérifié en production le 2026-09-14 : le HTML servi sur /pdj et sur /profil a
- * la MÊME empreinte.
  *
  * Conséquence : tout ce qui dépend du chemin au PREMIER rendu client fait
  * diverger le DOM de celui déjà affiché, et React lève une erreur d'hydratation
- * (#418).
- *
- * ⚠ CE QUI A CHANGÉ LE 2026-09-23. Jusque-là, /pdj, /repjour, /caisse et les
- * autres boards partageaient tous la variante `board`, donc celle du shell —
- * et un test vérifiait cette égalité. Elle n'est PLUS vraie, délibérément : ces
- * pages ont désormais leur propre silhouette, parce que la variante unique
- * dessinait 789 px sur toutes les pages contre 1 243 px de contenu réel sur
- * /pdj (+58 %, mesuré).
- *
- * Ce n'est pas un retour du bug d'hydratation, et c'est le point à ne pas
- * confondre : la protection n'a JAMAIS été « toutes les pages ont la même
- * variante », c'est `AppAuthGate` qui force `SHELL_VARIANT` tant que
- * `hydrated` est faux. La divergence n'existe qu'APRÈS l'hydratation, quand le
- * DOM prérendu n'est plus l'autorité.
+ * (#418). La protection réelle : `AppAuthGate` force `SHELL_VARIANT` tant que
+ * l'authentification n'a pas rendu la main. Ce fichier mesure donc ce qui
+ * DIVERGE APRÈS hydratation, et s'assure que chaque route a une décision.
  */
-describe('skeletonVariant', () => {
-  it('donne à chaque page sa propre silhouette', () => {
-    expect(skeletonVariant('/profil')).toBe('profil')
-    expect(skeletonVariant('/comptes')).toBe('comptes')
-    expect(skeletonVariant('/pdj')).toBe('pdj')
-    expect(skeletonVariant('/repjour')).toBe('repjour')
-    expect(skeletonVariant('/caisse')).toBe('caisse')
-    expect(skeletonVariant('/literie')).toBe('literie')
-    expect(skeletonVariant('/classeur')).toBe('classeur')
-    expect(skeletonVariant('/classeur/1/2/document/3')).toBe('classeur')
-  })
 
-  it('range les analytiques AVANT leur page mère', () => {
-    // L'ordre des tests dans `skeletonVariant` compte : sans lui,
-    // `/pdj/analytique` tomberait sur la silhouette du board PDJ (six tableaux
-    // par étage) au lieu de celle d'une analytique (cartes + tableau + graphes).
-    expect(skeletonVariant('/pdj/analytique')).toBe('analytique')
-    expect(skeletonVariant('/repjour/analytique')).toBe('analytique')
-    expect(skeletonVariant('/caisse/analytique/2026/9')).toBe('analytique')
-    expect(skeletonVariant('/parking/analytique/2026/9')).toBe('analytique')
-  })
+/**
+ * Famille attendue pour CHAQUE fichier de `src/routes/`. Le chemin d'échantillon
+ * est une URL réelle de la route. Une route ajoutée sans ligne ici fait échouer
+ * le test « toutes les routes sont listées » : c'est voulu, il faut décider de
+ * sa silhouette.
+ */
+const ROUTES: Record<
+  string,
+  { chemin: string; recherche?: string; famille: SkeletonVariant }
+> = {
+  'affichage.tsx': { chemin: '/affichage', famille: 'affichage' },
+  'caisse.tsx': { chemin: '/caisse', famille: 'caisse' },
+  'caisse/analytique.$year.$month.tsx': {
+    chemin: '/caisse/analytique/2026/9',
+    famille: 'analytique',
+  },
+  'caisse/analytique.index.tsx': {
+    chemin: '/caisse/analytique',
+    famille: 'analytique',
+  },
+  'caisse/index.tsx': { chemin: '/caisse', famille: 'caisse' },
+  'classeur.tsx': { chemin: '/classeur', famille: 'classeur' },
+  'classeur/index.tsx': { chemin: '/classeur', famille: 'classeur' },
+  'classeur/$classeurId.tsx': { chemin: '/classeur/1', famille: 'classeur' },
+  'classeur/$classeurId/index.tsx': {
+    chemin: '/classeur/1',
+    famille: 'classeur',
+  },
+  'classeur/$classeurId/$chapterId.tsx': {
+    chemin: '/classeur/1/2',
+    famille: 'classeur',
+  },
+  'classeur/$classeurId/$chapterId/index.tsx': {
+    chemin: '/classeur/1/2',
+    famille: 'classeur',
+  },
+  'classeur/$classeurId/$chapterId/document.$id.tsx': {
+    chemin: '/classeur/1/2/document/3',
+    famille: 'classeur',
+  },
+  'classeur/$classeurId/$chapterId/intercalaire.$id.tsx': {
+    chemin: '/classeur/1/2/intercalaire/3',
+    famille: 'classeur',
+  },
+  'classeur/$classeurId/$chapterId/signature.$id.tsx': {
+    chemin: '/classeur/1/2/signature/3',
+    famille: 'classeur',
+  },
+  'classeur/$classeurId/$chapterId/suivi.$id.tsx': {
+    chemin: '/classeur/1/2/suivi/3',
+    famille: 'classeur',
+  },
+  'comptes.tsx': { chemin: '/comptes', famille: 'comptes' },
+  'easter-eggs.tsx': { chemin: '/easter-eggs', famille: 'easter-eggs' },
+  'facturation/galaxie.tsx': {
+    chemin: '/facturation/galaxie',
+    famille: 'facturation-galaxie',
+  },
+  'facturation/index.tsx': { chemin: '/facturation', famille: 'facturation' },
+  'gestion.tsx': { chemin: '/gestion', famille: 'gestion' },
+  'index.tsx': { chemin: '/', famille: 'board' },
+  'literie.tsx': { chemin: '/literie', famille: 'literie' },
+  'literie/index.tsx': { chemin: '/literie', famille: 'literie' },
+  'login.tsx': { chemin: '/login', famille: 'board' },
+  'parking.tsx': { chemin: '/parking', famille: 'parking' },
+  'parking/analytique.$year.$month.tsx': {
+    chemin: '/parking/analytique/2026/9',
+    famille: 'analytique',
+  },
+  'parking/analytique.index.tsx': {
+    chemin: '/parking/analytique',
+    famille: 'analytique',
+  },
+  'parking/index.tsx': { chemin: '/parking', famille: 'parking' },
+  'pdj.tsx': { chemin: '/pdj', famille: 'pdj' },
+  'pdj/analytique.$year.$month.tsx': {
+    chemin: '/pdj/analytique/2026/9',
+    famille: 'analytique',
+  },
+  'pdj/analytique.index.tsx': {
+    chemin: '/pdj/analytique',
+    famille: 'analytique',
+  },
+  'pdj/index.tsx': { chemin: '/pdj', famille: 'pdj' },
+  'planning.tsx': { chemin: '/planning', famille: 'planning-mois' },
+  'planning/besoins.tsx': {
+    chemin: '/planning/besoins',
+    famille: 'planning-reglages',
+  },
+  'planning/equipe.tsx': {
+    chemin: '/planning/equipe',
+    famille: 'planning-equipe',
+  },
+  'planning/horaires.tsx': {
+    chemin: '/planning/horaires',
+    famille: 'planning-reglages',
+  },
+  'planning/index.tsx': { chemin: '/planning', famille: 'planning-mois' },
+  'planning/postes.tsx': {
+    chemin: '/planning/postes',
+    famille: 'planning-reglages',
+  },
+  'profil.tsx': { chemin: '/profil', famille: 'profil' },
+  'rapro.tsx': { chemin: '/rapro', famille: 'rapro' },
+  'rapro/analytique.$year.$month.tsx': {
+    chemin: '/rapro/analytique/2026/9',
+    famille: 'analytique',
+  },
+  'rapro/analytique.index.tsx': {
+    chemin: '/rapro/analytique',
+    famille: 'analytique',
+  },
+  'rapro/index.tsx': { chemin: '/rapro', famille: 'rapro' },
+  'repjour.tsx': { chemin: '/repjour', famille: 'repjour' },
+  'repjour/analytique.$year.$month.tsx': {
+    chemin: '/repjour/analytique/2026/9',
+    famille: 'analytique',
+  },
+  'repjour/analytique.index.tsx': {
+    chemin: '/repjour/analytique',
+    famille: 'analytique',
+  },
+  'repjour/index.tsx': { chemin: '/repjour', famille: 'repjour' },
+}
 
-  it('garde le repli pour les pages dont l’écart était déjà nul', () => {
-    // Mesuré le 2026-09-23 : /parking 789 px de contenu contre 789 px de
-    // squelette, /rapro 809 contre 789. Leur donner une silhouette dédiée
-    // serait du travail pour rien — et une occasion de dérive de plus.
-    expect(skeletonVariant('/parking')).toBe('board')
-    expect(skeletonVariant('/rapro')).toBe('board')
-    expect(skeletonVariant('/gestion')).toBe('board')
-  })
+/** Fichiers de `src/routes/` qui ne sont pas des pages (racine du routeur). */
+const HORS_PAGES = new Set(['__root.tsx'])
 
-  it('la racine donne bien la variante du shell', () => {
-    // Le shell est prérendu pour `/`. Si cette égalité tombe, le shell ne
-    // contient plus ce que `SHELL_VARIANT` annonce, et l'hydratation diverge
-    // de nouveau sur toutes les pages.
-    expect(skeletonVariant('/')).toBe(SHELL_VARIANT)
-  })
-})
+function fichiersDeRoutes(dir: string, prefixe = ''): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory()
+      ? fichiersDeRoutes(`${dir}/${e.name}`, `${prefixe}${e.name}/`)
+      : [`${prefixe}${e.name}`],
+  )
+}
 
 /*
- * Bornage de la DIVERGENCE post-hydratation.
- *
- * ⚠ Ce test remplace le bloc « invariants de hauteur » qui vivait ici et qui
- * ne pouvait pas échouer : il vérifiait que la somme d'une partition
- * d'`ALL_ROOMS` par étage égale `ALL_ROOMS.length` (vrai par construction) et
- * qu'aucune classe de cette partition n'est vide (impossible par
- * construction). Les vrais invariants de forme sont désormais testés PAR LE
- * RENDU dans `PageShapes.test.tsx`.
- *
- * Ce qui se teste ici est ce que ce fichier est seul à pouvoir tester :
- * l'ÉTENDUE de l'ensemble des familles qui, après hydratation, affichent autre
- * chose que le shell prérendu. Cet ensemble est passé de 3 sur 4 à 7 sur 8 le
- * 2026-09-23. Ce n'est pas un bug — la protection réelle est que
- * `AppAuthGate` force `SHELL_VARIANT` tant que l'authentification n'a pas
- * rendu la main — mais c'est la mesure du dégât SI cette protection tombait.
- * Le test qui bornait cet ensemble avait été supprimé sans remplacement.
+ * ÉTENDUE de la divergence post-hydratation : toutes les familles sauf `board`.
+ * Un ajout ou une suppression de famille doit venir avec une mise à jour ici.
  */
 describe('étendue de la divergence post-hydratation', () => {
   it('énumère exactement les familles qui divergent du shell', () => {
@@ -99,6 +173,17 @@ describe('étendue de la divergence post-hydratation', () => {
       'caisse',
       'literie',
       'classeur',
+      'planning-mois',
+      'planning-semaine',
+      'planning-reglages',
+      'planning-equipe',
+      'affichage',
+      'easter-eggs',
+      'gestion',
+      'parking',
+      'rapro',
+      'facturation',
+      'facturation-galaxie',
       'board',
     ]
     expect(familles.filter((v) => v !== SHELL_VARIANT)).toEqual(
@@ -106,39 +191,77 @@ describe('étendue de la divergence post-hydratation', () => {
     )
   })
 
-  it('aucune route ne rend une famille absente de cette liste', () => {
-    // Si un préfixe est ajouté à `skeletonVariant` sans être déclaré
-    // divergent, ce test le signale — c'est le seul endroit qui plafonne la
-    // surface exposée à une régression d'hydratation.
-    const chemins = [
-      '/',
-      '/profil',
-      '/comptes',
-      '/pdj',
-      '/pdj/analytique',
-      '/repjour',
-      '/repjour/analytique/2026/9',
-      '/caisse',
-      '/literie',
-      '/classeur',
-      '/parking',
-      '/rapro',
-      '/gestion',
-    ]
-    for (const c of chemins) {
-      const v = skeletonVariant(c)
-      if (v !== SHELL_VARIANT) expect(VARIANTES_DIVERGENTES).toContain(v)
-    }
+  it('la variante du shell est la famille de repli', () => {
+    expect(SHELL_VARIANT).toBe('board')
+    expect(VARIANTES_DIVERGENTES).not.toContain(SHELL_VARIANT)
+  })
+})
+
+/*
+ * Chaque route de `src/routes/` a une famille DÉCIDÉE et testée. Ce test échoue
+ * si une route est ajoutée sans ligne dans `ROUTES`, ou si une famille change
+ * sans que la table soit mise à jour (et réciproquement).
+ */
+describe('une famille par route de src/routes/', () => {
+  const dossier = fileURLToPath(new URL('../../../routes', import.meta.url))
+  const trouves = fichiersDeRoutes(dossier).filter((f) => !HORS_PAGES.has(f))
+
+  it('chaque fichier de route a une ligne dans la table', () => {
+    expect(trouves.filter((f) => !(f in ROUTES))).toEqual([])
+  })
+
+  it('chaque ligne de la table correspond à un fichier réel', () => {
+    expect(Object.keys(ROUTES).filter((f) => !trouves.includes(f))).toEqual([])
+  })
+
+  for (const [fichier, { chemin, recherche = '', famille }] of Object.entries(
+    ROUTES,
+  )) {
+    it(`${fichier} → ${famille}`, () => {
+      expect(skeletonVariant(chemin, recherche)).toBe(famille)
+    })
+  }
+
+  it('le planning suit la vue de la recherche d’URL', () => {
+    expect(skeletonVariant('/planning', '?vue=semaine')).toBe(
+      'planning-semaine',
+    )
+    expect(skeletonVariant('/planning', '?vue=mois')).toBe('planning-mois')
+    expect(skeletonVariant('/planning', '')).toBe('planning-mois')
+    expect(skeletonVariant('/planning', '?vue=n-importe-quoi')).toBe(
+      'planning-mois',
+    )
   })
 })
 
 describe('skeletonVariant — bornage des préfixes', () => {
   it('ne confond pas une route voisine avec une page', () => {
-    // `startsWith('/pdj')` aurait donné la silhouette PDJ à `/pdjXXX`. Sans
-    // conséquence aujourd'hui, mais la fonction est passée de 3 à 7 préfixes.
+    // `startsWith('/pdj')` aurait donné la silhouette PDJ à `/pdjXXX`.
     expect(skeletonVariant('/pdjXXX')).toBe(SHELL_VARIANT)
     expect(skeletonVariant('/profilage')).toBe(SHELL_VARIANT)
+    expect(skeletonVariant('/gestionnaire')).toBe(SHELL_VARIANT)
     expect(skeletonVariant('/pdj/2026-09-24')).toBe('pdj')
+  })
+
+  it('range les analytiques AVANT leur page mère', () => {
+    expect(skeletonVariant('/pdj/analytique')).toBe('analytique')
+    expect(skeletonVariant('/parking/analytique/2026/9')).toBe('analytique')
+  })
+})
+
+describe('joursDuMois — le vrai nombre de jours, pas 31 fixe', () => {
+  it('lit le dernier jour du mois du chemin', () => {
+    expect(joursDuMois('/pdj/analytique/2026/2')).toBe(28)
+    expect(joursDuMois('/pdj/analytique/2028/2')).toBe(29)
+    expect(joursDuMois('/repjour/analytique/2026/4')).toBe(30)
+    expect(joursDuMois('/repjour/analytique/2026/11')).toBe(30)
+    expect(joursDuMois('/caisse/analytique/2026/12')).toBe(31)
+  })
+
+  it('rend null hors vue mensuelle ou pour un mois hors de 1..12', () => {
+    expect(joursDuMois('/pdj/analytique')).toBeNull()
+    expect(joursDuMois('/pdj/analytique/2026/13')).toBeNull()
+    expect(joursDuMois('/pdj/analytique/2026/0')).toBeNull()
   })
 })
 

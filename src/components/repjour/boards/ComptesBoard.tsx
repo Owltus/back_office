@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 
 import { PageContainer } from '#/components/shared/PageContainer.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
-import { SkeletonList } from '#/components/shared/skeleton/SkeletonList.tsx'
+import { FormeComptes } from '#/components/shared/skeleton/PageShapes.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { supabase } from '#/lib/supabase.ts'
@@ -560,7 +560,9 @@ export function ComptesBoard() {
         )}
 
         {loadingProfiles ? (
-          <SkeletonList rows={6} />
+          <div aria-busy="true">
+            <FormeComptes corpsSeul />
+          </div>
         ) : profilesError ? (
           <div className="rounded-xl border border-border bg-card p-8 text-center text-destructive">
             Liste des comptes illisible. Réessayez dans un instant.

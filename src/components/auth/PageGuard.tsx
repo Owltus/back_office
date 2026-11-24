@@ -16,10 +16,16 @@ import { Button } from '#/components/ui/button.tsx'
  * réserve la place du board (barre PageHeader + contenu). La forme suit la route
  * (`RouteSkeleton`) : évite le saut spinner → contenu au premier accès.
  */
-function GuardSkeleton({ pathname }: { pathname: string }) {
+function GuardSkeleton({
+  pathname,
+  recherche,
+}: {
+  pathname: string
+  recherche: string
+}) {
   return (
     <PageContainer>
-      <RouteSkeleton pathname={pathname} />
+      <RouteSkeleton pathname={pathname} recherche={recherche} />
     </PageContainer>
   )
 }
@@ -126,8 +132,10 @@ export function PageGuard({
     profile,
   } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const recherche = useRouterState({ select: (s) => s.location.searchStr })
 
-  if (loading) return <GuardSkeleton pathname={pathname} />
+  if (loading)
+    return <GuardSkeleton pathname={pathname} recherche={recherche} />
   if (!user) return <Navigate to="/login" replace />
 
   if (!atLeast(permissions, grade, page, min)) {
@@ -135,7 +143,7 @@ export function PageGuard({
     // droits de ce compte : squelette (le bandeau de statut explique pourquoi).
     // Jamais « Aucune page accessible » sur une simple panne.
     if (profileLoading || permissionsLoading || (backendDown && !permsResolved))
-      return <GuardSkeleton pathname={pathname} />
+      return <GuardSkeleton pathname={pathname} recherche={recherche} />
     // Droits jamais obtenus pour ce compte à cause d'une ERREUR (hors panne) :
     // « aucun accès » serait faux, on le dit et on propose de relire.
     if (!permsResolved && authReadError !== null)

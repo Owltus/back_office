@@ -41,7 +41,10 @@ export function LiterieBoard() {
     queryKey: ROOMS_KEY,
     queryFn: fetchRooms,
   })
-  const loading = rooms === undefined
+  // Échec SANS donnée : le message prend la place du squelette. Sans cela,
+  // `rooms` restait `undefined` et le squelette tournait pour toujours.
+  const echec = rooms === undefined && isError
+  const loading = rooms === undefined && !isError
 
   const bedding = rooms ? beddingMap(rooms) : undefined
 
@@ -84,7 +87,7 @@ export function LiterieBoard() {
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
       <PageHeader title="Literie" />
 
-      {isError && (
+      {isError && !echec && (
         <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
           Impossible de charger l'état des chambres (connexion ?).
         </div>
@@ -96,7 +99,22 @@ export function LiterieBoard() {
         </div>
       )}
 
-      {loading ? (
+      {echec ? (
+        <>
+          <div
+            role="alert"
+            className="rounded-xl border border-border bg-card p-8 text-center"
+          >
+            <p className="text-lg font-medium text-foreground">
+              Impossible de charger les chambres
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Vérifiez la connexion, puis rechargez la page.
+            </p>
+          </div>
+          <BabyCotBoard />
+        </>
+      ) : loading ? (
         /* DÉLÈGUE à `FormeLiterie` depuis le 2026-09-24. Cette page avait, comme
            /pdj et /repjour, deux squelettes sans rapport l'un avec l'autre : le
            squelette de route dessinait quatre cartes de stock et un tableau de

@@ -16,7 +16,7 @@ import { CalendarDays, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
-import { SkeletonBlock } from '#/components/shared/skeleton/SkeletonBlock.tsx'
+import { FormeLiterieFidele } from '#/components/shared/skeleton/PageShapes.tsx'
 import { ButtonGroup } from '#/components/shared/ButtonGroup.tsx'
 import { StepNav } from '#/components/shared/StepNav.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
@@ -134,6 +134,33 @@ type Mode = 'move' | 'resize-left' | 'resize-right'
 /** 'YYYY-MM-DD' décalé de `delta` jours (heure locale). */
 function shiftDate(date: string, delta: number): string {
   return format(addDays(new Date(date + 'T00:00:00'), delta), 'yyyy-MM-dd')
+}
+
+export type EtatPlanningLits = 'chargement' | 'echec' | 'pret'
+
+/**
+ * État de la grille des lits bébé. Une lecture en ÉCHEC sans donnée n'est ni
+ * « chargement » (squelette qui ne finit jamais) ni « pret » avec une liste
+ * vide (qui affirmerait « aucun lit »). Elle devient `echec`, affiché à la
+ * place du squelette, sans attendre l'autre lecture.
+ */
+export function etatPlanningLits(lecture: {
+  datesPretes: boolean
+  cotsCharges: boolean
+  cotsEchec: boolean
+  rowsCharges: boolean
+  rowsEchec: boolean
+}): EtatPlanningLits {
+  if (
+    (lecture.cotsEchec && !lecture.cotsCharges) ||
+    (lecture.rowsEchec && !lecture.rowsCharges)
+  ) {
+    return 'echec'
+  }
+  if (!lecture.datesPretes || !lecture.cotsCharges || !lecture.rowsCharges) {
+    return 'chargement'
+  }
+  return 'pret'
 }
 
 export function BabyCotBoard() {
@@ -319,7 +346,7 @@ export function BabyCotBoard() {
   // `cots` défaut à `[]` tant que non chargé — évite les assertions non-null en
   // aval (gridBackground, positions, gardes de geste) et laisse `loading`
   // (ci-dessous) seul juge de l'affichage du squelette.
-  const { data: cotsData } = useQuery({
+  const { data: cotsData, isError: cotsFailed } = useQuery({
     queryKey: ['baby-cots', 'cots'],
     queryFn: fetchCots,
     staleTime: 60_000,
@@ -334,6 +361,7 @@ export function BabyCotBoard() {
   const {
     data: rows,
     error: rowsError,
+    isError: rowsFailed,
     refetch: refetchAssignments,
   } = useQuery({
     queryKey: ['baby-cots', 'assignments', range?.from, range?.to],
@@ -442,8 +470,17 @@ export function BabyCotBoard() {
   // état de pixels — la mise en page elle-même reste 100 % CSS.
   const gridRef = useRef<HTMLDivElement>(null)
 
-  const loading =
-    !today || !range || cotsData === undefined || rows === undefined
+  // `!today` dans `loading` : TypeScript affine `today` (string | null) par
+  // cette condition dans le JSX ; la déporter dans l'état pur le casserait.
+  const etat = etatPlanningLits({
+    datesPretes: !!today && !!range,
+    cotsCharges: cotsData !== undefined,
+    cotsEchec: cotsFailed,
+    rowsCharges: rows !== undefined,
+    rowsEchec: rowsFailed,
+  })
+  const loading = !today || !range || etat === 'chargement'
+  const echec = !loading && etat === 'echec'
 
   // Renommage EN LIGNE (input dans le bloc) : id de l'assignation en cours
   // d'édition, ou null. Ni dialog, ni formulaire — même mécanique que
@@ -999,6 +1036,7 @@ export function BabyCotBoard() {
             Lit
           </div>
           {!loading &&
+            !echec &&
             cots.map((cot) => (
               <div
                 key={cot.id}
@@ -1017,13 +1055,16 @@ export function BabyCotBoard() {
             pourcentages pour les blocs) — remplit toujours exactement la
             largeur disponible, jamais de barre de défilement horizontale. */}
         <div className="min-w-0 flex-1 overflow-hidden">
-          {loading ? (
+          {echec ? (
             <div
-              className="p-3"
+              role="alert"
+              className="flex items-center justify-center p-6 text-center text-sm text-muted-foreground"
               style={{ height: HEADER_H + Math.max(4, cots.length) * ROW_H }}
             >
-              <SkeletonBlock className="h-full rounded-xl" />
+              Impossible de charger le planning des lits. Rechargez la page.
             </div>
+          ) : loading ? (
+            <FormeLiterieFidele grilleSeule lits={Math.max(4, cots.length)} />
           ) : (
             <div
               className={cn(

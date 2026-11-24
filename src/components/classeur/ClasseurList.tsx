@@ -137,6 +137,20 @@ import { cn } from '#/lib/utils.ts'
  * raison quand le niveau EFFECTIF ne les permet pas (`capacites`, miroir
  * des RLS). La base reste juge : le menu ne fait que le montrer.
  */
+/**
+ * Nombre de tableaux à silhouetter pendant le chargement de la liste.
+ * Tant que la page n'a pas de niveau (`moi.page === null`, droits pas encore
+ * lus), seules les sections toujours visibles (publics, mes privés) sont
+ * sûres : l'admin ou la gestion en ajoutent d'autres, et les compter avant de
+ * connaître les droits afficherait une silhouette inexacte.
+ */
+export function sectionsDuChargement(moi: Moi): number {
+  if (moi.page === null) {
+    return sectionsVisibles({ page: null, userId: null, admin: false }).length
+  }
+  return sectionsVisibles(moi).length
+}
+
 export function ClasseurList({
   onImporterJson,
   onExporterJson,
@@ -403,7 +417,10 @@ export function ClasseurList({
 
       {classeurs.isPending ? (
         /* DÉLÈGUE à `FormeClasseurListe` : une seule silhouette par page. */
-        <FormeClasseurListe actions={false} sections={sections.length} />
+        <FormeClasseurListe
+          actions={false}
+          sections={sectionsDuChargement(moi)}
+        />
       ) : classeurs.isError ? null : (
         /* `DndContext` HORS des tableaux : il rend des `<div>` d'annonce pour
            les lecteurs d'écran, interdits dans un `<tbody>` (erreur

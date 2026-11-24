@@ -20,7 +20,7 @@ import { memes } from '#/components/planning/parametres/reglages/validation.ts'
 import { PageAvecEnTete } from '#/components/shared/PageAvecEnTete.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
 import { Button } from '#/components/ui/button.tsx'
-import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { FormeReglagesPlanning } from '#/components/shared/skeleton/PageShapes.tsx'
 
 /** Largeur des écrans de réglages du planning : centrée et contrainte comme
  * RepJour, PDJ et Caisse (demande utilisateur du 2026-11-01) ; la grille du
@@ -80,13 +80,8 @@ export function CadreReglages({
             </Button>
           </div>
         ) : chargement ? (
-          <div
-            className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-            aria-busy="true"
-          >
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-64 rounded-xl" />
-            ))}
+          <div aria-busy="true">
+            <FormeReglagesPlanning />
           </div>
         ) : (
           children

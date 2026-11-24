@@ -96,7 +96,13 @@ function useHydrated(): boolean {
  * HTML déjà affiché, et React signalait une erreur d'hydratation (#418) à chaque
  * visite de ces pages. On rend donc d'abord la variante DU SHELL, puis la bonne.
  */
-function BootSkeleton({ pathname }: { pathname: string }) {
+function BootSkeleton({
+  pathname,
+  recherche,
+}: {
+  pathname: string
+  recherche: string
+}) {
   const hydrated = useHydrated()
   // Après 5 s, le squelette cesse d'être muet : un texte accessible dit que le
   // chargement dure ; si le disjoncteur est ouvert, le bandeau de statut
@@ -135,6 +141,7 @@ function BootSkeleton({ pathname }: { pathname: string }) {
         <div className="flex flex-1 flex-col p-4 md:p-6">
           <RouteSkeleton
             pathname={pathname}
+            recherche={recherche}
             variant={hydrated ? undefined : SHELL_VARIANT}
           />
         </div>
@@ -159,6 +166,7 @@ function BootSkeleton({ pathname }: { pathname: string }) {
 export function AppAuthGate({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const recherche = useRouterState({ select: (s) => s.location.searchStr })
   useRefetchOnBackendRecovery()
 
   // La page de connexion est toujours accessible, sans Navbar. `main` en BLOC
@@ -174,7 +182,7 @@ export function AppAuthGate({ children }: { children: ReactNode }) {
   // Session pas encore résolue : squelette de layout (identique SSR ↔ premier
   // rendu client), plutôt qu'un spinner nu. La forme suit la route d'atterrissage.
   if (loading) {
-    return <BootSkeleton pathname={pathname} />
+    return <BootSkeleton pathname={pathname} recherche={recherche} />
   }
 
   // Non connecté : aucune page protégée n'est rendue, on renvoie vers /login.

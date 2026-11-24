@@ -3,7 +3,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { AnalytiqueBackButton } from '#/components/analytique/AnalytiqueBackButton.tsx'
@@ -11,6 +14,7 @@ import { KpiLineChart } from '#/components/analytique/KpiLineChart.tsx'
 import { subText } from '#/components/analytique/AnalytiqueCards.tsx'
 import {
   CaisseAnalytiqueCards,
+  chargementAnalytiqueCaisse,
   CaisseStatCells,
   CaisseStatsHead,
 } from '#/components/caisse/CaisseAnalytiqueParts.tsx'
@@ -63,7 +67,7 @@ export function CaisseAnalytiqueMoisBoard({
   })
   // MÊME clé que le board /caisse et la vue annuelle (cache partagé) — voir
   // CaisseAnalytiqueBoard.tsx pour la raison (D4, correction rétroactive).
-  const { data: cautions = [] } = useQuery({
+  const { data: cautions = [], isPending: cautionsPending } = useQuery({
     queryKey: ['caisse', 'cautions'],
     queryFn: fetchAllCautions,
   })
@@ -141,7 +145,10 @@ export function CaisseAnalytiqueMoisBoard({
           {printCell}
         </>
       )}
-      loading={loading}
+      loading={chargementAnalytiqueCaisse({
+        feuillesEnCours: loading,
+        cautionsEnCours: cautionsPending,
+      })}
       skeleton={{
         cols: 6,
         charts: 1,

@@ -41,7 +41,7 @@ import { CalculArrete, arreterCalcul } from '#/lib/planning/solveur.ts'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { ConfirmDialog } from '#/components/shared/ConfirmDialog.tsx'
-import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { FormePlanningMois } from '#/components/shared/skeleton/PageShapes.tsx'
 import {
   dateCourte,
   messageGeneration,
@@ -1133,14 +1133,9 @@ export function VueMois({
           </Button>
         </div>
       ) : !charge || !referentiel ? (
-        <div
-          className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-4"
-          aria-busy="true"
-        >
+        <div className="flex min-h-0 flex-1 flex-col" aria-busy="true">
           <span className="sr-only">Chargement du mois…</span>
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-8 w-full" />
-          ))}
+          <FormePlanningMois />
         </div>
       ) : (
         <GardeDemarrage

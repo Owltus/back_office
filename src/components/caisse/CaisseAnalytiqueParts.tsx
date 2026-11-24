@@ -40,6 +40,19 @@ const ECARTS_HINT =
 
 /** Cartes de synthèse : Total encaissé / Espèces / Carte / Écarts. Titres identiques
  * en vue annuelle et mensuelle (la période est déjà donnée par la page). */
+/**
+ * Vue analytique caisse en chargement. Les cautions entrent dans le calcul des
+ * anomalies (fond de caisse effectif) : tant qu'elles ne sont pas lues, le
+ * calcul partirait du plancher sans caution et afficherait de FAUSSES
+ * anomalies. On attend donc les feuilles ET les cautions.
+ */
+export function chargementAnalytiqueCaisse(lecture: {
+  feuillesEnCours: boolean
+  cautionsEnCours: boolean
+}): boolean {
+  return lecture.feuillesEnCours || lecture.cautionsEnCours
+}
+
 export function CaisseAnalytiqueCards({
   summary,
   totalSub,
@@ -158,7 +171,8 @@ export function CaisseStatCells({
       </>
     )
   }
-  const mode = 'whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-muted-foreground'
+  const mode =
+    'whitespace-nowrap px-2 py-2 text-right text-xs tabular-nums text-muted-foreground'
   return (
     <>
       <td className={mode} style={{ color: ACCENT.cyan }}>

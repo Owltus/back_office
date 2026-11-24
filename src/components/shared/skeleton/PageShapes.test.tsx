@@ -4,15 +4,30 @@ import { cleanup, render } from '@testing-library/react'
 
 import {
   CHAMBRES_PAR_ETAGE,
+  ClasseurAvecColonne,
+  EnteteSquelette,
+  FormeAffichage,
   FormeCaisse,
   FormeChapitre,
   FormeClasseurDashboard,
   FormeClasseurListe,
+  FormeComptes,
   FormeDetail,
+  FormeEasterEggs,
+  FormeEquipePlanning,
+  FormeFacturation,
+  FormeGalaxie,
+  FormeGestion,
   FormeLiterie,
+  FormeLiterieFidele,
+  FormeParking,
   FormePdj,
+  FormePlanningMois,
+  FormePlanningSemaine,
   FormeProfil,
+  FormeRapro,
   FormeRepjour,
+  FormeReglagesPlanning,
   TuileSquelette,
 } from '#/components/shared/skeleton/PageShapes.tsx'
 import { ALL_ROOMS } from '#/lib/hotel/rooms.ts'
@@ -199,9 +214,9 @@ describe('FormeLiterie', () => {
     // surgissaient après coup. Plancher = en-tête + 4 lits, comme son propre
     // squelette.
     const { container } = render(<FormeLiterie />)
-    const planning = container.querySelector('[style*="height"]')
+    const planning = container.querySelector('.rounded-2xl.border')
     expect(planning).not.toBeNull()
-    expect((planning as HTMLElement).style.height).toBe('220px')
+    expect(planning?.querySelector('[style*="height: 220px"]')).not.toBeNull()
   })
 })
 
@@ -302,6 +317,186 @@ describe('Classeur — quatre silhouettes relevées sur les boards', () => {
       (el) => (el as HTMLElement).style.aspectRatio === '210 / 297',
     )
     expect(pages.length).toBe(1)
-    expect(container.firstElementChild?.className).toContain('bg-card')
+    expect(pages[0].closest('.bg-card')).not.toBeNull()
+  })
+
+  it('le détail prend la grille DEUX colonnes à xl, aperçu puis édition', () => {
+    // Même grille que `DocumentDetail` en édition (`xl:grid-cols-2`).
+    const { container } = render(<FormeDetail />)
+    const grille = container.firstElementChild as HTMLElement
+    expect(grille.className).toContain('xl:grid-cols-2')
+    expect(grille.children).toHaveLength(2)
+  })
+})
+
+describe('Planning, affichage, parking, easter eggs, gestion, rapro, facturation, comptes', () => {
+  it('FormePlanningMois : une carte de huit barres h-8', () => {
+    const { container } = render(<FormePlanningMois />)
+    const carte = container.querySelector('.rounded-xl.border.bg-card')
+    expect(carte?.className).toContain('p-4')
+    expect(carte?.querySelectorAll('.h-8')).toHaveLength(8)
+  })
+
+  it('FormePlanningSemaine : une barre d’en-tête puis une carte p-3 (h-10 puis huit h-16)', () => {
+    const { container } = render(<FormePlanningSemaine />)
+    const carte = container.querySelector('.rounded-xl.border.bg-card')
+    expect(carte?.className).toContain('p-3')
+    expect(carte?.querySelector('.h-10')).not.toBeNull()
+    expect(carte?.querySelectorAll('.h-16')).toHaveLength(8)
+    // La barre d'en-tête précède la carte.
+    expect(container.firstElementChild?.firstElementChild?.className).toContain(
+      'flex-wrap',
+    )
+  })
+
+  it('FormeReglagesPlanning : trois blocs h-64 sur la grille des réglages', () => {
+    const { container } = render(<FormeReglagesPlanning />)
+    const grille = container.querySelector('.grid')
+    expect(grille?.className).toContain('xl:grid-cols-3')
+    expect(grille?.querySelectorAll('.h-64')).toHaveLength(3)
+  })
+
+  it('FormeEquipePlanning : un intitulé puis une liste de h-72', () => {
+    const { container } = render(<FormeEquipePlanning />)
+    expect(container.querySelectorAll('.h-72')).toHaveLength(1)
+    expect(container.querySelector('.h-4.w-32')).not.toBeNull()
+  })
+
+  it('FormeAffichage : aperçu au ratio A3 et deux colonnes latérales de w-80', () => {
+    const { container } = render(<FormeAffichage />)
+    expect(container.querySelector('.aspect-\\[1123\\/1587\\]')).not.toBeNull()
+    expect(container.querySelectorAll('.lg\\:w-80')).toHaveLength(2)
+  })
+
+  it('FormeParking : 14 places de 44 px sous un en-tête de 52 px', () => {
+    const { container } = render(<FormeParking />)
+    expect(container.querySelector('.parking-doc')).not.toBeNull()
+    const rangees = Array.from(container.querySelectorAll('div')).filter(
+      (el) => (el as HTMLElement).style.height === '44px',
+    )
+    expect(rangees).toHaveLength(14)
+    const bloc = Array.from(container.querySelectorAll('div')).find(
+      (el) => (el as HTMLElement).style.height === '668px',
+    )
+    expect(bloc).toBeDefined()
+  })
+
+  it('FormeEasterEggs : une bande de chips, un formulaire et deux lignes de h-[74px]', () => {
+    const { container } = render(<FormeEasterEggs />)
+    expect(container.querySelectorAll('.h-\\[74px\\]')).toHaveLength(2)
+    expect(container.querySelector('.sm\\:flex-row')).not.toBeNull()
+  })
+
+  it('FormeGestion : en-tête à onglets puis un tableau de 12 lignes', () => {
+    const { container } = render(<FormeGestion />)
+    expect(container.querySelector('.bg-muted.p-1')).not.toBeNull()
+    expect(container.querySelectorAll('.divide-y > div')).toHaveLength(12)
+  })
+
+  it('FormeRapro : six tuiles et les étages réels, une pastille par chambre', () => {
+    const { container } = render(<FormeRapro />)
+    expect(container.querySelectorAll('.rapro-stats .stat-tile')).toHaveLength(
+      6,
+    )
+    expect(container.querySelectorAll('.rapro-floor')).toHaveLength(
+      CHAMBRES_PAR_ETAGE.length,
+    )
+    expect(container.querySelectorAll('.rapro-room')).toHaveLength(
+      ALL_ROOMS.length,
+    )
+  })
+
+  it('FormeFacturation : trois colonnes, la droite et la gauche à w-80', () => {
+    const { container } = render(<FormeFacturation />)
+    expect(container.querySelectorAll('.lg\\:w-80')).toHaveLength(2)
+    expect(container.querySelector('section')).not.toBeNull()
+  })
+
+  it('FormeGalaxie : toile sombre et pastille centrale qui pulse', () => {
+    const { container } = render(<FormeGalaxie />)
+    expect(container.querySelector('.bg-\\[\\#070a18\\]')).not.toBeNull()
+    expect(container.querySelectorAll('.size-40.animate-pulse')).toHaveLength(1)
+  })
+
+  it('FormeComptes : un seul bouton en-tête, puis UNE carte de six lignes', () => {
+    const { container } = render(<FormeComptes />)
+    const carte = container.querySelector('.divide-y')
+    expect(carte?.children).toHaveLength(6)
+    expect(container.querySelectorAll('.h-8.w-44')).toHaveLength(1)
+  })
+
+  it('FormeLiterieFidele : carte rounded-2xl, colonne Lit de 48 px, lignes de 44', () => {
+    const { container } = render(<FormeLiterieFidele lits={4} />)
+    const carte = container.firstElementChild as HTMLElement
+    expect(carte.className).toContain('rounded-2xl')
+    expect(carte.className).toContain('bg-card')
+    const colonne = carte.firstElementChild as HTMLElement
+    expect(colonne.style.width).toBe('48px')
+    expect(colonne.querySelectorAll('[style*="height: 44px"]')).toHaveLength(5)
+  })
+})
+
+describe('Variantes « corps seul » (le board garde son en-tête)', () => {
+  it('FormeComptes corpsSeul : la carte divide-y de six lignes, sans en-tête', () => {
+    const { container } = render(<FormeComptes corpsSeul />)
+    const carte = container.firstElementChild as HTMLElement
+    expect(carte.className).toContain('divide-y')
+    expect(carte.children).toHaveLength(6)
+    // Lignes réelles : px-5 py-4, 70 px de hauteur, badge de grade à droite.
+    expect(carte.firstElementChild?.className).toContain('py-4')
+    expect(container.querySelector('.h-8.w-44')).toBeNull()
+  })
+
+  it('FormeEasterEggs corpsSeul : deux blocs h-[74px], ni en-tête ni formulaire', () => {
+    const { container } = render(<FormeEasterEggs corpsSeul />)
+    expect(container.querySelectorAll('.h-\\[74px\\]')).toHaveLength(2)
+    expect(container.querySelector('.sm\\:flex-row')).toBeNull()
+    expect(container.querySelector('.max-w-2xl')).toBeNull()
+  })
+
+  it('FormeLiterieFidele grilleSeule : la zone de grille, sans la colonne Lit', () => {
+    const { container } = render(<FormeLiterieFidele lits={4} grilleSeule />)
+    const zone = container.firstElementChild as HTMLElement
+    expect(zone.className).toContain('flex-1')
+    expect(zone.className).not.toContain('rounded-2xl')
+    expect(zone.style.width).toBe('')
+    // En-tête 44 + quatre lits de 44 = 220 px.
+    expect(zone.querySelector('[style*="height: 220px"]')).not.toBeNull()
+  })
+
+  it('FormePlanningSemaine sansEntete : la carte seule, barre h-10 puis huit h-16', () => {
+    const { container } = render(<FormePlanningSemaine sansEntete />)
+    const carte = container.firstElementChild as HTMLElement
+    expect(carte.className).toContain('p-3')
+    expect(carte.className).toContain('bg-card')
+    expect(carte.querySelectorAll('.h-10')).toHaveLength(1)
+    expect(carte.querySelectorAll('.h-16')).toHaveLength(8)
+    // Aucune barre d'en-tête (flex-wrap de EnteteSquelette) n'est dessinée.
+    expect(container.querySelector('.flex-wrap')).toBeNull()
+  })
+})
+
+describe('Colonne des chapitres d’un classeur', () => {
+  it('ClasseurAvecColonne pose une colonne de w-80 visible à partir de lg', () => {
+    const { container } = render(
+      <ClasseurAvecColonne>
+        <div data-contenu="" />
+      </ClasseurAvecColonne>,
+    )
+    const aside = container.querySelector('aside')
+    expect(aside?.className).toContain('w-80')
+    expect(aside?.className).toContain('hidden')
+    expect(aside?.className).toContain('lg:flex')
+    expect(container.querySelector('[data-contenu]')).not.toBeNull()
+  })
+})
+
+describe('EnteteSquelette', () => {
+  it('sans actions : deux boutons ; actions null : aucun bouton', () => {
+    const avec = render(<EnteteSquelette />).container
+    expect(avec.querySelectorAll('.flex.shrink-0 > *')).toHaveLength(2)
+    cleanup()
+    const sans = render(<EnteteSquelette actions={null} />).container
+    expect(sans.querySelector('.shrink-0')).toBeNull()
   })
 })

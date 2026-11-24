@@ -1,7 +1,6 @@
 import { useRouterState } from '@tanstack/react-router'
 
-import { cn } from '#/lib/utils.ts'
-import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { PageContainer } from '#/components/shared/PageContainer.tsx'
 import { SkeletonCardsRow } from '#/components/shared/skeleton/SkeletonCardsRow.tsx'
 import { SkeletonTable } from '#/components/shared/skeleton/SkeletonTable.tsx'
 import {
@@ -9,15 +8,29 @@ import {
   paramsAnalytique,
 } from '#/components/analytique/AnalytiqueSkeleton.tsx'
 import {
+  ClasseurAvecColonne,
+  EnteteSquelette,
+  FormeAffichage,
   FormeCaisse,
   FormeChapitre,
   FormeClasseurDashboard,
   FormeClasseurListe,
+  FormeComptes,
   FormeDetail,
+  FormeEasterEggs,
+  FormeEquipePlanning,
+  FormeFacturation,
+  FormeGalaxie,
+  FormeGestion,
   FormeLiterie,
+  FormeParking,
   FormePdj,
+  FormePlanningMois,
+  FormePlanningSemaine,
   FormeProfil,
+  FormeRapro,
   FormeRepjour,
+  FormeReglagesPlanning,
 } from '#/components/shared/skeleton/PageShapes.tsx'
 
 /*
@@ -54,20 +67,18 @@ import {
  * `ProtectedRoute` et `PendingRoute`, qui appellent ce composant SANS variante,
  * sont sous `<Outlet/>` et donc hors d'atteinte à ce moment. Cet invariant est
  * figé par un test : voir `RouteSkeleton.test.ts`.
+ *
+ * ⚠ LA RECHERCHE D'URL (`recherche`, `location.searchStr`) n'entre dans le
+ * choix de famille que pour `/planning` (`?vue=semaine`). Le shell prérendu ne
+ * la voit pas : `SHELL_VARIANT` reste `board` quelle que soit l'URL.
  */
 
 /**
  * Familles de page ayant une silhouette de chargement distincte.
  *
- * ⚠ Élargi le 2026-09-23. Quatre familles ne suffisaient pas : « board »
- * servait indistinctement à /pdj, /repjour, /caisse, /parking, /rapro et
- * /literie, et dessinait 4 cartes + un tableau de 8 lignes — soit 789 px sur
- * TOUTES les pages. Mesure de l'écart avec le contenu réel : +58 % sur /pdj,
- * +32 % sur /repjour, +29 % sur /caisse. C'est la dissonance graphique
- * signalée par l'utilisateur.
- *
- * `board` reste le REPLI, et reste la variante du shell prérendu
- * (`SHELL_VARIANT`) : ne pas la retirer.
+ * ⚠ Élargi le 2026-09-23 puis le 2026-11-24 (planning, affichage, parking,
+ * easter eggs, gestion, rapro, facturation, galaxie). `board` reste le REPLI, et
+ * reste la variante du shell prérendu (`SHELL_VARIANT`) : ne pas la retirer.
  */
 export type SkeletonVariant =
   | 'profil'
@@ -78,6 +89,17 @@ export type SkeletonVariant =
   | 'caisse'
   | 'literie'
   | 'classeur'
+  | 'planning-mois'
+  | 'planning-semaine'
+  | 'planning-reglages'
+  | 'planning-equipe'
+  | 'affichage'
+  | 'easter-eggs'
+  | 'gestion'
+  | 'parking'
+  | 'rapro'
+  | 'facturation'
+  | 'facturation-galaxie'
   | 'board'
 
 /**
@@ -91,9 +113,10 @@ export type SkeletonVariant =
  */
 export const SHELL_VARIANT: SkeletonVariant = 'board'
 
-/** Familles qui divergent du shell APRÈS hydratation. Exporté pour que le test
- * puisse borner cet ensemble : c'est son ÉTENDUE qui mesure le risque si
- * l'invariant « `loading` est vrai au premier rendu » venait à tomber. */
+/** Familles qui divergent du shell APRÈS hydratation : toutes sauf `board`.
+ * Exporté pour que le test puisse borner cet ensemble : c'est son ÉTENDUE qui
+ * mesure le risque si l'invariant « `loading` est vrai au premier rendu »
+ * venait à tomber. */
 export const VARIANTES_DIVERGENTES: SkeletonVariant[] = [
   'profil',
   'comptes',
@@ -103,6 +126,17 @@ export const VARIANTES_DIVERGENTES: SkeletonVariant[] = [
   'caisse',
   'literie',
   'classeur',
+  'planning-mois',
+  'planning-semaine',
+  'planning-reglages',
+  'planning-equipe',
+  'affichage',
+  'easter-eggs',
+  'gestion',
+  'parking',
+  'rapro',
+  'facturation',
+  'facturation-galaxie',
 ]
 
 /** Famille de page d'un chemin. Pure : c'est elle qu'on teste, pas le rendu.
@@ -113,13 +147,23 @@ export const VARIANTES_DIVERGENTES: SkeletonVariant[] = [
  *
  * ⚠ Les préfixes sont testés segment par segment (`/pdj` ou `/pdj/…`), pas par
  * `startsWith('/pdj')` seul : une route `/pdjXXX` aurait hérité de la
- * silhouette de PDJ. Sans conséquence aujourd'hui, mais la fonction est passée
- * de 3 à 7 préfixes — la probabilité de collision n'est plus négligeable. */
+ * silhouette de PDJ. */
 function estSous(pathname: string, prefixe: string): boolean {
   return pathname === prefixe || pathname.startsWith(`${prefixe}/`)
 }
 
-export function skeletonVariant(pathname: string): SkeletonVariant {
+/** Vue demandée par la recherche d'URL. Absente ou inconnue = mois, comme
+ * `lirePlanningSearch`. */
+function vuePlanning(recherche: string): 'mois' | 'semaine' {
+  return new URLSearchParams(recherche).get('vue') === 'semaine'
+    ? 'semaine'
+    : 'mois'
+}
+
+export function skeletonVariant(
+  pathname: string,
+  recherche: string = '',
+): SkeletonVariant {
   if (estSous(pathname, '/profil')) return 'profil'
   if (estSous(pathname, '/comptes')) return 'comptes'
   if (pathname.includes('/analytique')) return 'analytique'
@@ -128,11 +172,25 @@ export function skeletonVariant(pathname: string): SkeletonVariant {
   if (estSous(pathname, '/caisse')) return 'caisse'
   if (estSous(pathname, '/literie')) return 'literie'
   if (estSous(pathname, '/classeur')) return 'classeur'
-  /* /classeur (page vide, 2026-09-25) garde le repli tant qu'elle n'a pas de
-     forme. /parking et /rapro gardent le repli : mesuré le 2026-09-23, leur contenu
-     fait 789 et 809 px contre 789 px de squelette — l'écart est déjà nul ou
-     de 2 %. Leur donner une silhouette dédiée serait du travail pour rien, et
-     une occasion de dérive de plus. */
+  // Planning : les réglages avant la page mère, qui se lit par la recherche.
+  if (estSous(pathname, '/planning/equipe')) return 'planning-equipe'
+  if (
+    ['/planning/besoins', '/planning/horaires', '/planning/postes'].some((p) =>
+      estSous(pathname, p),
+    )
+  )
+    return 'planning-reglages'
+  if (estSous(pathname, '/planning'))
+    return vuePlanning(recherche) === 'semaine'
+      ? 'planning-semaine'
+      : 'planning-mois'
+  if (estSous(pathname, '/affichage')) return 'affichage'
+  if (estSous(pathname, '/easter-eggs')) return 'easter-eggs'
+  if (estSous(pathname, '/gestion')) return 'gestion'
+  if (estSous(pathname, '/parking')) return 'parking'
+  if (estSous(pathname, '/rapro')) return 'rapro'
+  if (estSous(pathname, '/facturation/galaxie')) return 'facturation-galaxie'
+  if (estSous(pathname, '/facturation')) return 'facturation'
   return 'board'
 }
 
@@ -151,24 +209,18 @@ export function paramsClasseur(pathname: string): FormeClasseur {
   return 'detail'
 }
 
-/** Silhouette de la barre PageHeader : titre à gauche, actions à droite.
- *
- * ⚠ Les actions font `h-8` / `size-8`, pas `h-9` : les pages utilisent
- * `size="sm"` et `size="icon-sm"` (32 px). À 36 px, c'était le squelette — et
- * non le titre — qui pilotait la hauteur de la ligne, d'où 4 px de trop sur
- * TOUTES les variantes. */
-function HeaderRow() {
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <Skeleton className="h-7 w-44" />
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <Skeleton className="h-8 w-24 rounded-md" />
-        <Skeleton className="size-8 rounded-md" />
-      </div>
-    </div>
-  )
+/**
+ * Nombre de jours du mois d'un chemin `…/analytique/AAAA/M`, ou `null` si le
+ * chemin n'en porte pas (vue annuelle) ou si le mois est hors de 1..12.
+ * `new Date(année, mois, 0)` donne le dernier jour du mois `mois` (1-indexé).
+ */
+export function joursDuMois(pathname: string): number | null {
+  const m = /\/analytique\/(\d{4})\/(\d{1,2})(?:\/|$)/.exec(pathname)
+  if (!m) return null
+  const annee = Number(m[1])
+  const mois = Number(m[2])
+  if (mois < 1 || mois > 12) return null
+  return new Date(annee, mois, 0).getDate()
 }
 
 export function RouteSkeleton({
@@ -176,33 +228,24 @@ export function RouteSkeleton({
   /** Force une variante, quel que soit le chemin. Utilisé avant l'hydratation
    *  pour reproduire exactement le shell prérendu. */
   variant,
+  /** Recherche d'URL (`?vue=semaine`), pour le planning. Vide par défaut. */
+  recherche = '',
 }: {
   pathname: string
   variant?: SkeletonVariant
+  recherche?: string
 }) {
-  const famille = variant ?? skeletonVariant(pathname)
+  const famille = variant ?? skeletonVariant(pathname, recherche)
 
   // Profil : carte identité + trois cartes de formulaire, colonne étroite.
-  // Pas de HeaderRow : la page ne rend aucun PageHeader.
+  // Pas d'en-tête : la page ne rend aucun PageHeader.
   if (famille === 'profil') {
     return <FormeProfil />
   }
 
-  // Comptes : UNE carte à séparateurs internes (pas six cartes détachées).
+  // Comptes : en-tête à un bouton, puis UNE carte à séparateurs internes.
   if (famille === 'comptes') {
-    return (
-      <div className="mx-auto w-full max-w-3xl space-y-6" aria-hidden="true">
-        <HeaderRow />
-        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="space-y-1.5 px-5 py-4">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton className="h-4 w-36" />
-            </div>
-          ))}
-        </div>
-      </div>
-    )
+    return <FormeComptes />
   }
 
   // PDJ : rangée de six tuiles + tableaux par étage (la page la plus haute).
@@ -214,7 +257,7 @@ export function RouteSkeleton({
         className="mx-auto flex w-full max-w-5xl flex-col gap-5"
         aria-hidden="true"
       >
-        <HeaderRow />
+        <EnteteSquelette />
         <FormePdj />
       </div>
     )
@@ -225,20 +268,22 @@ export function RouteSkeleton({
   if (famille === 'repjour') {
     return (
       <div className="mx-auto w-full max-w-5xl space-y-4" aria-hidden="true">
-        <HeaderRow />
+        <EnteteSquelette />
         <FormeRepjour />
       </div>
     )
   }
 
   // Caisse : table des montants, comptage des coupures, commentaires.
+  // ⚠ Quatre colonnes de paiement par défaut ; le shift de nuit en a trois.
+  // La route ne connaît pas le shift : le board, lui, passe le nombre réel.
   if (famille === 'caisse') {
     return (
       <div
         className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4"
         aria-hidden="true"
       >
-        <HeaderRow />
+        <EnteteSquelette />
         <FormeCaisse />
       </div>
     )
@@ -251,58 +296,155 @@ export function RouteSkeleton({
         className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4"
         aria-hidden="true"
       >
-        <HeaderRow />
+        <EnteteSquelette />
         <FormeLiterie />
       </div>
     )
   }
 
-  // Classeur : quatre pages, quatre formes, choisies d'après le chemin.
+  // Classeur : quatre pages, quatre formes, choisies d'après le chemin. Les
+  // trois pages sous `$classeurId` partagent la colonne des chapitres (`lg`).
   if (famille === 'classeur') {
     const forme = paramsClasseur(pathname)
+    if (forme === 'liste') {
+      // La liste n'a pas de titre : sa barre de boutons est dans
+      // `FormeClasseurListe`, et elle n'est pas sous `$classeurId`.
+      return (
+        <div
+          className="mx-auto flex w-full flex-1 flex-col gap-4 max-w-5xl lg:min-h-0"
+          aria-hidden="true"
+        >
+          <FormeClasseurListe />
+        </div>
+      )
+    }
+    return (
+      <ClasseurAvecColonne>
+        <PageContainer fillHeight className="min-h-0 overflow-hidden">
+          {forme === 'dashboard' && (
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 min-h-0">
+              <EnteteSquelette />
+              <FormeClasseurDashboard />
+            </div>
+          )}
+          {forme === 'chapitre' && (
+            <div className="flex w-full min-h-0 flex-col gap-4">
+              <EnteteSquelette />
+              <FormeChapitre />
+            </div>
+          )}
+          {forme === 'detail' && (
+            <div className="flex w-full min-h-0 flex-col gap-4">
+              <EnteteSquelette />
+              <FormeDetail />
+            </div>
+          )}
+        </PageContainer>
+      </ClasseurAvecColonne>
+    )
+  }
+
+  // Planning : mois et semaine (la vue vient de la recherche d'URL).
+  if (famille === 'planning-mois') {
     return (
       <div
-        className={cn(
-          'mx-auto flex w-full flex-1 flex-col gap-4',
-          // Accueil : le panneau en liste et son en-tête sur `max-w-3xl`
-          // (2026-10-04) ; les autres pages sur `max-w-5xl`.
-          forme === 'dashboard' ? 'max-w-3xl' : 'max-w-5xl',
-          // Accueil, chapitre et détails tiennent dans la fenêtre (en-tête
-          // fixe, contenu qui défile dessous) : la silhouette ne déborde pas.
-          (forme === 'dashboard' ||
-            forme === 'chapitre' ||
-            forme === 'detail') &&
-            'min-h-0 overflow-hidden',
-          // Liste : comme la page, bornée à partir de `lg` seulement.
-          forme === 'liste' && 'lg:min-h-0',
-        )}
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
         aria-hidden="true"
       >
-        {/* La liste n'a pas de titre : sa barre de boutons est dans
-            `FormeClasseurListe`. */}
-        {forme !== 'liste' && <HeaderRow />}
-        {forme === 'liste' && <FormeClasseurListe />}
-        {forme === 'dashboard' && <FormeClasseurDashboard />}
-        {forme === 'chapitre' && <FormeChapitre />}
-        {forme === 'detail' && <FormeDetail />}
+        <EnteteSquelette />
+        <FormePlanningMois />
+      </div>
+    )
+  }
+  // La semaine porte sa propre barre d'en-tête (`FormePlanningSemaine`).
+  if (famille === 'planning-semaine') {
+    return <FormePlanningSemaine />
+  }
+  if (famille === 'planning-reglages') {
+    return (
+      <div
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+        aria-hidden="true"
+      >
+        <EnteteSquelette />
+        <FormeReglagesPlanning />
+      </div>
+    )
+  }
+  if (famille === 'planning-equipe') {
+    return (
+      <div
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+        aria-hidden="true"
+      >
+        <EnteteSquelette />
+        <FormeEquipePlanning />
+      </div>
+    )
+  }
+
+  // Affichage : pas d'en-tête (la page n'a pas de PageHeader).
+  if (famille === 'affichage') {
+    return <FormeAffichage />
+  }
+
+  // Easter eggs : la forme porte son en-tête (sans action).
+  if (famille === 'easter-eggs') {
+    return <FormeEasterEggs />
+  }
+
+  // Gestion budgétaire : son en-tête porte le sélecteur d'onglets.
+  if (famille === 'gestion') {
+    return <FormeGestion />
+  }
+
+  // Parking : la forme porte son en-tête et la carte des places.
+  if (famille === 'parking') {
+    return <FormeParking />
+  }
+
+  // Rapprochement : tuiles et grille des étages, sous l'en-tête.
+  if (famille === 'rapro') {
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-4" aria-hidden="true">
+        <EnteteSquelette />
+        <FormeRapro />
+      </div>
+    )
+  }
+
+  // Facturation : trois colonnes à partir de `lg`, pas d'en-tête.
+  if (famille === 'facturation') {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" aria-hidden="true">
+        <FormeFacturation />
+      </div>
+    )
+  }
+  // Galaxie : toile pleine page, pas d'en-tête.
+  if (famille === 'facturation-galaxie') {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" aria-hidden="true">
+        <FormeGalaxie />
       </div>
     )
   }
 
   // Analytique : LA silhouette analytique (celle des boards), paramétrée par le
-  // chemin. Elle dessinait ici sa propre forme jusqu'au 2026-09-24 — 5 colonnes
-  // et 8 lignes pour des pages qui en déclarent jusqu'à 8 et 31.
+  // chemin. Le nombre de lignes d'une vue mensuelle est le nombre RÉEL de jours
+  // du mois (28 à 31), pas 31 fixe.
   if (famille === 'analytique') {
     const p = paramsAnalytique(pathname)
+    const jours = joursDuMois(pathname)
     return (
       <div
         className="mx-auto flex w-full max-w-5xl flex-col gap-6"
         aria-hidden="true"
       >
-        <HeaderRow />
+        <EnteteSquelette />
         <AnalytiqueSkeleton
           cols={p.cols}
-          rows={p.rows}
+          rows={jours ?? p.rows}
           cards={p.cards}
           cardCols={p.cardCols}
           charts={p.charts}
@@ -311,10 +453,10 @@ export function RouteSkeleton({
     )
   }
 
-  // Repli (parking, rapro, gestion) : cartes + tableau.
+  // Repli (accueil, login, gestion des pages sans forme dédiée) : cartes + tableau.
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4" aria-hidden="true">
-      <HeaderRow />
+      <EnteteSquelette />
       <SkeletonCardsRow count={4} />
       <SkeletonTable cols={5} rows={8} bounded={false} />
     </div>
@@ -335,12 +477,17 @@ export function RouteSkeleton({
  * (`resolvedLocation` reste l'origine) : le squelette prend donc d'emblée la
  * forme de la page vers laquelle on va, pas de celle qu'on quitte.
  *
- * L'angle D1 du chantier `squelette-chargement-global` avait écarté cette option
- * au motif qu'elle serait « inutile tant que les routes n'ont pas de `loader` ».
- * C'était juste pour l'attente des DONNÉES ; ça ne l'est pas pour le
- * téléchargement du CODE de la route, qui n'a rien à voir avec un `loader`.
+ * Le conteneur est `PageContainer`, comme les pages réelles : sans lui, le
+ * squelette se décalait de 16 px par rapport au contenu qui le remplace.
  */
 export function PendingRoute() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  return <RouteSkeleton pathname={pathname} />
+  const location = useRouterState({ select: (s) => s.location })
+  return (
+    <PageContainer>
+      <RouteSkeleton
+        pathname={location.pathname}
+        recherche={location.searchStr}
+      />
+    </PageContainer>
+  )
 }

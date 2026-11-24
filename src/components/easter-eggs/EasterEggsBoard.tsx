@@ -5,6 +5,7 @@ import { Check, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
 import { useEffectTrigger } from '#/components/shared/EffectOverlay.tsx'
 import { PageContainer } from '#/components/shared/PageContainer.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
+import { FormeEasterEggs } from '#/components/shared/skeleton/PageShapes.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
@@ -15,7 +16,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select.tsx'
-import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { Switch } from '#/components/ui/switch.tsx'
 import { EFFECTS, VALIDATED_EFFECT_IDS } from '#/lib/artefact/effects/index.ts'
 import {
@@ -225,10 +225,8 @@ export function EasterEggsBoard() {
 
         {/* Liste en une colonne */}
         {isLoading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 2 }).map((_, i) => (
-              <Skeleton key={i} className="h-[74px] rounded-xl" />
-            ))}
+          <div aria-busy="true">
+            <FormeEasterEggs corpsSeul />
           </div>
         ) : isError ? (
           <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">

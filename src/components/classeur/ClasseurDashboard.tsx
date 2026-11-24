@@ -279,6 +279,31 @@ export function ClasseurDashboard({
   const sectionHistorique =
     onHistorique || ((canWrite || reserverEcriture) && onCorbeille)
   const sectionContenu = canWrite || reserverEcriture || onImages
+  // Chargement : le corps n'affirme rien (ni « aucun résultat », ni actions
+  // grisées sans raison). Il reprend les sections et le NOMBRE de lignes que
+  // l'accueil affichera, décidés par les mêmes props et droits que ci-dessus.
+  const chargement = !pret && erreurLecture === null
+  const sectionsChargement: SectionChargement[] = [
+    sectionContenu && {
+      titre: 'Contenu',
+      lignes: (canWrite || reserverEcriture ? 1 : 0) + (onImages ? 1 : 0),
+    },
+    sectionImprimer && {
+      titre: 'Imprimer',
+      lignes: [onExporterPdf, onSommaire, onImprimerModifies].filter(Boolean)
+        .length,
+    },
+    sectionFichiers && {
+      titre: 'Fichiers',
+      lignes: [onEchange, onExporterMarkdown].filter(Boolean).length,
+    },
+    sectionHistorique && {
+      titre: 'Historique et sécurité',
+      lignes:
+        (onHistorique ? 1 : 0) +
+        (onCorbeille && (canWrite || reserverEcriture) ? 1 : 0),
+    },
+  ].filter((s): s is SectionChargement => Boolean(s))
 
   return (
     // En-tête FIXE (titre, sous-titre, recherche, boutons) et zone qui
@@ -366,7 +391,9 @@ export function ClasseurDashboard({
           </p>
         )}
 
-        {requete !== '' ? (
+        {chargement ? (
+          <CorpsChargement sections={sectionsChargement} />
+        ) : requete !== '' ? (
           <section className="flex flex-col gap-2" aria-live="polite">
             {resultats.length === 0 ? (
               <div className="rounded-xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">
@@ -560,6 +587,36 @@ export function ClasseurDashboard({
         }
       />
     </PageAvecEnTete>
+  )
+}
+
+/** Une section de l'accueil pendant le chargement : son intitulé, et le
+ * nombre de lignes qu'elle aura une fois les données lues. */
+interface SectionChargement {
+  titre: string
+  lignes: number
+}
+
+/**
+ * Corps de l'accueil pendant le chargement du classeur : les sections et
+ * leurs lignes en silhouette (`LigneActionSquelette`, même boîte que
+ * `LigneAction`), sous les intitulés réels, qui sont des libellés fixes.
+ * Aucun vide n'est affirmé tant que le contenu n'est pas lu.
+ */
+function CorpsChargement({ sections }: { sections: SectionChargement[] }) {
+  return (
+    <div className={SECTIONS_ACCUEIL_CLASSEUR} aria-busy="true">
+      {sections.map((s) => (
+        <section key={s.titre} data-section-actions="">
+          <h2 className={INTITULE_SECTION_CLASSEUR}>{s.titre}</h2>
+          <div className={LIGNES_SECTION_CLASSEUR} aria-hidden="true">
+            {Array.from({ length: s.lignes }).map((_, i) => (
+              <LigneActionSquelette key={i} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
   )
 }
 

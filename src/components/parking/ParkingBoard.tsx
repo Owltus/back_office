@@ -25,7 +25,7 @@ import { fr } from 'date-fns/locale'
 
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
-import { SkeletonBlock } from '#/components/shared/skeleton/SkeletonBlock.tsx'
+import { FormeParking } from '#/components/shared/skeleton/PageShapes.tsx'
 import { PrintButton } from '#/components/shared/PrintButton.tsx'
 import { ButtonGroup } from '#/components/shared/ButtonGroup.tsx'
 import { StepNav } from '#/components/shared/StepNav.tsx'
@@ -33,7 +33,10 @@ import { Tip } from '#/components/shared/Tip.tsx'
 import { HelpDialogHeader } from '#/components/shared/HelpDialogHeader.tsx'
 import { HelpGlyph } from '#/components/shared/HelpGlyph.tsx'
 import { useResponsiveShell } from '#/components/shared/useResponsiveShell.ts'
-import { MobileToolbar, ToolbarCell } from '#/components/shared/MobileToolbar.tsx'
+import {
+  MobileToolbar,
+  ToolbarCell,
+} from '#/components/shared/MobileToolbar.tsx'
 import { useNavbarSubtitle } from '#/lib/navbarSubtitle.ts'
 import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
 import { ParkingHelpPanel } from '#/components/parking/ParkingHelpPanel.tsx'
@@ -194,7 +197,6 @@ function pickDbReservation(row: DbReservation): DbReservation {
   }
 }
 
-
 const fmtWeekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'short' })
 const fmtDay = new Intl.DateTimeFormat('fr-FR', {
   day: '2-digit',
@@ -205,7 +207,6 @@ const fmtDayYear = new Intl.DateTimeFormat('fr-FR', {
   month: 'short',
   year: 'numeric',
 })
-
 
 // Convertit un évènement souris en case de grille { day (absolu), spot }.
 // Partagé par captureCell (clic droit) et l'overlay de placement.
@@ -225,8 +226,6 @@ function pointerToCell(
   const spot = clamp(Math.floor((e.clientY - rect.top) / rowH) + 1, 1, SPOTS)
   return { day: offset + dayIndex, spot }
 }
-
-
 
 // Affichage COMPACT (téléphone / petit écran, < 768px — breakpoint aligné sur la
 // Navbar). En compact, le planning passe en LECTURE SEULE côté front (créer /
@@ -506,7 +505,9 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
       if (!current || hardResyncRef.current) return
       // Ligne à conserver dans l'entrée : présente (pas un DELETE) ET dans la fenêtre.
       const kept =
-        row !== null && row.start_date >= current.from && row.start_date <= current.to
+        row !== null &&
+        row.start_date >= current.from &&
+        row.start_date <= current.to
           ? row
           : null
       queryClient.setQueryData<DbReservation[]>(
@@ -639,7 +640,8 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
     // que `SPOTS * rowH` dépasse de justesse la vraie hauteur disponible et
     // laisse filtrer le tout début d'une 15e rangée (liséré fin constaté).
     // Cette marge, invisible, élimine la possibilité même de ce dépassement.
-    const measure = () => setAvailH(Math.max(0, el.clientHeight - TOUCH_HEIGHT_SAFETY_PX))
+    const measure = () =>
+      setAvailH(Math.max(0, el.clientHeight - TOUCH_HEIGHT_SAFETY_PX))
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     measure()
@@ -861,8 +863,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
       const sheetRows = reservations
         // Présent ce jour-là : arrivé au plus tard ce jour, pas encore reparti.
         .filter(
-          (r) =>
-            r.startDay <= offsets[i] && offsets[i] < r.startDay + r.nights,
+          (r) => r.startDay <= offsets[i] && offsets[i] < r.startDay + r.nights,
         )
         .map((r) => {
           const room = matchRoom(r.client, pdjRows)
@@ -959,7 +960,8 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
     if (patch.nights != null) out.nights = patch.nights
     if (patch.status != null) out.status = patch.status
     if (patch.comment != null) out.comment = patch.comment
-    if (patch.startDay != null) out.start_date = startDayToDate(patch.startDay, ref)
+    if (patch.startDay != null)
+      out.start_date = startDayToDate(patch.startDay, ref)
     return out
   }
 
@@ -1318,8 +1320,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
         return
       }
       const rect = timelineEl.getBoundingClientRect()
-      panDir =
-        lastX < rect.left + EDGE ? -1 : lastX > rect.right - EDGE ? 1 : 0
+      panDir = lastX < rect.left + EDGE ? -1 : lastX > rect.right - EDGE ? 1 : 0
       if (panDir !== 0 && rafId === 0) {
         lastTick = 0
         rafId = requestAnimationFrame(tick)
@@ -1505,7 +1506,9 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
         'parking-doc flex min-h-0 min-w-0 flex-1 flex-col gap-4',
         isTouchDevice && 'pb-20 print:pb-0',
       )}
-      style={isTouchDevice && toolbarH ? { paddingBottom: toolbarH } : undefined}
+      style={
+        isTouchDevice && toolbarH ? { paddingBottom: toolbarH } : undefined
+      }
     >
       {/* En-tête façon standard : plage de dates à GAUCHE (titre), navigation
           temporelle à DROITE (icône calendrier). La légende est passée sous le
@@ -1558,40 +1561,40 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
                 nextLabel="Avancer de 3 jours"
                 enlargeOnNarrow={false}
               >
-              <Popover open={calOpen} onOpenChange={setCalOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon-sm"
-                    aria-label="Choisir une date"
-                  >
-                    <CalendarDays />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="end">
-                  <Calendar
-                    mode="single"
-                    locale={fr}
-                    selected={days[0]}
-                    defaultMonth={days[0]}
-                    onSelect={goToDate}
-                  />
-                  <div className="border-t border-border p-2">
+                <Popover open={calOpen} onOpenChange={setCalOpen}>
+                  <PopoverTrigger asChild>
                     <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => {
-                        setOffset(framedOffset)
-                        setCalOpen(false)
-                      }}
-                      disabled={offset === framedOffset}
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Choisir une date"
                     >
-                      Aujourd’hui
+                      <CalendarDays />
                     </Button>
-                  </div>
-                </PopoverContent>
-              </Popover>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="end">
+                    <Calendar
+                      mode="single"
+                      locale={fr}
+                      selected={days[0]}
+                      defaultMonth={days[0]}
+                      onSelect={goToDate}
+                    />
+                    <div className="border-t border-border p-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => {
+                          setOffset(framedOffset)
+                          setCalOpen(false)
+                        }}
+                        disabled={offset === framedOffset}
+                      >
+                        Aujourd’hui
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </StepNav>
             </>
           )
@@ -1630,7 +1633,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
         )}
       >
         <div className="flex rounded-2xl border border-border bg-card">
-        {/* Colonne fixe des places. `min-h-0` : sans lui, un enfant flex garde
+          {/* Colonne fixe des places. `min-h-0` : sans lui, un enfant flex garde
             par défaut une hauteur minimale dictée par SON PROPRE contenu
             (`min-height:auto`) et refuse le rétrécissement imposé par
             `align-items:stretch` du parent — la colonne grandirait alors
@@ -1639,41 +1642,41 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
             son commentaire). Les DEUX colonnes doivent réagir IDENTIQUEMENT
             à un contenu trop grand : laisser `heightRef`, seul, gérer le
             débordement (scroll), pas chacune indépendamment. */}
-        <div
-          className="min-h-0 shrink-0 border-r border-border"
-          style={{ width: labelW }}
-        >
           <div
-            className="flex items-center justify-center text-xs font-medium text-muted-foreground"
-            style={{ height: headerH }}
+            className="min-h-0 shrink-0 border-r border-border"
+            style={{ width: labelW }}
           >
-            Place
-          </div>
-          {SPOTS_LIST.map((s) => (
             <div
-              key={s}
-              className={cn(
-                'flex items-center justify-center border-t border-border text-sm',
-                s >= FIRST_STAFF_SPOT && 'bg-primary/5',
-              )}
-              style={{ height: rowH }}
+              className="flex items-center justify-center text-xs font-medium text-muted-foreground"
+              style={{ height: headerH }}
             >
-              {s === PMR_SPOT ? (
-                <span
-                  role="img"
-                  aria-label="Place PMR (personne à mobilité réduite)"
-                  title="Place PMR (personne à mobilité réduite)"
-                >
-                  <PmrGlyph className="size-7" />
-                </span>
-              ) : (
-                <span className="font-medium tabular-nums">{s}</span>
-              )}
+              Place
             </div>
-          ))}
-        </div>
+            {SPOTS_LIST.map((s) => (
+              <div
+                key={s}
+                className={cn(
+                  'flex items-center justify-center border-t border-border text-sm',
+                  s >= FIRST_STAFF_SPOT && 'bg-primary/5',
+                )}
+                style={{ height: rowH }}
+              >
+                {s === PMR_SPOT ? (
+                  <span
+                    role="img"
+                    aria-label="Place PMR (personne à mobilité réduite)"
+                    title="Place PMR (personne à mobilité réduite)"
+                  >
+                    <PmrGlyph className="size-7" />
+                  </span>
+                ) : (
+                  <span className="font-medium tabular-nums">{s}</span>
+                )}
+              </div>
+            ))}
+          </div>
 
-        {/* Zone des jours (jamais de scrollbar HORIZONTALE : navigation par
+          {/* Zone des jours (jamais de scrollbar HORIZONTALE : navigation par
             flèches). Le conteneur porteur de `timelineRef` reste TOUJOURS
             monté — c'est lui que mesure le ResizeObserver ; seul son contenu
             bascule en squelette pendant le chargement, sinon la largeur ne
@@ -1687,103 +1690,99 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
             déborderait, elle, normalement : les deux colonnes désaccordées,
             visuellement incohérentes. Inchangé à la souris
             (`overflow-hidden` d'origine, sur les deux axes). */}
-        <div
-          ref={timelineRef}
-          className={cn(
-            'min-w-0 min-h-0 flex-1',
-            isTouchDevice ? 'overflow-x-hidden' : 'overflow-hidden',
-          )}
-        >
-          {loading ? (
-            // Reflet du corps : même hauteur que la colonne des places (en-tête
-            // + rangées) pour ne pas provoquer de saut au passage au planning.
-            <div
-              className="p-3"
-              style={{ height: headerH + SPOTS * rowH }}
-            >
-              <SkeletonBlock className="h-full rounded-xl" />
-            </div>
-          ) : (
           <div
+            ref={timelineRef}
             className={cn(
-              'relative',
-              panning ? 'cursor-grabbing select-none' : 'cursor-grab',
+              'min-w-0 min-h-0 flex-1',
+              isTouchDevice ? 'overflow-x-hidden' : 'overflow-hidden',
             )}
-            // `touch-action: pan-y` : le glissé HORIZONTAL nous revient (panoramique),
-            // le défilement VERTICAL de la page reste au navigateur (tactile).
-            style={{ width: '100%', touchAction: 'pan-y' }}
-            onPointerDown={startPan}
           >
-            {/* Bordures des week-ends, continues sur en-tête + grille */}
-            {days.map((d, i) => {
-              const day = d.getDay()
-              if (day !== 6 && day !== 0) return null
-              const left = day === 6 ? i * dayW : (i + 1) * dayW
-              return (
-                <div
-                  key={`we-${i}`}
-                  className="pointer-events-none absolute bottom-0 top-0 w-px bg-foreground/15"
-                  style={{ left }}
-                />
-              )
-            })}
+            {loading ? (
+              // Reflet du corps : même hauteur que la colonne des places (en-tête
+              // + rangées) pour ne pas provoquer de saut au passage au planning.
+              <FormeParking corpsSeul hauteur={headerH + SPOTS * rowH} />
+            ) : (
+              <div
+                className={cn(
+                  'relative',
+                  panning ? 'cursor-grabbing select-none' : 'cursor-grab',
+                )}
+                // `touch-action: pan-y` : le glissé HORIZONTAL nous revient (panoramique),
+                // le défilement VERTICAL de la page reste au navigateur (tactile).
+                style={{ width: '100%', touchAction: 'pan-y' }}
+                onPointerDown={startPan}
+              >
+                {/* Bordures des week-ends, continues sur en-tête + grille */}
+                {days.map((d, i) => {
+                  const day = d.getDay()
+                  if (day !== 6 && day !== 0) return null
+                  const left = day === 6 ? i * dayW : (i + 1) * dayW
+                  return (
+                    <div
+                      key={`we-${i}`}
+                      className="pointer-events-none absolute bottom-0 top-0 w-px bg-foreground/15"
+                      style={{ left }}
+                    />
+                  )
+                })}
 
-            {/* En-tête des jours. En zone critique (12 places client pleines +
+                {/* En-tête des jours. En zone critique (12 places client pleines +
                 débordement sur le personnel 13/14), tout l'entête passe en rouge. */}
-            <div className="flex" style={{ height: headerH }}>
-              {days.map((d, i) => {
-                const info = dayInfo[i]
-                const critical = info.critical
-                return (
-                  <div
-                    key={i}
-                    className={cn(
-                      'flex flex-col items-center justify-center border-l border-border first:border-l-0',
-                      critical
-                        ? 'bg-rose-500/10'
-                        : i === todayIndex && 'bg-primary/5',
-                    )}
-                    style={{ width: dayW }}
-                    title={
-                      critical
-                        ? 'Zone critique : places client pleines, débordement sur les places personnel (13 et 14).'
-                        : undefined
-                    }
-                  >
-                    <span
-                      className={cn(
-                        'text-xs font-medium capitalize',
-                        critical && 'text-rose-600 dark:text-rose-300',
-                      )}
-                    >
-                      {fmtWeekday.format(d)}
-                    </span>
-                    <span
-                      className={cn(
-                        'text-[11px] text-muted-foreground',
-                        critical && 'text-rose-500/80 dark:text-rose-300/80',
-                      )}
-                    >
-                      {fmtDay.format(d)}
-                    </span>
-                    {/* Taux d'occupation du jour (base 12 places client, personnel
+                <div className="flex" style={{ height: headerH }}>
+                  {days.map((d, i) => {
+                    const info = dayInfo[i]
+                    const critical = info.critical
+                    return (
+                      <div
+                        key={i}
+                        className={cn(
+                          'flex flex-col items-center justify-center border-l border-border first:border-l-0',
+                          critical
+                            ? 'bg-rose-500/10'
+                            : i === todayIndex && 'bg-primary/5',
+                        )}
+                        style={{ width: dayW }}
+                        title={
+                          critical
+                            ? 'Zone critique : places client pleines, débordement sur les places personnel (13 et 14).'
+                            : undefined
+                        }
+                      >
+                        <span
+                          className={cn(
+                            'text-xs font-medium capitalize',
+                            critical && 'text-rose-600 dark:text-rose-300',
+                          )}
+                        >
+                          {fmtWeekday.format(d)}
+                        </span>
+                        <span
+                          className={cn(
+                            'text-[11px] text-muted-foreground',
+                            critical &&
+                              'text-rose-500/80 dark:text-rose-300/80',
+                          )}
+                        >
+                          {fmtDay.format(d)}
+                        </span>
+                        {/* Taux d'occupation du jour (base 12 places client, personnel
                         13/14 « en over » → >100 %), arrondi ; rouge en zone critique. */}
-                    <span
-                      className={cn(
-                        'text-[10px] font-medium tabular-nums',
-                        critical
-                          ? 'text-rose-500 dark:text-rose-400'
-                          : 'text-sky-400',
-                      )}
-                    >
-                      {fmtPctInt(info.occupancy)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
+                        <span
+                          className={cn(
+                            'text-[10px] font-medium tabular-nums',
+                            critical
+                              ? 'text-rose-500 dark:text-rose-400'
+                              : 'text-sky-400',
+                          )}
+                        >
+                          {fmtPctInt(info.occupancy)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
 
-            {/* Grille + réservations. `overflow-hidden` : cette hauteur
+                {/* Grille + réservations. `overflow-hidden` : cette hauteur
                 (`SPOTS * rowH`) est la référence FIABLE de la zone de grille
                 (toujours exacte, contrairement aux mesures dérivées) — un
                 artefact visuel signalé sous la dernière rangée en tactile
@@ -1791,185 +1790,195 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
                 (filigrane de semaine, bande de surbooking…) pouvait déborder
                 de ce cadre sans être coupé. En clippant ici, tout contenu
                 reste borné à la grille réelle, quelle qu'en soit la cause. */}
-            <div
-              className="relative overflow-hidden"
-              style={{ height: SPOTS * rowH }}
-            >
-              {/* Fond : lignes de jour / midi / rangées + clic droit pour ajouter.
+                <div
+                  className="relative overflow-hidden"
+                  style={{ height: SPOTS * rowH }}
+                >
+                  {/* Fond : lignes de jour / midi / rangées + clic droit pour ajouter.
                     En lecture seule (utilisateur), pas de menu contextuel : on
                     rend le fond seul (clic droit navigateur inoffensif). */}
-              {canEdit ? (
-                <ContextMenu>
-                  <ContextMenuTrigger asChild>
-                    {gridBackground}
-                  </ContextMenuTrigger>
-                  <ContextMenuContent
-                    className="w-44"
-                    onCloseAutoFocus={(e) => e.preventDefault()}
-                  >
-                    <ContextMenuItem
-                      onSelect={() =>
-                        addReservation(
-                          pendingCell.current.day,
-                          pendingCell.current.spot,
-                        )
-                      }
+                  {canEdit ? (
+                    <ContextMenu>
+                      <ContextMenuTrigger asChild>
+                        {gridBackground}
+                      </ContextMenuTrigger>
+                      <ContextMenuContent
+                        className="w-44"
+                        onCloseAutoFocus={(e) => e.preventDefault()}
+                      >
+                        <ContextMenuItem
+                          onSelect={() =>
+                            addReservation(
+                              pendingCell.current.day,
+                              pendingCell.current.spot,
+                            )
+                          }
+                        >
+                          <Plus />
+                          Nouvelle réservation
+                        </ContextMenuItem>
+                      </ContextMenuContent>
+                    </ContextMenu>
+                  ) : (
+                    gridBackground
+                  )}
+
+                  {/* Numéro de semaine ISO en filigrane (lundi → vendredi) */}
+                  {weekBands.map((b) => (
+                    <div
+                      key={`wk-${b.index}`}
+                      className="pointer-events-none absolute bottom-0 top-0 flex select-none items-center justify-center"
+                      style={{ left: b.index * dayW, width: b.span * dayW }}
                     >
-                      <Plus />
-                      Nouvelle réservation
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              ) : (
-                gridBackground
-              )}
+                      <span className="text-8xl font-bold text-foreground/[0.06]">
+                        {b.week}
+                      </span>
+                    </div>
+                  ))}
 
-              {/* Numéro de semaine ISO en filigrane (lundi → vendredi) */}
-              {weekBands.map((b) => (
-                <div
-                  key={`wk-${b.index}`}
-                  className="pointer-events-none absolute bottom-0 top-0 flex select-none items-center justify-center"
-                  style={{ left: b.index * dayW, width: b.span * dayW }}
-                >
-                  <span className="text-8xl font-bold text-foreground/[0.06]">
-                    {b.week}
-                  </span>
-                </div>
-              ))}
-
-              {/* Colonne du jour actuel (s'arrête avant les places personnel
+                  {/* Colonne du jour actuel (s'arrête avant les places personnel
                     pour ne pas superposer les deux fonds) */}
-              {todayIndex >= 0 && (
-                <div
-                  className="pointer-events-none absolute top-0 bg-primary/5"
-                  style={{
-                    left: todayIndex * dayW,
-                    width: dayW,
-                    height: (FIRST_STAFF_SPOT - 1) * rowH,
-                  }}
-                />
-              )}
+                  {todayIndex >= 0 && (
+                    <div
+                      className="pointer-events-none absolute top-0 bg-primary/5"
+                      style={{
+                        left: todayIndex * dayW,
+                        width: dayW,
+                        height: (FIRST_STAFF_SPOT - 1) * rowH,
+                      }}
+                    />
+                  )}
 
-              {/* Bandes des places personnel */}
-              {SPOTS_LIST.filter((s) => s >= FIRST_STAFF_SPOT).map((s) => (
-                <div
-                  key={s}
-                  className="pointer-events-none absolute left-0 right-0 bg-primary/5"
-                  style={{ top: (s - 1) * rowH, height: rowH }}
-                />
-              ))}
+                  {/* Bandes des places personnel */}
+                  {SPOTS_LIST.filter((s) => s >= FIRST_STAFF_SPOT).map((s) => (
+                    <div
+                      key={s}
+                      className="pointer-events-none absolute left-0 right-0 bg-primary/5"
+                      style={{ top: (s - 1) * rowH, height: rowH }}
+                    />
+                  ))}
 
-              {/* Zone critique (surbooking) : le FOND de toute la colonne devient
+                  {/* Zone critique (surbooking) : le FOND de toute la colonne devient
                   rouge (aplat, en-tête déjà rouge à part). Il est posé DERRIÈRE les
                   barres, qui restent TRANSLUCIDES → on voit le rouge à travers les
                   zones de réservation (empilement voulu : fond rouge + zones
                   transparentes par-dessus). */}
-              {days.map((_, i) =>
-                dayInfo[i]?.critical ? (
-                  <div
-                    key={`crit-${i}`}
-                    className="pointer-events-none absolute bg-rose-500/10"
-                    style={{
-                      left: i * dayW,
-                      width: dayW,
-                      top: 0,
-                      height: SPOTS * rowH,
-                    }}
-                  />
-                ) : null,
-              )}
+                  {days.map((_, i) =>
+                    dayInfo[i]?.critical ? (
+                      <div
+                        key={`crit-${i}`}
+                        className="pointer-events-none absolute bg-rose-500/10"
+                        style={{
+                          left: i * dayW,
+                          width: dayW,
+                          top: 0,
+                          height: SPOTS * rowH,
+                        }}
+                      />
+                    ) : null,
+                  )}
 
-              {/* Réservations (uniquement celles visibles dans la fenêtre) */}
-              {reservations
-                .filter(
-                  (r) =>
-                    r.startDay + r.nights >= offset &&
-                    r.startDay <= offset + visibleDays,
-                )
-                .map((r) => (
-                  <ReservationBar
-                    key={r.id}
-                    r={r}
-                    canEdit={canEdit}
-                    locked={canEdit && !canEditReservation(r, todayOffset, level)}
-                    offset={offset}
-                    slotW={slotW}
-                    rowH={rowH}
-                    editing={editingId === r.id}
-                    onStartInteraction={startInteraction}
-                    onStartEdit={setEditingId}
-                    onStopEdit={() => setEditingId(null)}
-                    onRename={rename}
-                    onStatus={setStatus}
-                    onComment={openComment}
-                    onCopy={copyReservation}
-                    onRemove={remove}
-                  />
-                ))}
+                  {/* Réservations (uniquement celles visibles dans la fenêtre) */}
+                  {reservations
+                    .filter(
+                      (r) =>
+                        r.startDay + r.nights >= offset &&
+                        r.startDay <= offset + visibleDays,
+                    )
+                    .map((r) => (
+                      <ReservationBar
+                        key={r.id}
+                        r={r}
+                        canEdit={canEdit}
+                        locked={
+                          canEdit && !canEditReservation(r, todayOffset, level)
+                        }
+                        offset={offset}
+                        slotW={slotW}
+                        rowH={rowH}
+                        editing={editingId === r.id}
+                        onStartInteraction={startInteraction}
+                        onStartEdit={setEditingId}
+                        onStopEdit={() => setEditingId(null)}
+                        onRename={rename}
+                        onStatus={setStatus}
+                        onComment={openComment}
+                        onCopy={copyReservation}
+                        onRemove={remove}
+                      />
+                    ))}
 
-              {/* Mode placement : overlay capturant la souris + fantôme suivant
+                  {/* Mode placement : overlay capturant la souris + fantôme suivant
                     le curseur. Un clic pose la copie sur la case visée ; il
                     devient rouge (et le clic est sans effet) si elle est occupée. */}
-              {clipboard && (
-                <>
-                  <div
-                    className="absolute inset-0 z-20 cursor-copy"
-                    onMouseMove={(e) => {
-                      const cell = pointerToCell(e, dayW, offset, visibleDays, rowH)
-                      // Ne re-render que si la case change (pas à chaque pixel).
-                      setGhost((prev) =>
-                        prev && prev.day === cell.day && prev.spot === cell.spot
-                          ? prev
-                          : cell,
-                      )
-                    }}
-                    onClick={() => {
-                      if (!ghost || ghostInvalid) return
-                      pasteReservation(ghost.day, ghost.spot)
-                      cancelPlacing()
-                    }}
-                    onContextMenu={(e) => {
-                      e.preventDefault()
-                      cancelPlacing()
-                    }}
-                  />
-                  {ghost && (
-                    <div
-                      className={cn(
-                        'pointer-events-none absolute z-30 flex items-center rounded-md border px-1.5 text-xs shadow-lg',
-                        ghostInvalid
-                          ? 'border-rose-500 bg-rose-500/25 text-rose-700 dark:text-rose-50'
-                          : cn(
-                              STATUS[clipboard.status].border,
-                              STATUS[clipboard.status].fill,
-                              STATUS[clipboard.status].text,
-                            ),
-                      )}
-                      style={barRect(
-                        ghost.day,
-                        ghost.spot,
-                        clipboard.nights,
-                        offset,
-                        slotW,
-                        rowH,
-                      )}
-                    >
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {clipboard.client || 'Sans nom'}
-                      </span>
-                      {/* Le commentaire fait partie de la copie : l'annoncer
+                  {clipboard && (
+                    <>
+                      <div
+                        className="absolute inset-0 z-20 cursor-copy"
+                        onMouseMove={(e) => {
+                          const cell = pointerToCell(
+                            e,
+                            dayW,
+                            offset,
+                            visibleDays,
+                            rowH,
+                          )
+                          // Ne re-render que si la case change (pas à chaque pixel).
+                          setGhost((prev) =>
+                            prev &&
+                            prev.day === cell.day &&
+                            prev.spot === cell.spot
+                              ? prev
+                              : cell,
+                          )
+                        }}
+                        onClick={() => {
+                          if (!ghost || ghostInvalid) return
+                          pasteReservation(ghost.day, ghost.spot)
+                          cancelPlacing()
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault()
+                          cancelPlacing()
+                        }}
+                      />
+                      {ghost && (
+                        <div
+                          className={cn(
+                            'pointer-events-none absolute z-30 flex items-center rounded-md border px-1.5 text-xs shadow-lg',
+                            ghostInvalid
+                              ? 'border-rose-500 bg-rose-500/25 text-rose-700 dark:text-rose-50'
+                              : cn(
+                                  STATUS[clipboard.status].border,
+                                  STATUS[clipboard.status].fill,
+                                  STATUS[clipboard.status].text,
+                                ),
+                          )}
+                          style={barRect(
+                            ghost.day,
+                            ghost.spot,
+                            clipboard.nights,
+                            offset,
+                            slotW,
+                            rowH,
+                          )}
+                        >
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {clipboard.client || 'Sans nom'}
+                          </span>
+                          {/* Le commentaire fait partie de la copie : l'annoncer
                           avant le clic, comme sur une barre posée. */}
-                      {clipboard.comment && (
-                        <MessageSquare className="ml-1 size-3 shrink-0 opacity-70" />
+                          {clipboard.comment && (
+                            <MessageSquare className="ml-1 size-3 shrink-0 opacity-70" />
+                          )}
+                        </div>
                       )}
-                    </div>
+                    </>
                   )}
-                </>
-              )}
-            </div>
+                </div>
+              </div>
+            )}
           </div>
-          )}
-        </div>
         </div>
       </div>
 
@@ -1984,37 +1993,37 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
           Rapprochement retirée en mobile pour la même raison. Inchangée à la
           souris, quelle que soit la largeur. */}
       {!isTouchDevice && (
-      <div
-        className={cn(
-          'flex flex-wrap items-center gap-x-6 gap-y-2 text-xs',
-          canEdit ? 'justify-between' : 'justify-end',
-        )}
-      >
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <MouseGlyph side="right" />
-              nouvelle réservation
-            </span>
-            <span className="flex items-center gap-1.5">
-              <MouseGlyph side="left" />
-              déplacer une réservation
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-x-6 gap-y-2 text-xs',
+            canEdit ? 'justify-between' : 'justify-end',
+          )}
+        >
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+              <span className="flex items-center gap-1.5">
+                <MouseGlyph side="right" />
+                nouvelle réservation
+              </span>
+              <span className="flex items-center gap-1.5">
+                <MouseGlyph side="left" />
+                déplacer une réservation
+              </span>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {STATUS_ORDER.map((s) => (
+              <span key={s} className="flex items-center gap-1.5">
+                <span className={cn('size-2.5 rounded-full', STATUS[s].dot)} />
+                {STATUS[s].label}
+              </span>
+            ))}
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <MessageSquare className="size-3" />
+              Commentaire
             </span>
           </div>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          {STATUS_ORDER.map((s) => (
-            <span key={s} className="flex items-center gap-1.5">
-              <span className={cn('size-2.5 rounded-full', STATUS[s].dot)} />
-              {STATUS[s].label}
-            </span>
-          ))}
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <MessageSquare className="size-3" />
-            Commentaire
-          </span>
         </div>
-      </div>
       )}
 
       {/* Modal d'aide : tutoriel factuel de la page (bouton « ? »). Le contenu
@@ -2049,8 +2058,8 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
             </DialogTitle>
             {pendingStatus && (
               <DialogDescription>
-                Indiquez pourquoi ce client passe en « Non payé ». Sans motif, le
-                statut n'est pas modifié.
+                Indiquez pourquoi ce client passe en « Non payé ». Sans motif,
+                le statut n'est pas modifié.
               </DialogDescription>
             )}
           </DialogHeader>
@@ -2075,7 +2084,9 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
             value={commentDraft}
             onChange={(e) => setCommentDraft(e.target.value)}
             placeholder={
-              pendingStatus ? 'Motif du non-paiement…' : 'Ajouter un commentaire…'
+              pendingStatus
+                ? 'Motif du non-paiement…'
+                : 'Ajouter un commentaire…'
             }
           />
           <DialogFooter>

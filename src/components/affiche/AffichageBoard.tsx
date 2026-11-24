@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, FilePlus2, Pencil, Plus, Save } from 'lucide-react'
 
 import { PrintButton } from '#/components/shared/PrintButton.tsx'
-import { SkeletonBlock } from '#/components/shared/skeleton/SkeletonBlock.tsx'
+import { FormeAffichage } from '#/components/shared/skeleton/PageShapes.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
 import { usePrintShortcut } from '#/components/shared/usePrintShortcut.ts'
 import { Button } from '#/components/ui/button.tsx'
@@ -483,9 +483,7 @@ export function AffichageBoard() {
         <div className="min-h-0 min-w-0 flex-1">
           {previewLoading ? (
             // Reflet de l'affiche A3 (ratio 1123 × 1587) centré comme l'aperçu.
-            <div className="flex h-full w-full items-center justify-center">
-              <SkeletonBlock className="h-full w-auto max-w-full rounded-xl aspect-[1123/1587]" />
-            </div>
+            <FormeAffichage apercuSeul />
           ) : (
             <PosterPreview {...state} {...effectiveSizes} />
           )}

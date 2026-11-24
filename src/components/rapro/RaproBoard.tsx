@@ -3,15 +3,25 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { ChevronLeft, ChevronRight, LineChart, Printer, RotateCcw } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  LineChart,
+  Printer,
+  RotateCcw,
+} from 'lucide-react'
 
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { DatePickerButton } from '#/components/form/fields.tsx'
 import { LockBadge } from '#/components/shared/LockBadge.tsx'
 import { useNavbarBadge, useNavbarSubtitle } from '#/lib/navbarSubtitle.ts'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
+import { FormeRapro } from '#/components/shared/skeleton/PageShapes.tsx'
 import { useMatchMedia } from '#/components/shared/useMatchMedia.ts'
-import { MobileToolbar, ToolbarCell } from '#/components/shared/MobileToolbar.tsx'
+import {
+  MobileToolbar,
+  ToolbarCell,
+} from '#/components/shared/MobileToolbar.tsx'
 import { PrintBlockedDialog } from '#/components/shared/PrintBlockedDialog.tsx'
 import { PrintButton } from '#/components/shared/PrintButton.tsx'
 import { StatTile } from '#/components/shared/StatTile.tsx'
@@ -92,6 +102,23 @@ const EMPTY_MATERIALIZED: ReadonlySet<number> = new Set()
  * lignes dans une tuile étroite (« Bloquées du jour » / « Bloquées de la
  * veille »), ce qui étirait toute la rangée de cartes (grille en stretch) à
  * la hauteur de cette tuile. */
+/**
+ * Valeur affichée dans une tuile de synthèse. `null` = squelette : tant que la
+ * fenêtre de report charge, `carried`, `effectiveSold`, `cleanedCount` et les
+ * décomptes qui en dépendent sont incomplets, donc un chiffre serait un zéro faux.
+ * Pur (testé dans RaproBoard.test.ts).
+ */
+export function valeurTuile(
+  valeur: number | string,
+  {
+    fenetreEnAttente,
+    masquee,
+  }: { fenetreEnAttente: boolean; masquee: boolean },
+): number | string | null {
+  if (fenetreEnAttente) return null
+  return masquee ? '—' : valeur
+}
+
 function statLabel(full: string, short: string) {
   return (
     <>
@@ -287,9 +314,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
   // passer facturable au rapprochement). Exclue au même titre qu'une offerte,
   // mais AVANT toute dérivation (occupied EST la source unique du board).
   const occupied = new Set(
-    (pdjRows ?? [])
-      .filter((r) => r.manual_kind == null)
-      .map((r) => r.room),
+    (pdjRows ?? []).filter((r) => r.manual_kind == null).map((r) => r.room),
   )
   const hasOccupancy = occupied.size > 0
   // Requête PDJ résolue mais vide → occupation indisponible ce jour (≠ chargement).
@@ -440,7 +465,16 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
      faire ». Dès la première chambre marquée à la main, les vrais compteurs
      reviennent. */
   const showDash = fallbackMode && effectiveSold.size === 0
-  const dash = (v: number | string) => (showDash ? '—' : v)
+  // Tuiles : squelette tant que la fenêtre de report n'est pas résolue (voir
+  // `valeurTuile`). `windowResolved` est déjà calculée plus haut ; `showDash` ne
+  // peut pas être vrai avant résolution (`fallbackMode` l'exige).
+  const tuile = (v: number | string) => {
+    const r = valeurTuile(v, {
+      fenetreEnAttente: !windowResolved,
+      masquee: showDash,
+    })
+    return r === null ? <Skeleton className="h-5 w-10" /> : r
+  }
   // Erreur réseau persistante sur un jour de la fenêtre → roulement possiblement
   // incomplet : on le signale via la bannière d'erreur (pas de sous-comptage muet).
   const windowError = raproWindow.some((q) => q.isError)
@@ -910,40 +944,41 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
      Le poids visuel suit l'intention, comme sur la feuille de caisse : clôturer
      est la SUITE du travail (bouton plein), réouvrir en est le RETOUR EN ARRIÈRE
      (contour vert, accordé à la pastille d'en-tête). */
-  const stateAction = !dayEditable || !sheetLoaded ? null : !isValidated ? (
-    // Avertissement non bloquant (D5) au survol si la balance n'est pas à zéro ;
-    // le compteur visible vit dans la card « Reste à faire ».
-    <Tip
-      label={
-        rec.pending > 0
-          ? `${rec.pending} chambre(s) encore à faire`
-          : 'Fige la grille et le commentaire du jour'
-      }
-    >
-      {/* Occupation non lue = aucune chambre à matérialiser : clôturer
+  const stateAction =
+    !dayEditable || !sheetLoaded ? null : !isValidated ? (
+      // Avertissement non bloquant (D5) au survol si la balance n'est pas à zéro ;
+      // le compteur visible vit dans la card « Reste à faire ».
+      <Tip
+        label={
+          rec.pending > 0
+            ? `${rec.pending} chambre(s) encore à faire`
+            : 'Fige la grille et le commentaire du jour'
+        }
+      >
+        {/* Occupation non lue = aucune chambre à matérialiser : clôturer
           ferait disparaître les nettoyées par défaut du récap facturable.
           Jour non lu = statuts vides : la matérialisation écraserait les
           refus et bloquées réels (`canClose`). */}
-      <Button
-        className="w-full"
-        onClick={openCloseModal}
-        disabled={!canClose}
-      >
-        Clôturer le rapprochement
-      </Button>
-    </Tip>
-  ) : (
-    <Tip label="Rend la grille et le commentaire modifiables">
-      <Button
-        variant="outline"
-        className="w-full border-emerald-500/40 text-emerald-500 hover:bg-emerald-500/10 hover:text-emerald-500 dark:hover:bg-emerald-500/10"
-        onClick={handleReopen}
-        disabled={!canReopen}
-      >
-        Réouvrir le rapprochement
-      </Button>
-    </Tip>
-  )
+        <Button
+          className="w-full"
+          onClick={openCloseModal}
+          disabled={!canClose}
+        >
+          Clôturer le rapprochement
+        </Button>
+      </Tip>
+    ) : (
+      <Tip label="Rend la grille et le commentaire modifiables">
+        <Button
+          variant="outline"
+          className="w-full border-emerald-500/40 text-emerald-500 hover:bg-emerald-500/10 hover:text-emerald-500 dark:hover:bg-emerald-500/10"
+          onClick={handleReopen}
+          disabled={!canReopen}
+        >
+          Réouvrir le rapprochement
+        </Button>
+      </Tip>
+    )
 
   return (
     // Le PDF passe par jsPDF, pas par le DOM : rien à neutraliser en impression.
@@ -989,68 +1024,68 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
         actions={
           isTouchDevice ? undefined : (
             <>
-            {/* Groupe « actions de page » : aide + vue analytique + impression. */}
-            <ButtonGroup>
-              {/* Aide : ouvre le tutoriel de la page (même bouton « ? » que
+              {/* Groupe « actions de page » : aide + vue analytique + impression. */}
+              <ButtonGroup>
+                {/* Aide : ouvre le tutoriel de la page (même bouton « ? » que
                   RepJour, tout à gauche du groupe). */}
-              <Tip label="Comment ça marche">
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  onClick={() => setHelpOpen(true)}
-                  aria-label="Comment ça marche"
-                >
-                  <HelpGlyph />
-                </Button>
-              </Tip>
-              <Tip label="Vue analytique">
-                <Button asChild variant="outline" size="icon-sm">
-                  <Link to="/rapro/analytique" aria-label="Vue analytique">
-                    <LineChart />
-                  </Link>
-                </Button>
-              </Tip>
-              {/* Impression : toujours présente, mais désactivée tant que le jour
+                <Tip label="Comment ça marche">
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={() => setHelpOpen(true)}
+                    aria-label="Comment ça marche"
+                  >
+                    <HelpGlyph />
+                  </Button>
+                </Tip>
+                <Tip label="Vue analytique">
+                  <Button asChild variant="outline" size="icon-sm">
+                    <Link to="/rapro/analytique" aria-label="Vue analytique">
+                      <LineChart />
+                    </Link>
+                  </Button>
+                </Tip>
+                {/* Impression : toujours présente, mais désactivée tant que le jour
                   n'est pas clôturé — l'infobulle porte alors la raison. Le bouton
                   de clôture, lui, ferme la page (sous les commentaires). */}
-              <PrintButton
-                onClick={handlePrint}
-                iconOnly
-                disabled={!isValidated || pdfBusy}
-                tipLabel={
-                  isValidated
-                    ? 'Imprimer / PDF'
-                    : 'Clôturez le rapprochement pour imprimer la feuille'
-                }
-              />
-            </ButtonGroup>
-            {/* Groupe « navigation temporelle », collé au bord droit.
+                <PrintButton
+                  onClick={handlePrint}
+                  iconOnly
+                  disabled={!isValidated || pdfBusy}
+                  tipLabel={
+                    isValidated
+                      ? 'Imprimer / PDF'
+                      : 'Clôturez le rapprochement pour imprimer la feuille'
+                  }
+                />
+              </ButtonGroup>
+              {/* Groupe « navigation temporelle », collé au bord droit.
                 `enlargeOnNarrow={false}` sur les deux : tout ce bloc n'est
                 JAMAIS montré sur écran tactile (remplacé par la barre basse
                 dès qu'un doigt est détecté, cf. plus haut) — l'agrandir à un
                 simple rétrécissement de fenêtre n'aurait donc plus de sens et
                 ne fait que désaccorder sa taille de celle d'Aide/Analytique/
                 Imprimer ci-dessus, restés fixes. */}
-            <StepNav
-              onPrev={() => goStep(-1)}
-              onNext={() => goStep(1)}
-              prevLabel="Jour précédent"
-              nextLabel="Jour suivant"
-              prevDisabled={atLower}
-              nextDisabled={atLatest}
-              enlargeOnNarrow={false}
-            >
-              <DatePickerButton
-                value={selectedDate}
-                onChange={goDate}
-                min={lowerDay}
-                max={todayStr}
-                enabledDates={pickerDates}
-                todayValue={todayStr}
-                ariaLabel="Choisir un jour"
+              <StepNav
+                onPrev={() => goStep(-1)}
+                onNext={() => goStep(1)}
+                prevLabel="Jour précédent"
+                nextLabel="Jour suivant"
+                prevDisabled={atLower}
+                nextDisabled={atLatest}
                 enlargeOnNarrow={false}
-              />
-            </StepNav>
+              >
+                <DatePickerButton
+                  value={selectedDate}
+                  onChange={goDate}
+                  min={lowerDay}
+                  max={todayStr}
+                  enabledDates={pickerDates}
+                  todayValue={todayStr}
+                  ariaLabel="Choisir un jour"
+                  enlargeOnNarrow={false}
+                />
+              </StepNav>
             </>
           )
         }
@@ -1083,49 +1118,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
       )}
 
       {loading ? (
-        <>
-          {/* Squelette-reflet : la rangée de six tuiles de synthèse puis la
-              grille des étages (une colonne par étage), aux mêmes gabarits que le
-              contenu réel pour ne rien décaler à l'arrivée des données. */}
-          <div className="rapro-stats" aria-hidden="true">
-            {/* 6 tuiles TOUJOURS désormais (Bloquées veille comprise, même à 0) —
-                le squelette doit refléter ce compte fixe pour ne rien décaler à
-                l'arrivée des données. */}
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div
-                key={i}
-                className="flex items-stretch overflow-hidden rounded-xl border border-border bg-card"
-              >
-                <span className="w-2 shrink-0 bg-muted" aria-hidden="true" />
-                <div className="flex flex-col justify-center gap-2 px-3 py-2.5">
-                  <Skeleton className="h-2.5 w-16" />
-                  <Skeleton className="h-5 w-10" />
-                </div>
-              </div>
-            ))}
-          </div>
-          {/* Grille des étages : même structure que le vrai (`rapro-floor` >
-              en-tête + `rapro-rooms`), une pastille par chambre. Les numéros de
-              chambre sont invariants (seule la COULEUR de statut change au
-              chargement) : reproduire la vraie grille donne une hauteur identique
-              au pixel, quel que soit l'étage (13/14/14/14/14/11 chambres). */}
-          <div className="rapro-floors" aria-hidden="true">
-            {FLOORS.map(({ floor, rooms }) => (
-              <div key={floor} className="rapro-floor">
-                <div className="rapro-floor-head">
-                  <span className="rapro-floor-title">Étage {floor}</span>
-                </div>
-                <div className="rapro-rooms">
-                  {rooms.map((room) => (
-                    <div key={room} className="rapro-room">
-                      <Skeleton className="mx-auto h-4 w-7" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </>
+        <FormeRapro />
       ) : (
         <>
           {occGap !== null && (
@@ -1149,7 +1142,9 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
                 couleur du liseré (pas de `coloredValue`). En secours sans saisie, « — ». */}
             <StatTile
               value={
-                showDash ? (
+                !windowResolved ? (
+                  <Skeleton className="h-5 w-10" />
+                ) : showDash ? (
                   '—'
                 ) : (
                   <span
@@ -1170,25 +1165,25 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
               hint="Nettoyées + Refus + Bloquées du jour − Bloquées de la veille doit retomber sur les Vendues. « 0 » quand le compte est juste ; sinon l'écart (+/−) est à vérifier."
             />
             <StatTile
-              value={dash(effectiveSold.size)}
+              value={tuile(effectiveSold.size)}
               label="Vendues"
               accent="#818cf8"
               hint="Chambres occupées à traiter aujourd'hui."
             />
             <StatTile
-              value={dash(cleanedCount)}
+              value={tuile(cleanedCount)}
               label="Nettoyées"
               accent={CATEGORY_COLOR.nettoyee}
               hint="Ménages faits aujourd'hui, facturés (dont rattrapages sur reportées non vendues)."
             />
             <StatTile
-              value={dash(stats.refus)}
+              value={tuile(stats.refus)}
               label="Refus"
               accent={CATEGORY_COLOR.refus}
               hint="Client a refusé le ménage."
             />
             <StatTile
-              value={dash(stats.todo)}
+              value={tuile(stats.todo)}
               label={statLabel('Bloquées du jour', 'BLOQ. JOUR')}
               accent={CATEGORY_COLOR.bloquee}
               hint="Chambres non nettoyées aujourd'hui, reportées à demain."
@@ -1197,7 +1192,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
                 — la grille de 6 cartes reste stable au lieu de passer de 5 à 6
                 selon les jours, ce qui décalait la mise en page en responsive. */}
             <StatTile
-              value={dash(carried.size)}
+              value={tuile(carried.size)}
               label={statLabel('Bloquées de la veille', 'BLOQ. VEILLE')}
               accent={CATEGORY_COLOR.bloquee}
               hint="Chambres bloquées hier, encore à nettoyer aujourd'hui."
@@ -1309,7 +1304,10 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
               {LEGEND_ORDER.map((st) => (
                 <span key={st} className="rapro-legend-item">
                   <span
-                    className={cn('rapro-legend-dot', CELL_STATES[st].legendMod)}
+                    className={cn(
+                      'rapro-legend-dot',
+                      CELL_STATES[st].legendMod,
+                    )}
                   />
                   {CELL_STATES[st].label}
                 </span>
@@ -1350,9 +1348,13 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
             {isValidated && sheet.validatedAt && (
               <span className="rapro-print-closure">
                 Clôturé le{' '}
-                {format(new Date(sheet.validatedAt), "d MMMM yyyy 'à' HH'h'mm", {
-                  locale: fr,
-                })}
+                {format(
+                  new Date(sheet.validatedAt),
+                  "d MMMM yyyy 'à' HH'h'mm",
+                  {
+                    locale: fr,
+                  },
+                )}
               </span>
             )}
             <div className="rapro-print-signatures">

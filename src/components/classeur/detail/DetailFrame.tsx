@@ -215,9 +215,19 @@ export function DetailSkeleton({ retour }: { retour: RetourVers }) {
     <PageAvecEnTete
       aria-busy="true"
       entete={
+        // Même en-tête que la page réelle : Retour et titre, puis le groupe
+        // d'actions (Modifier, Imprimer, export) à droite. Ses boutons
+        // dépendent des droits, lus APRÈS les données : deux carrés d'icône
+        // (Imprimer, et Modifier pour qui écrit), jamais un libellé inventé.
         <DetailHeader
           retour={retour}
           title={<Skeleton className="h-6 w-64" />}
+          actions={
+            <div className="flex items-center gap-1" aria-hidden="true">
+              <Skeleton className="size-8 rounded-md" />
+              <Skeleton className="size-8 rounded-md" />
+            </div>
+          }
         />
       }
     >

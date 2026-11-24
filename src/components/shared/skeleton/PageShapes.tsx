@@ -1,6 +1,7 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 
 import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { SkeletonTable } from '#/components/shared/skeleton/SkeletonTable.tsx'
 import { ALL_ROOMS } from '#/lib/hotel/rooms.ts'
 import { cn } from '#/lib/utils.ts'
 
@@ -128,6 +129,38 @@ export function BlocBandeSquelette({ tuiles = 4 }: { tuiles?: number }) {
           <TuileSquelette key={i} />
         ))}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Barre d'en-tête PageHeader en squelette : titre à gauche, actions à droite.
+ *
+ * `actions` absent = deux boutons (h-8 w-24 et size-8), la barre standard.
+ * `actions={null}` = titre seul, pour une page sans action dans son en-tête.
+ *
+ * ⚠ Les actions font `h-8` / `size-8` (les pages utilisent `size="sm"` et
+ * `size="icon-sm"`, 32 px). À 36 px, c'était le squelette, et non le titre, qui
+ * pilotait la hauteur de la ligne.
+ */
+export function EnteteSquelette({ actions }: { actions?: ReactNode | null }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3" aria-hidden="true">
+      <div className="min-w-0 flex-1">
+        <Skeleton className="h-7 w-44" />
+      </div>
+      {actions !== null && (
+        <div className="flex shrink-0 items-center gap-2">
+          {actions === undefined ? (
+            <>
+              <Skeleton className="h-8 w-24 rounded-md" />
+              <Skeleton className="size-8 rounded-md" />
+            </>
+          ) : (
+            actions
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -421,7 +454,63 @@ export function FormeCaisse({ cols = 4 }: { cols?: number }) {
  */
 const BABYCOT_HEADER_H = 44
 const BABYCOT_ROW_H = 44
+const BABYCOT_LABEL_W = 48
 const BABYCOT_LITS_PLANCHER = 4
+
+/**
+ * Planning des lits bébé, dans sa forme CHARGÉE (carte `rounded-2xl`, colonne
+ * « Lit » de LABEL_W, en-tête HEADER_H, lignes ROW_H), pour ne pas la montrer
+ * autrement que le board la montre une fois ses données arrivées. Constantes
+ * recopiées de `BabyCotBoard.tsx` (LABEL_W 48, HEADER_H 44, ROW_H 44).
+ */
+export function FormeLiterieFidele({
+  lits = BABYCOT_LITS_PLANCHER,
+  grilleSeule = false,
+}: {
+  lits?: number
+  grilleSeule?: boolean
+}) {
+  // Zone de grille seule : le board garde sa colonne « Lit » et sa carte.
+  const zoneGrille = (
+    <div className="min-w-0 flex-1 overflow-hidden" aria-hidden="true">
+      <div
+        className="p-3"
+        style={{ height: BABYCOT_HEADER_H + lits * BABYCOT_ROW_H }}
+      >
+        <Skeleton className="h-full rounded-xl" />
+      </div>
+    </div>
+  )
+  if (grilleSeule) return zoneGrille
+  return (
+    <div
+      className="flex overflow-hidden rounded-2xl border border-border bg-card"
+      aria-hidden="true"
+    >
+      <div
+        className="shrink-0 border-r border-border"
+        style={{ width: BABYCOT_LABEL_W }}
+      >
+        <div
+          className="flex items-center justify-center border-b border-border"
+          style={{ height: BABYCOT_HEADER_H }}
+        >
+          <Skeleton className="h-3 w-6" />
+        </div>
+        {Array.from({ length: lits }).map((_, i) => (
+          <div
+            key={i}
+            className="flex items-center justify-center border-t border-border"
+            style={{ height: BABYCOT_ROW_H }}
+          >
+            <Skeleton className="h-3.5 w-6" />
+          </div>
+        ))}
+      </div>
+      {zoneGrille}
+    </div>
+  )
+}
 
 export function FormeLiterie() {
   return (
@@ -466,12 +555,7 @@ export function FormeLiterie() {
             <Skeleton className="h-8 w-24 rounded-md" />
           </div>
         </div>
-        <Skeleton
-          className="w-full rounded-2xl"
-          style={{
-            height: BABYCOT_HEADER_H + BABYCOT_LITS_PLANCHER * BABYCOT_ROW_H,
-          }}
-        />
+        <FormeLiterieFidele />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
           <Skeleton className="h-3 w-56" />
           <Skeleton className="h-3 w-28" />
@@ -610,6 +694,8 @@ export function FormeClasseurListe({
   actions?: boolean
   sections?: number
 }) {
+  // Au moins un tableau : la liste réelle en affiche toujours un (Publics).
+  const nombre = Math.max(1, sections)
   const tableau = (k: number) => (
     <div key={k} className={TABLEAU_CLASSEURS.section}>
       <div className={TABLEAU_CLASSEURS.titre}>
@@ -664,7 +750,7 @@ export function FormeClasseurListe({
   )
   const tableaux = (
     <div className={TABLEAU_CLASSEURS.sections}>
-      {Array.from({ length: sections }).map((_, k) => tableau(k))}
+      {Array.from({ length: nombre }).map((_, k) => tableau(k))}
     </div>
   )
   if (!actions)
@@ -820,15 +906,520 @@ export function FormeChapitre({
   )
 }
 
-/** Détail d'un élément : le cadre `DetailPaper` avec une page A4 grisée. */
+/**
+ * Détail d'un élément (`DocumentDetail` en édition) : grille DEUX colonnes à
+ * `xl` (aperçu A4 à gauche, édition à droite), une seule colonne en dessous.
+ * Reprend les classes de `DocumentDetail.tsx` (`xl:grid-cols-2`, `xl:min-h-90`,
+ * `xl:flex-1`) ; l'aperçu passe en premier à `xl` (`xl:order-1`).
+ */
 export function FormeDetail() {
   return (
-    <div className="rounded-xl border border-border bg-card" aria-hidden="true">
-      <div className="flex justify-center p-6">
-        <Skeleton
-          className="w-full max-w-[420px] rounded-sm"
-          style={{ aspectRatio: '210 / 297' }}
-        />
+    <div
+      className="grid grid-cols-1 gap-4 xl:min-h-90 xl:flex-1 xl:grid-cols-2"
+      aria-hidden="true"
+    >
+      <div className="order-2 flex min-h-0 flex-col rounded-xl border border-border bg-card xl:order-1 xl:h-full">
+        <div className="flex justify-center p-6">
+          <Skeleton
+            className="w-full max-w-[420px] rounded-sm"
+            style={{ aspectRatio: '210 / 297' }}
+          />
+        </div>
+      </div>
+      <div className="order-1 flex min-h-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 xl:order-2">
+        <Skeleton className="h-9 w-full rounded-md" />
+        <Skeleton className="h-9 w-2/3 rounded-md" />
+        <Skeleton className="h-48 w-full rounded-md" />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Colonne des chapitres d'un classeur (`ChapterSidebar` dans l'aside de
+ * `$classeurId.tsx` : `w-80`, bordure droite, visible à partir de `lg`).
+ * Présente sur l'accueil, le chapitre et le détail d'un classeur.
+ */
+export function ColonneChapitresSquelette() {
+  return (
+    <aside
+      aria-hidden="true"
+      className="hidden min-h-0 w-80 shrink-0 border-r border-border bg-card lg:flex lg:flex-col"
+    >
+      <div className="flex min-h-0 flex-1 flex-col p-2">
+        <div className="flex flex-col gap-0.5 border-b border-border pb-2">
+          <div className="flex items-center gap-2 px-2 py-1.5">
+            <Skeleton className="size-4 rounded-sm" />
+            <Skeleton className="h-3.5 w-28" />
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden py-2">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-2 px-2 py-1.5">
+              <Skeleton className="size-4 rounded-sm" />
+              <Skeleton className="h-3.5 w-32" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+/**
+ * Enveloppe des pages d'un classeur (accueil, chapitre, détail) : la colonne
+ * des chapitres à gauche à partir de `lg`, le contenu à droite, comme
+ * `ClasseurShell`. La liste des classeurs n'est pas sous `$classeurId` : elle
+ * n'en a pas.
+ */
+export function ClasseurAvecColonne({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1">
+      <ColonneChapitresSquelette />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------------- *
+ * Planning, affichage, parking, easter eggs, gestion, rapro, facturation,    *
+ * galaxie, comptes (2026-11-24). Classes relevées sur les boards ; là où un  *
+ * élément n'a pas de classe lisible, la forme le dit dans son commentaire.   *
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Mois du planning : la carte de jours, huit barres (`VueMois.tsx`,
+ * chargement). L'en-tête est posé par `RouteSkeleton` (`EnteteSquelette`).
+ */
+export function FormePlanningMois() {
+  return (
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+      aria-hidden="true"
+    >
+      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-4">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-full" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Semaine du planning : barre d'en-tête (navigation de semaine), puis la carte
+ * de la semaine (`VueSemaine.tsx`, chargement : une barre d'en-tête de
+ * colonne, puis huit lignes de personnes).
+ * ⚠ Les actions de la barre sont une approximation : la barre réelle n'a pas
+ * de classe propre dans le chargement ; trois boutons de 32 px.
+ */
+export function FormePlanningSemaine({
+  sansEntete = false,
+}: {
+  sansEntete?: boolean
+} = {}) {
+  // Carte seule : le board affiche déjà `EnTeteSemaine` au-dessus.
+  const carte = (
+    <div
+      className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-3"
+      aria-hidden="true"
+    >
+      <Skeleton className="h-10 w-full" />
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Skeleton key={i} className="h-16 w-full" />
+      ))}
+    </div>
+  )
+  if (sansEntete) return carte
+  return (
+    <div
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+      aria-hidden="true"
+    >
+      <EnteteSquelette
+        actions={
+          <>
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="h-8 w-40 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+          </>
+        }
+      />
+      {carte}
+    </div>
+  )
+}
+
+/**
+ * Écrans de réglages du planning (Postes, Horaires, Besoins) : grille de trois
+ * blocs de 16 rem (`reglages/cadre.tsx`, chargement). L'en-tête est posé par
+ * `RouteSkeleton`.
+ */
+export function FormeReglagesPlanning() {
+  return (
+    <div className="flex flex-col gap-6" aria-hidden="true">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-64 rounded-xl" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Équipe du planning (`EquipePage.tsx`, chargement) : un intitulé, une liste. */
+export function FormeEquipePlanning() {
+  return (
+    <div className="flex flex-col gap-2" aria-hidden="true">
+      <Skeleton className="h-4 w-32" />
+      <Skeleton className="h-72 rounded-xl" />
+    </div>
+  )
+}
+
+/**
+ * Affiche (`AffichageBoard.tsx`) : panneau des textes à gauche (`lg:w-80`),
+ * aperçu A3 au centre (ratio 1123 / 1587), colonne d'impression à droite
+ * (`lg:w-80`). Pas de PageHeader sur cette page : pas d'en-tête.
+ */
+export function FormeAffichage({
+  apercuSeul = false,
+}: {
+  /** Seulement l'aperçu A3 centré : pour le chargement interne d'`AffichageBoard`. */
+  apercuSeul?: boolean
+} = {}) {
+  if (apercuSeul)
+    return (
+      <div
+        className="flex h-full w-full items-center justify-center"
+        aria-hidden="true"
+      >
+        <Skeleton className="h-full w-auto max-w-full rounded-xl aspect-[1123/1587]" />
+      </div>
+    )
+  return (
+    <div
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6"
+      aria-hidden="true"
+    >
+      <aside className="flex min-h-0 w-full shrink-0 flex-col gap-5 rounded-xl border border-border bg-card p-5 lg:max-h-full lg:w-80">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="space-y-2">
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-9 w-full rounded-md" />
+            <Skeleton className="h-20 w-full rounded-md" />
+          </div>
+        ))}
+      </aside>
+      <div className="order-last flex min-w-0 flex-1 flex-col gap-3 lg:order-none lg:min-h-0">
+        <div className="min-h-0 min-w-0 flex-1">
+          <div className="flex h-full w-full items-center justify-center">
+            <Skeleton className="h-full w-auto max-w-full rounded-xl aspect-[1123/1587]" />
+          </div>
+        </div>
+      </div>
+      <div className="flex min-h-0 w-full shrink-0 flex-col gap-4 lg:max-h-full lg:w-80">
+        <div className="hidden shrink-0 rounded-xl border border-border bg-card p-4 lg:block">
+          <Skeleton className="h-9 w-full rounded-md" />
+        </div>
+        <div className="rounded-xl border border-border bg-card p-4">
+          <Skeleton className="h-40 w-full rounded-md" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Lignes des places du parking (`ParkingBoard.tsx`, constantes relevées). */
+const PARKING_LABEL_W = 56
+const PARKING_HEADER_H = 52
+const PARKING_ROW_H = 44
+const PARKING_PLACES = 14
+
+/**
+ * Parking (`ParkingBoard.tsx`) : en-tête, puis la carte des places (colonne
+ * fixe de 56 px, 14 rangées de 44 px sous un en-tête de 52 px). Sans `max-w` :
+ * la page occupe toute la largeur.
+ */
+export function FormeParking({
+  corpsSeul = false,
+  hauteur = PARKING_HEADER_H + PARKING_PLACES * PARKING_ROW_H,
+}: {
+  /** Seulement le corps de la grille (zone des jours), sans en-tête ni colonne
+   * des places : pour le chargement interne de `ParkingBoard`. */
+  corpsSeul?: boolean
+  /** Hauteur réelle du corps (`headerH + SPOTS * rowH`, calculée par le board). */
+  hauteur?: number
+}) {
+  if (corpsSeul)
+    return (
+      <div className="p-3" style={{ height: hauteur }} aria-hidden="true">
+        <Skeleton className="h-full w-full rounded-xl" />
+      </div>
+    )
+  return (
+    <div
+      className="parking-doc flex min-h-0 min-w-0 flex-1 flex-col gap-4"
+      aria-hidden="true"
+    >
+      <EnteteSquelette
+        actions={
+          <>
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+            <Skeleton className="size-8 rounded-md" />
+          </>
+        }
+      />
+      <div className="flex rounded-2xl border border-border bg-card">
+        <div
+          className="min-h-0 shrink-0 border-r border-border"
+          style={{ width: PARKING_LABEL_W }}
+        >
+          <div
+            className="flex items-center justify-center"
+            style={{ height: PARKING_HEADER_H }}
+          >
+            <Skeleton className="h-3 w-10" />
+          </div>
+          {Array.from({ length: PARKING_PLACES }).map((_, i) => (
+            <div
+              key={i}
+              className="flex items-center justify-center border-t border-border"
+              style={{ height: PARKING_ROW_H }}
+            >
+              <Skeleton className="h-3.5 w-5" />
+            </div>
+          ))}
+        </div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+          <div
+            className="p-3"
+            style={{
+              height: PARKING_HEADER_H + PARKING_PLACES * PARKING_ROW_H,
+            }}
+          >
+            <Skeleton className="h-full rounded-xl" />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Easter eggs (`EasterEggsBoard.tsx`) : en-tête sans action, bande de chips,
+ * formulaire d'ajout (deux champs et un bouton), deux lignes de liste à
+ * h-[74px].
+ */
+export function FormeEasterEggs({
+  corpsSeul = false,
+}: {
+  corpsSeul?: boolean
+} = {}) {
+  // Liste seule : le board affiche déjà son PageHeader, la bande de chips et le
+  // formulaire (réels, hors chargement). Seule la liste attend ses données.
+  if (corpsSeul) {
+    return (
+      <div className="space-y-3" aria-hidden="true">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <Skeleton key={i} className="h-[74px] rounded-xl" />
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="mx-auto w-full max-w-2xl space-y-6" aria-hidden="true">
+      <EnteteSquelette actions={null} />
+      <div className="space-y-2.5">
+        <Skeleton className="h-3 w-64" />
+        <div className="flex flex-wrap gap-2">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-8 w-28 rounded-lg" />
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-end">
+        <div className="flex-1 space-y-1.5">
+          <Skeleton className="h-3 w-28" />
+          <Skeleton className="h-9 w-full rounded-md" />
+        </div>
+        <div className="flex-1 space-y-1.5">
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-9 w-full rounded-md" />
+        </div>
+        <Skeleton className="h-9 w-24 rounded-md" />
+      </div>
+      <div className="space-y-3">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <Skeleton key={i} className="h-[74px] rounded-xl" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Gestion budgétaire (`GestionBoard.tsx`) : en-tête avec le sélecteur
+ * d'onglets (Données / Budget, fond `bg-muted`), puis le tableau de 12
+ * lignes et 5 colonnes de `BudgetContent`.
+ */
+export function FormeGestion() {
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-6" aria-hidden="true">
+      <EnteteSquelette
+        actions={
+          <div className="flex gap-1 rounded-lg bg-muted p-1">
+            <Skeleton className="h-8 w-20 rounded-md" />
+            <Skeleton className="h-8 w-20 rounded-md" />
+          </div>
+        }
+      />
+      <SkeletonTable cols={5} rows={12} bounded={false} />
+    </div>
+  )
+}
+
+/**
+ * Rapprochement (`RaproBoard.tsx`, chargement) : six tuiles de synthèse
+ * (toujours six, Bloquées veille comprise) puis la grille des étages. Les
+ * tuiles reprennent `TuileSquelette` sans sous-texte. L'en-tête est posé par
+ * `RouteSkeleton`. Étages : `CHAMBRES_PAR_ETAGE` (80 chambres), une pastille
+ * par chambre.
+ */
+export function FormeRapro() {
+  return (
+    <div className="space-y-4" aria-hidden="true">
+      <div className="rapro-stats">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <TuileSquelette key={i} sub={false} />
+        ))}
+      </div>
+      <div className="rapro-floors">
+        {CHAMBRES_PAR_ETAGE.map((nb, i) => (
+          <div key={i} className="rapro-floor">
+            <div className="rapro-floor-head">
+              <span className="rapro-floor-title">
+                <Skeleton className="inline-block h-3 w-12 align-middle" />
+                {CALE_LIGNE}
+              </span>
+            </div>
+            <div className="rapro-rooms">
+              {Array.from({ length: nb }).map((_, r) => (
+                <div key={r} className="rapro-room">
+                  <Skeleton className="mx-auto h-4 w-7" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Facturation (`FacturationBoard.tsx`) : colonne des factures à gauche
+ * (`lg:w-80`), aperçu au centre, galaxie et imputation à droite (`lg:w-80`).
+ * Pas d'en-tête : la page n'a pas de PageHeader.
+ */
+export function FormeFacturation() {
+  return (
+    <div
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6"
+      aria-hidden="true"
+    >
+      <aside className="flex min-h-0 w-full shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:max-h-full lg:w-80">
+        <Skeleton className="min-h-[240px] flex-1 rounded-2xl" />
+        <Skeleton className="h-9 w-full rounded-md" />
+      </aside>
+      <section className="order-last flex min-h-[55vh] min-w-0 flex-1 flex-col gap-3 lg:order-none lg:min-h-0">
+        <div className="flex min-h-0 flex-1 rounded-xl border border-border bg-muted/30 p-3">
+          <Skeleton className="h-full w-full rounded-lg" />
+        </div>
+      </section>
+      <div className="flex min-h-0 w-full shrink-0 flex-col gap-3 lg:max-h-full lg:w-80">
+        <div className="rounded-xl border border-border bg-card p-3">
+          <Skeleton className="h-40 w-full rounded-lg" />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-xl border border-border bg-card p-3">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Galaxie des imputations (`FacturationGalaxie.tsx`) : la toile sombre pleine
+ * hauteur, la pastille centrale qui pulse pendant le chargement, et le panneau
+ * de gauche (`w-64`). Pas d'en-tête.
+ */
+export function FormeGalaxie() {
+  return (
+    <div
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#070a18]"
+      aria-hidden="true"
+    >
+      <div className="absolute inset-0 z-[2] flex items-center justify-center">
+        <div className="size-40 animate-pulse rounded-full bg-white/5" />
+      </div>
+      <div className="absolute top-4 left-4 z-10 w-64 max-w-[calc(100%-2rem)] space-y-3 rounded-2xl border border-white/10 bg-[#0a0d1c] p-4 shadow-xl">
+        <Skeleton className="h-4 w-32 bg-white/10" />
+        <Skeleton className="h-3 w-full bg-white/10" />
+        <Skeleton className="h-3 w-3/4 bg-white/10" />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Comptes (`ComptesBoard.tsx`) : en-tête avec un seul bouton « Ajouter un
+ * compte » (size sm), puis UNE carte à séparateurs de six lignes de 70 px.
+ * ⚠ Le chargement réel du board est un `SkeletonList` (lignes de 60 px). La
+ * route, elle, dessinait déjà cette carte ; on la garde à l'identique pour ne
+ * rien changer à l'écran avant hydratation.
+ */
+export function FormeComptes({
+  corpsSeul = false,
+}: {
+  corpsSeul?: boolean
+} = {}) {
+  // Ligne RÉELLE de la liste (`ComptesBoard.tsx`, bouton `px-5 py-4`) : nom en
+  // `text-sm` (ligne de 20 px), e-mail en `mt-0.5 text-xs` (16 px) = 38 px de
+  // texte + 32 px de padding = 70 px, badge de grade `text-xs` (24 px) à droite.
+  // Relevée sur la liste, pas sur l'ancienne forme de cette route (74 px).
+  const carte = (
+    <div
+      className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
+      aria-hidden="true"
+    >
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="flex items-center justify-between px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="mt-0.5 h-4 w-36" />
+          </div>
+          <Skeleton className="ml-3 h-6 w-16 rounded-full" />
+        </div>
+      ))}
+    </div>
+  )
+  if (corpsSeul) return carte
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-6" aria-hidden="true">
+      <EnteteSquelette actions={<Skeleton className="h-8 w-44 rounded-md" />} />
+      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="space-y-1.5 px-5 py-4">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-4 w-36" />
+          </div>
+        ))}
       </div>
     </div>
   )

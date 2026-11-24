@@ -1,4 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,7 +22,10 @@ import {
 } from 'lucide-react'
 
 import { LockBadge } from '#/components/shared/LockBadge.tsx'
-import { MobileToolbar, ToolbarCell } from '#/components/shared/MobileToolbar.tsx'
+import {
+  MobileToolbar,
+  ToolbarCell,
+} from '#/components/shared/MobileToolbar.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
 import { PrintButton } from '#/components/shared/PrintButton.tsx'
 import { ButtonGroup } from '#/components/shared/ButtonGroup.tsx'
@@ -82,7 +92,10 @@ import {
   round2,
   sheetToInput,
 } from '#/lib/caisse/calc.ts'
-import { effectiveFundTarget, isCautionActiveOn } from '#/lib/caisse/cautions.ts'
+import {
+  effectiveFundTarget,
+  isCautionActiveOn,
+} from '#/lib/caisse/cautions.ts'
 import { fmtEcart, fmtEur, fmtEurInt } from '#/lib/caisse/format.ts'
 import {
   DENOMINATIONS,
@@ -147,6 +160,18 @@ const fmtTitle = new Intl.DateTimeFormat('fr-FR', {
   month: 'long',
   year: 'numeric',
 })
+
+/**
+ * Échec de lecture de la feuille SANS donnée : la page affiche le message à la
+ * place du squelette. Avec une feuille déjà en cache (échec de rafraîchissement),
+ * on garde la feuille et la bannière du haut.
+ */
+export function doitAfficherEchecFeuille(lecture: {
+  sheet: unknown
+  sheetError: boolean
+}): boolean {
+  return lecture.sheetError && lecture.sheet === undefined
+}
 
 export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   const { isNavbarMobile, isTouchDevice } = useResponsiveShell()
@@ -732,7 +757,9 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         await updateCaution(id, input)
         await invalidateCautions()
       } catch (err) {
-        setError(`Modification de la caution refusée ou échouée : ${errorMessage(err)}`)
+        setError(
+          `Modification de la caution refusée ou échouée : ${errorMessage(err)}`,
+        )
       }
       return
     }
@@ -938,9 +965,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       <div className="caisse-header">
         <h1>Feuille de caisse</h1>
         <span className="caisse-header-date">{titleDate}</span>
-        <span className="caisse-header-shift">
-          {SHIFT_LABELS[form.shift]}
-        </span>
+        <span className="caisse-header-shift">{SHIFT_LABELS[form.shift]}</span>
       </div>
 
       <PageHeader
@@ -1060,7 +1085,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         actionsAlign="end"
       />
 
-      {sheetError && (
+      {sheetError && sheet !== undefined && (
         <div className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive print:hidden">
           Impossible de charger cette feuille (connexion ?). Réessayez en
           changeant de shift puis en revenant.
@@ -1082,7 +1107,24 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         // désormais, à qui l'on passe le nombre RÉEL de colonnes du shift
         // affiché (`cols` inclut « Carte web / Adyen » le matin et le soir).
         // En-tête et LockBadge restent gérés au-dessus.
-        <FormeCaisse cols={cols.length} />
+        doitAfficherEchecFeuille({ sheet, sheetError }) ? (
+          // Échec de lecture SANS feuille : le message prend la place du
+          // squelette, qui sinon tournerait pour toujours (`sheet` reste
+          // `undefined` après une erreur).
+          <div
+            role="alert"
+            className="rounded-xl border border-border bg-card p-8 text-center print:hidden"
+          >
+            <p className="text-lg font-medium text-foreground">
+              Impossible de charger cette feuille
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Vérifiez la connexion, puis changez de shift pour réessayer.
+            </p>
+          </div>
+        ) : (
+          <FormeCaisse cols={cols.length} />
+        )
       ) : (
         <>
           {/* Tableau des montants + écarts (défile horizontalement si étroit).
@@ -1259,8 +1301,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
                                 key: 'refund',
                                 icon: <Undo2 />,
                                 label: 'Rembourser',
-                                onSelect: () =>
-                                  setConfirmRefundCautionId(c.id),
+                                onSelect: () => setConfirmRefundCautionId(c.id),
                               },
                             ]
                           : []),
@@ -1281,8 +1322,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
                                 key: 'delete',
                                 icon: <Trash2 />,
                                 label: 'Supprimer',
-                                onSelect: () =>
-                                  setConfirmDeleteCautionId(c.id),
+                                onSelect: () => setConfirmDeleteCautionId(c.id),
                                 destructive: true,
                                 separatorBefore: true,
                               },
@@ -1314,9 +1354,13 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
                             <DropdownMenuContent align="end" className="w-48">
                               {menuActions.map((a) => (
                                 <Fragment key={a.key}>
-                                  {a.separatorBefore && <DropdownMenuSeparator />}
+                                  {a.separatorBefore && (
+                                    <DropdownMenuSeparator />
+                                  )}
                                   <DropdownMenuItem
-                                    variant={a.destructive ? 'destructive' : undefined}
+                                    variant={
+                                      a.destructive ? 'destructive' : undefined
+                                    }
                                     onSelect={a.onSelect}
                                   >
                                     {a.icon}
@@ -1339,7 +1383,9 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
                           <Fragment key={a.key}>
                             {a.separatorBefore && <ContextMenuSeparator />}
                             <ContextMenuItem
-                              variant={a.destructive ? 'destructive' : undefined}
+                              variant={
+                                a.destructive ? 'destructive' : undefined
+                              }
                               onSelect={a.onSelect}
                             >
                               {a.icon}
@@ -1612,11 +1658,7 @@ function CautionDialog({
           <div className="grid gap-1.5">
             {/* MoneyInput ne prend pas d'id (pas de htmlFor à lui associer). */}
             <Label>Montant</Label>
-            <MoneyInput
-              value={amount}
-              onChange={setAmount}
-              disabled={false}
-            />
+            <MoneyInput value={amount} onChange={setAmount} disabled={false} />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="caution-comment">Commentaire (facultatif)</Label>

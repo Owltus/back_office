@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { useYearNav } from '#/components/analytique/YearNav.tsx'
@@ -13,6 +16,7 @@ import { KpiLineChart } from '#/components/analytique/KpiLineChart.tsx'
 import { StepNav } from '#/components/shared/StepNav.tsx'
 import {
   CaisseAnalytiqueCards,
+  chargementAnalytiqueCaisse,
   CaisseStatCells,
   CaisseStatsHead,
 } from '#/components/caisse/CaisseAnalytiqueParts.tsx'
@@ -57,7 +61,7 @@ export function CaisseAnalytiqueBoard() {
   // évalué pour chaque feuille (hasAnomaly) doit refléter la correction
   // rétroactive voulue (plan/caisse-cautions/00-INDEX.md, D4) — sinon
   // l'analytique resterait figée sur l'ancien plancher fixe.
-  const { data: cautions = [] } = useQuery({
+  const { data: cautions = [], isPending: cautionsPending } = useQuery({
     queryKey: ['caisse', 'cautions'],
     queryFn: fetchAllCautions,
   })
@@ -155,7 +159,10 @@ export function CaisseAnalytiqueBoard() {
           />
         </>
       )}
-      loading={loading}
+      loading={chargementAnalytiqueCaisse({
+        feuillesEnCours: loading,
+        cautionsEnCours: cautionsPending,
+      })}
       skeleton={{ cols: 6, charts: 1, rows: 12 }}
       printTitle={`Caisse · ${year}`}
     >

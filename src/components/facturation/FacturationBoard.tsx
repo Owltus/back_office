@@ -28,6 +28,10 @@ import { HistoriqueDialog } from '#/components/facturation/HistoriqueDialog.tsx'
 import { InvoiceNotices } from '#/components/facturation/InvoiceNotices.tsx'
 import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
+import {
+  afficherBaseVide,
+  depotBloqueParJournal,
+} from '#/lib/facturation/chargement.ts'
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
 import {
   detect,
@@ -263,6 +267,7 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     journal,
+    chargement,
   } = useFacturationModel()
   const pool = useMemo(() => mergePools(seedPool(), serverPool), [serverPool])
   // Hash déjà présents au journal → détection de doublon au dépôt. Recalculé quand le journal
@@ -271,6 +276,12 @@ export function FacturationBoard() {
     () => new Set(journal.entries.map((e) => e.hash)),
     [journal],
   )
+  // Dépôt refusé pendant que le journal charge (sinon un doublon passerait : knownHashes
+  // est encore vide). Message court, sans affirmer que la facture est nouvelle.
+  const [avisDepot, setAvisDepot] = useState<string | null>(null)
+  useEffect(() => {
+    if (!chargement.journal) setAvisDepot(null)
+  }, [chargement.journal])
 
   // Maturité du modèle APPRIS (serveur) : quand la base est vide/pauvre, on prévient
   // et on tempère la confiance affichée (les suggestions restent indicatives).
@@ -315,6 +326,13 @@ export function FacturationBoard() {
       (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name),
     )
     if (!pdfs.length) return
+    if (depotBloqueParJournal(chargement.journal)) {
+      setAvisDepot(
+        'Historique en cours de chargement, réessayez dans un instant.',
+      )
+      return
+    }
+    setAvisDepot(null)
     const created: InvoiceRecord[] = pdfs.map((file) => ({
       id: crypto.randomUUID(),
       file,
@@ -426,6 +444,11 @@ export function FacturationBoard() {
             dragging ? 'border-primary ring-1 ring-primary' : 'border-border',
           )}
         >
+          {avisDepot && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {avisDepot}
+            </p>
+          )}
           {records.length === 0 ? (
             canManage ? (
               <button
@@ -554,11 +577,11 @@ export function FacturationBoard() {
         {/* COLONNE DROITE : galaxie (prévisualisation) au-dessus de l'imputation. */}
         <div className="flex min-h-0 w-full shrink-0 flex-col gap-3 lg:max-h-full lg:w-80">
           {/* La galaxie montre les données APPRISES (serveur), pas la graine. */}
-          <GalaxyCard pool={serverPool} />
+          <GalaxyCard pool={serverPool} pending={chargement.pool} />
           {/* Conteneur TRANSPARENT : l'imputation apporte ses PROPRES cards (émetteur+imputations,
               commentaire+dates+tampon) — pas de card externe, sinon card-dans-card (double marge). */}
           <aside className="flex min-h-0 flex-1 flex-col gap-3">
-            {model.level === 'vide' && (
+            {afficherBaseVide(model.level, chargement.pool) && (
               <p className="rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
                 Base d’apprentissage vide — les suggestions ne sont pas encore
                 fiables. Tamponnez quelques factures pour l’alimenter.

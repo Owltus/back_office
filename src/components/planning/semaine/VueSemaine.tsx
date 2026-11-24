@@ -29,7 +29,7 @@ import {
   ContextMenu,
   ContextMenuTrigger,
 } from '#/components/ui/context-menu.tsx'
-import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { FormePlanningSemaine } from '#/components/shared/skeleton/PageShapes.tsx'
 import {
   useAujourdhui,
   useDroitsPlanning,
@@ -1152,15 +1152,9 @@ export function VueSemaine({
           </Button>
         </div>
       ) : !affichee || !referentiel ? (
-        <div
-          className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-3"
-          aria-busy="true"
-        >
+        <div className="flex min-h-0 flex-1 flex-col" aria-busy="true">
           <span className="sr-only">Chargement du planning…</span>
-          <Skeleton className="h-10 w-full" />
-          {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-16 w-full" />
-          ))}
+          <FormePlanningSemaine sansEntete />
         </div>
       ) : (
         <GardeDemarrage

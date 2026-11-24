@@ -40,7 +40,7 @@ import { LARGEUR_REGLAGES } from '#/components/planning/parametres/reglages/cadr
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
 import { Button } from '#/components/ui/button.tsx'
-import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { FormeEquipePlanning } from '#/components/shared/skeleton/PageShapes.tsx'
 import {
   initiales,
   nomComplet,
@@ -182,10 +182,7 @@ export function EquipePage({ ouvrir: lien, onOuvert }: PropsOuvrir = {}) {
       }
     >
       {ref.isPending ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-72 rounded-xl" />
-        </div>
+        <FormeEquipePlanning />
       ) : ref.isError ? (
         <div className="flex flex-col items-start gap-2 rounded-xl border bg-card p-4 text-sm">
           L'équipe n'a pas pu être lue.
