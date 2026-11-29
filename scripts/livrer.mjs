@@ -275,6 +275,7 @@ function controlesLocaux() {
     ? [
         ['types (tsc)', ['npx', 'tsc', '--noEmit']],
         ['tests (vitest)', ['pnpm', 'test']],
+        ['tests des fonctions (deno)', ['pnpm', 'test:fn']],
         ['build', ['pnpm', 'build']],
         ...(pkg.scripts?.['test:db'] && choix.testsBase
           ? [['tests de la base (test:db)', ['pnpm', 'test:db']]]
