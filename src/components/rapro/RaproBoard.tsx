@@ -1121,18 +1121,6 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
         <FormeRapro />
       ) : (
         <>
-          {occGap !== null && (
-            <div className="rapro-occ-alert">
-              Écart d'{Math.abs(occGap)}{' '}
-              {Math.abs(occGap) > 1 ? 'chambres' : 'chambre'} :{' '}
-              {inHouseExclComp} {inHouseExclComp > 1 ? 'occupées' : 'occupée'}{' '}
-              cette nuit d'après le rooming, mais {officialOcc} d'après le
-              rapport comptable. Ce n'est pas une gratuité — à vérifier (souvent
-              une arrivée ou une annulation de dernière minute présente dans un
-              seul des deux rapports).
-            </div>
-          )}
-
           <div className="rapro-stats">
             {/* Balance en TÊTE : contrôle de cohérence « coup d'œil ». Nettoyées +
                 Refus + Bloquées du jour − Bloquées de la veille doit retomber sur les
@@ -1198,32 +1186,6 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
               hint="Chambres bloquées hier, encore à nettoyer aujourd'hui."
             />
           </div>
-
-          {!fallbackMode && optionalMissing.length > 0 && (
-            <div className="rapro-occ-alert">
-              {optionalMissing.map((m) => (
-                <p key={m.file}>
-                  {m.file} du {sourceDate(m.date)} non importé (onglet {m.tab}).
-                  Indisponible : {m.impact}.
-                </p>
-              ))}
-            </div>
-          )}
-
-          {/* Mode secours : In-House manquant → bannière d'explication au-dessus de
-          la grille (elle-même rendue toutes chambres non vendues). On nomme
-          l'export à importer pour lever le secours ; entre-temps l'hôtelier
-          saisit les statuts à la main. */}
-          {fallbackMode && (
-            <div className="rapro-occ-alert">
-              <p>
-                Rooming <strong>In-House Guests</strong> non importé pour le{' '}
-                {sourceDate(selectedDate)} : grille de secours, toutes les
-                chambres sont considérées comme non vendues. Vous pouvez saisir
-                les statuts à la main ; l'affichage normal revient dès l'import.
-              </p>
-            </div>
-          )}
 
           <div className={cn('rapro-floors', !canEditGrid && 'is-locked')}>
             {FLOORS.map(({ floor, rooms }) => {
@@ -1325,6 +1287,44 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
               )}
             </span>
           </div>
+
+          {occGap !== null && (
+            <div className="rapro-occ-alert">
+              Écart d'{Math.abs(occGap)}{' '}
+              {Math.abs(occGap) > 1 ? 'chambres' : 'chambre'} :{' '}
+              {inHouseExclComp} {inHouseExclComp > 1 ? 'occupées' : 'occupée'}{' '}
+              cette nuit d'après le rooming, mais {officialOcc} d'après le
+              rapport comptable. Ce n'est pas une gratuité — à vérifier (souvent
+              une arrivée ou une annulation de dernière minute présente dans un
+              seul des deux rapports).
+            </div>
+          )}
+
+          {!fallbackMode && optionalMissing.length > 0 && (
+            <div className="rapro-occ-alert">
+              {optionalMissing.map((m) => (
+                <p key={m.file}>
+                  {m.file} du {sourceDate(m.date)} non importé (onglet {m.tab}).
+                  Indisponible : {m.impact}.
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* Mode secours : In-House manquant → bannière d'explication sous
+          la grille (elle-même rendue toutes chambres non vendues). On nomme
+          l'export à importer pour lever le secours ; entre-temps l'hôtelier
+          saisit les statuts à la main. */}
+          {fallbackMode && (
+            <div className="rapro-occ-alert">
+              <p>
+                Rooming <strong>In-House Guests</strong> non importé pour le{' '}
+                {sourceDate(selectedDate)} : grille de secours, toutes les
+                chambres sont considérées comme non vendues. Vous pouvez saisir
+                les statuts à la main ; l'affichage normal revient dès l'import.
+              </p>
+            </div>
+          )}
 
           {/* Zone commentaire présente de base, y compris en mode secours :
               l'hôtelier peut annoter le jour dès l'arrivée (ex. « In-House
