@@ -3,7 +3,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import {
   AnalytiqueCardsGrid,
   StatCard,
@@ -18,7 +21,7 @@ import {
   fetchParkingDailyOccupation,
 } from '#/lib/parking/service.ts'
 import { aggregateParkingDaily } from '#/lib/parking/analytics.ts'
-import { fmtEur, fmtInt, fmtPct, fmtPctInt } from '#/lib/parking/format.ts'
+import { fmtEur, fmtInt, fmtPct, fmtPctInt } from '#/lib/format/index.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
 import { ACCENT } from '#/components/analytique/accents.ts'
 
@@ -103,7 +106,9 @@ export function ParkingAnalytiqueMoisBoard({
     // Gratuité / CA : réservations dont l'arrivée tombe dans le mois, sommées
     // depuis l'agrégat d'arrivées (même source que la vue annuelle).
     const prefix = `${year}-${mm}-`
-    const monthArrivals = arrivalRows.filter((a) => a.start_date.startsWith(prefix))
+    const monthArrivals = arrivalRows.filter((a) =>
+      a.start_date.startsWith(prefix),
+    )
     // `?? 0` : tolère une vue pas encore migrée (colonnes gratuité/CA absentes
     // le temps que le SQL soit joué en prod) sans propager de NaN.
     const free = monthArrivals.reduce((s, a) => s + (a.free ?? 0), 0)
@@ -277,7 +282,9 @@ export function ParkingAnalytiqueMoisBoard({
             return (
               <tr
                 key={d.date}
-                onClick={() => navigate({ to: '/parking', search: { date: d.date } })}
+                onClick={() =>
+                  navigate({ to: '/parking', search: { date: d.date } })
+                }
                 className={`cursor-pointer border-b border-border/50 transition-colors hover:bg-accent/40 ${
                   hasData ? '' : 'bg-muted/20'
                 }`}

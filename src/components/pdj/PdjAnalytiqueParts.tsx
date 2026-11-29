@@ -1,4 +1,4 @@
-import { fmtEur, fmtInt, fmtPctInt } from '#/lib/pdj/format.ts'
+import { fmtEur, fmtInt, fmtPctInt } from '#/lib/format/index.ts'
 import { ACCENT } from '#/components/analytique/accents.ts'
 import {
   AnalytiqueCardsGrid,

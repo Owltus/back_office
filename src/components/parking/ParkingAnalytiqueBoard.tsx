@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import {
   AnalytiqueCardsGrid,
   StatCard,
@@ -20,7 +23,7 @@ import {
   aggregateParkingMonthly,
   yearsFromParkingDates,
 } from '#/lib/parking/analytics.ts'
-import { fmtEur, fmtInt, fmtPct, fmtPctInt } from '#/lib/parking/format.ts'
+import { fmtEur, fmtInt, fmtPct, fmtPctInt } from '#/lib/format/index.ts'
 import { MONTHS_LABELS, MONTHS_SHORT } from '#/lib/repjour/constants.ts'
 import { ACCENT } from '#/components/analytique/accents.ts'
 
@@ -54,7 +57,11 @@ export function ParkingAnalytiqueBoard() {
   })
 
   const years = useMemo(
-    () => yearsFromParkingDates(arrivals.map((r) => r.start_date), currentYear),
+    () =>
+      yearsFromParkingDates(
+        arrivals.map((r) => r.start_date),
+        currentYear,
+      ),
     [arrivals],
   )
 
@@ -205,7 +212,9 @@ export function ParkingAnalytiqueBoard() {
           hint="Total des nuits de stationnement sur l'année."
           sub={
             summary.nightsPerReservation > 0
-              ? subText(`moy. ${fmtInt(summary.nightsPerReservation)} / réservation`)
+              ? subText(
+                  `moy. ${fmtInt(summary.nightsPerReservation)} / réservation`,
+                )
               : undefined
           }
         />

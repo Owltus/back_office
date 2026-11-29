@@ -3,7 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { useYearNav } from '#/components/analytique/YearNav.tsx'
@@ -29,7 +32,7 @@ import { aggregatePdjMonthly, yearsFromDates } from '#/lib/pdj/analytics.ts'
 import { computeAggDailyTotals } from '#/lib/pdj/amounts.ts'
 import { cardPricesByDate } from '#/lib/pdj/pricing.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
-import { fmtInt } from '#/lib/pdj/format.ts'
+import { fmtInt } from '#/lib/format/index.ts'
 import { MONTHS_LABELS, MONTHS_SHORT } from '#/lib/repjour/constants.ts'
 
 /*
@@ -328,7 +331,14 @@ export function PdjAnalytiqueBoard() {
       )}
       loading={loading}
       printTitle={`PDJ · ${year}`}
-      skeleton={{ cols: 8, charts: 1, rows: 12, cards: 6, cardCols: 6, cardLines: 3 }}
+      skeleton={{
+        cols: 8,
+        charts: 1,
+        rows: 12,
+        cards: 6,
+        cardCols: 6,
+        cardLines: 3,
+      }}
     >
       <PdjAnalytiqueCards summary={summary} />
 
@@ -409,7 +419,10 @@ export function PdjAnalytiqueBoard() {
           }}
           tooltipExtra={(row) => [
             { name: 'PDJ inclus', value: row.inclusTotal as number | null },
-            { name: 'PDJ réellement servi', value: row.servedTotal as number | null },
+            {
+              name: 'PDJ réellement servi',
+              value: row.servedTotal as number | null,
+            },
           ]}
         />
       </AnalytiqueCharts>

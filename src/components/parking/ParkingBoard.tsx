@@ -103,7 +103,7 @@ import { restoreDeleted, restorePatch } from '#/lib/parking/history.ts'
 import type { ReservationPatch } from '#/lib/parking/history.ts'
 import { printParkingSheets } from '#/lib/parking/pdf.ts'
 import type { ParkingSheetPdfData } from '#/lib/parking/pdf.ts'
-import { fmtPctInt } from '#/lib/parking/format.ts'
+import { fmtPctInt } from '#/lib/format/index.ts'
 import { matchRoom } from '#/lib/parking/pdjMatch.ts'
 import { fetchDay as fetchPdjDay } from '#/lib/pdj/service.ts'
 

@@ -70,8 +70,6 @@ import { pointsAutoSuspendus } from '#/lib/classeur/pointsAutoGarde.ts'
 import type { DbMergeHistoryEntry, PointKind } from '#/lib/classeur/types.ts'
 import { surOubliSession } from '#/lib/auth/oubliSession.ts'
 
-export { sansPointsAuto } from '#/lib/classeur/pointsAutoGarde.ts'
-
 /** Points conservés par classeur : mineurs (auto) et majeurs (le reste). */
 export const QUOTAS = { auto: 10, majeur: 10 } as const
 

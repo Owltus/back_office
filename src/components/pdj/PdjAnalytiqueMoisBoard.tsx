@@ -3,7 +3,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { AnalytiqueBackButton } from '#/components/analytique/AnalytiqueBackButton.tsx'
@@ -28,7 +31,7 @@ import {
 import { computeAggDailyTotals } from '#/lib/pdj/amounts.ts'
 import { cardPricesByDate } from '#/lib/pdj/pricing.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
-import { fmtInt } from '#/lib/pdj/format.ts'
+import { fmtInt } from '#/lib/format/index.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
 
 /*
@@ -42,7 +45,6 @@ import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
  * saisie). `year` / `month` viennent de la route (params $year/$month). Aucune
  * écriture Supabase — uniquement des `select`.
  */
-
 
 export function PdjAnalytiqueMoisBoard({
   year,
@@ -149,20 +151,20 @@ export function PdjAnalytiqueMoisBoard({
         const vide = new Map<string, number>()
         return computeAggDailyTotals(
           rows,
-      /*
-       * Prix de la carte PAR JOUR — décision utilisateur du 2026-09-23.
-       *
-       * ⚠ Avant, un SEUL prix (celui d'aujourd'hui) était appliqué à tout
-       * l'historique, alors que le board PDJ valorisait déjà chaque jour au
-       * tarif qui avait cours ce jour-là (il passe `asOf`). Sur une période
-       * traversant un changement de tarif, les deux écrans n'affichaient donc
-       * pas les mêmes montants.
-       *
-       * `cardPricesByDate` rend exactement ce que `cardPrices(rows, repli,
-       * date)` rendrait pour chaque date — propriété vérifiée sur 400 tirages
-       * (`pricing.property.test.ts`) — mais en une seule passe glissante au
-       * lieu de N appels.
-       */
+          /*
+           * Prix de la carte PAR JOUR — décision utilisateur du 2026-09-23.
+           *
+           * ⚠ Avant, un SEUL prix (celui d'aujourd'hui) était appliqué à tout
+           * l'historique, alors que le board PDJ valorisait déjà chaque jour au
+           * tarif qui avait cours ce jour-là (il passe `asOf`). Sur une période
+           * traversant un changement de tarif, les deux écrans n'affichaient donc
+           * pas les mêmes montants.
+           *
+           * `cardPricesByDate` rend exactement ce que `cardPrices(rows, repli,
+           * date)` rendrait pour chaque date — propriété vérifiée sur 400 tirages
+           * (`pricing.property.test.ts`) — mais en une seule passe glissante au
+           * lieu de N appels.
+           */
           (date) => parJour.get(date) ?? vide,
           externalsByDate,
         )
@@ -271,7 +273,9 @@ export function PdjAnalytiqueMoisBoard({
     if (!rupture) return new Set<string>()
     return new Set(
       chartData
-        .filter((d) => d.inclusTotal != null && d.inclusTotal > rupture.threshold)
+        .filter(
+          (d) => d.inclusTotal != null && d.inclusTotal > rupture.threshold,
+        )
         .map((d) => d.jour),
     )
   }, [chartData, rupture])
@@ -396,7 +400,9 @@ export function PdjAnalytiqueMoisBoard({
       <AnalytiqueCharts cols={1}>
         <KpiStackedBarChart
           title="Répartition des petits-déjeuners par jour"
-          referenceLine={rupture ? { value: rupture.threshold, opacity: 0.3 } : undefined}
+          referenceLine={
+            rupture ? { value: rupture.threshold, opacity: 0.3 } : undefined
+          }
           highlightXValues={riskDays}
           data={chartData}
           xKey="jour"
@@ -422,7 +428,10 @@ export function PdjAnalytiqueMoisBoard({
           }}
           tooltipExtra={(row) => [
             { name: 'PDJ inclus', value: row.inclusTotal as number | null },
-            { name: 'PDJ réellement servi', value: row.servedTotal as number | null },
+            {
+              name: 'PDJ réellement servi',
+              value: row.servedTotal as number | null,
+            },
           ]}
         />
       </AnalytiqueCharts>

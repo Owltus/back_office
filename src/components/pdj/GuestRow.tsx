@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, Star } from 'lucide-react'
 import { isOffertBox, roomFinance } from '#/lib/pdj/breakdown.ts'
 import { stayKind } from '#/lib/pdj/csv.ts'
 import type { ManualKind } from '#/lib/pdj/csv.ts'
-import { fmtEur } from '#/lib/pdj/format.ts'
+import { fmtEur } from '#/lib/format/index.ts'
 import type { PdjDayRow } from '#/lib/pdj/service.ts'
 import { cn } from '#/lib/utils.ts'
 

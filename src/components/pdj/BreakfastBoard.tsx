@@ -99,7 +99,7 @@ import { purgeGate } from '#/lib/pdj/purgeGate.ts'
 import { fileTooLarge, MAX_CSV_BYTES } from '#/lib/shared/files.ts'
 import { computePdjCA } from '#/lib/pdj/breakdown.ts'
 import { autoModeTargets } from '#/lib/pdj/automode.ts'
-import { fmtEur, fmtInt, fmtPctInt } from '#/lib/pdj/format.ts'
+import { fmtEur, fmtInt, fmtPctInt } from '#/lib/format/index.ts'
 
 /* --------------------------------------------------------------------------
  * Petit-déjeuner (PDJ) — portage de l'app "Breakfast Tracker", désormais
@@ -494,7 +494,10 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
     gcTime: 2 * 60 * 60_000,
   })
   // Prix de RÉFÉRENCE, gardés en repli seul (cf. `tarifs` plus bas).
-  const referenceTarifs = useMemo(() => detectTarifs(allAddon ?? []), [allAddon])
+  const referenceTarifs = useMemo(
+    () => detectTarifs(allAddon ?? []),
+    [allAddon],
+  )
 
   // Repères « moyenne par jour » (total HT, captage, occupation) sur TOUT
   // l'historique. Lus depuis la VUE d'agrégation `pdj_daily_agg` (quelques lignes
@@ -574,7 +577,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   const inclusHint = useMemo(() => {
     const base = ca.billed
       ? "Petits-déjeuners dus ce jour. Le montant est celui que le PMS a réellement facturé, converti hors taxes — il n'est pas recalculé à partir du prix de la carte."
-      : "Petits-déjeuners dus ce jour : inclus au tarif de la réservation, facturés même si le client ne les a pas encore pris. Aucune facturation reçue pour ce jour : le montant est une estimation au prix de la carte."
+      : 'Petits-déjeuners dus ce jour : inclus au tarif de la réservation, facturés même si le client ne les a pas encore pris. Aucune facturation reçue pour ce jour : le montant est une estimation au prix de la carte.'
     if (Math.abs(ecartNonVentile) < 1) return base
     return ecartNonVentile > 0
       ? `${base} ${fmtEur(ecartNonVentile, 2)} de cette facturation ne sont rattachés à aucune chambre : un groupe facturé en bloc, par exemple.`
@@ -1979,4 +1982,3 @@ function ExternalsDialog({
 function BoardSkeleton({ tabletPortrait }: { tabletPortrait: boolean }) {
   return <FormePdj tabletPortrait={tabletPortrait} />
 }
-
