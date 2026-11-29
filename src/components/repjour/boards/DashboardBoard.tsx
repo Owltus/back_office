@@ -794,15 +794,33 @@ export function DashboardBoard() {
               ignoring={ignoring}
             />
           </div>
+        ) : notSent ? (
+          <div className="print:hidden">
+            <SendStatusBanner
+              message={`Le rapport du ${displayDate} n'a pas encore été envoyé.`}
+              onIgnore={canImport ? handleIgnore : undefined}
+              ignoring={ignoring}
+            />
+          </div>
         ) : (
-          notSent && (
-            <div className="print:hidden">
-              <SendStatusBanner
-                message={`Le rapport du ${displayDate} n'a pas encore été envoyé.`}
-                onIgnore={canImport ? handleIgnore : undefined}
-                ignoring={ignoring}
-              />
-            </div>
+          // Emplacement RÉSERVÉ pendant le chargement du jour courant : le
+          // bandeau (SendStatusBanner ou PmsFilesBanner) ne peut apparaître
+          // qu'une fois le rapport lu, et son apparition ne doit pas pousser
+          // le corps. Hauteur = bordures (2) + py-3 (24) + le plus haut de
+          // l'icône/texte (20, text-sm) ou du bouton « Ignorer » (h-8 = 32).
+          // Sans bouton (lecture seule) : 2 + 24 + 20 = 46. Avec bouton :
+          // 2 + 24 + 32 = 58. Les deux bandeaux partagent ce gabarit (même
+          // px/py, même text-sm, même Button sm). Le message qui passe sur
+          // deux lignes reste un cas à part : la hauteur minimale le borne.
+          loading &&
+          selectedDate === currentCycleDate && (
+            <div
+              aria-hidden
+              className={cn(
+                'print:hidden',
+                canImport ? 'min-h-[58px]' : 'min-h-[46px]',
+              )}
+            />
           )
         )}
 
