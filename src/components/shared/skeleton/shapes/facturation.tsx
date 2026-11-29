@@ -1,0 +1,58 @@
+import { Skeleton } from '#/components/ui/skeleton.tsx'
+
+/**
+ * Facturation (`FacturationBoard.tsx`) : colonne des factures à gauche
+ * (`lg:w-80`), aperçu au centre, galaxie et imputation à droite (`lg:w-80`).
+ * Pas d'en-tête : la page n'a pas de PageHeader.
+ */
+export function FormeFacturation() {
+  return (
+    <div
+      className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6"
+      aria-hidden="true"
+    >
+      <aside className="flex min-h-0 w-full shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:max-h-full lg:w-80">
+        <Skeleton className="min-h-[240px] flex-1 rounded-2xl" />
+        <Skeleton className="h-9 w-full rounded-md" />
+      </aside>
+      <section className="order-last flex min-h-[55vh] min-w-0 flex-1 flex-col gap-3 lg:order-none lg:min-h-0">
+        <div className="flex min-h-0 flex-1 rounded-xl border border-border bg-muted/30 p-3">
+          <Skeleton className="h-full w-full rounded-lg" />
+        </div>
+      </section>
+      <div className="flex min-h-0 w-full shrink-0 flex-col gap-3 lg:max-h-full lg:w-80">
+        <div className="rounded-xl border border-border bg-card p-3">
+          <Skeleton className="h-40 w-full rounded-lg" />
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-xl border border-border bg-card p-3">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-9 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Galaxie des imputations (`FacturationGalaxie.tsx`) : la toile sombre pleine
+ * hauteur, la pastille centrale qui pulse pendant le chargement, et le panneau
+ * de gauche (`w-64`). Pas d'en-tête.
+ */
+export function FormeGalaxie() {
+  return (
+    <div
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#070a18]"
+      aria-hidden="true"
+    >
+      <div className="absolute inset-0 z-[2] flex items-center justify-center">
+        <div className="size-40 animate-pulse rounded-full bg-white/5" />
+      </div>
+      <div className="absolute top-4 left-4 z-10 w-64 max-w-[calc(100%-2rem)] space-y-3 rounded-2xl border border-white/10 bg-[#0a0d1c] p-4 shadow-xl">
+        <Skeleton className="h-4 w-32 bg-white/10" />
+        <Skeleton className="h-3 w-full bg-white/10" />
+        <Skeleton className="h-3 w-3/4 bg-white/10" />
+      </div>
+    </div>
+  )
+}
