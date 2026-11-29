@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('#/lib/supabase.ts', () => ({ supabase: {} }))
 
-import { etatPlanningLits } from '#/components/literie/BabyCotBoard.tsx'
+import {
+  etatPlanningLits,
+  nombreLitsSquelette,
+} from '#/components/literie/BabyCotBoard.tsx'
 
 const TOUT_CHARGE = {
   datesPretes: true,
@@ -45,5 +48,33 @@ describe('etatPlanningLits', () => {
 
   it('est prêt quand tout est lu', () => {
     expect(etatPlanningLits(TOUT_CHARGE)).toBe('pret')
+  })
+})
+
+/*
+ * Squelette du planning : il prend le nombre de lits du cache de la liste, et
+ * le plancher de 4 seulement quand le cache est vide. Revenir à un plancher
+ * fixe fait échouer le cas à 6 lits.
+ */
+describe('nombreLitsSquelette', () => {
+  const lits = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `c${i}`,
+      label: `Lit ${i}`,
+      active: true,
+    }))
+
+  it('prend le nombre de lits du cache quand il dépasse le plancher', () => {
+    expect(nombreLitsSquelette(lits(6))).toBe(6)
+    expect(nombreLitsSquelette(lits(9))).toBe(9)
+  })
+
+  it('garde le plancher de 4 quand le cache a moins de lits', () => {
+    expect(nombreLitsSquelette(lits(2))).toBe(4)
+  })
+
+  it('garde le plancher de 4 quand le cache est vide ou absent (premier accès)', () => {
+    expect(nombreLitsSquelette([])).toBe(4)
+    expect(nombreLitsSquelette(undefined)).toBe(4)
   })
 })

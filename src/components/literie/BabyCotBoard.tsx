@@ -3,7 +3,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   addDays,
   differenceInCalendarDays,
@@ -136,6 +136,21 @@ function shiftDate(date: string, delta: number): string {
   return format(addDays(new Date(date + 'T00:00:00'), delta), 'yyyy-MM-dd')
 }
 
+/** Plancher du squelette de chargement quand le nombre de lits est inconnu. */
+const LITS_SQUELETTE_PLANCHER = 4
+
+/**
+ * Nombre de lignes du squelette pendant le chargement : le nombre de lits
+ * actifs lus dans le cache de `['baby-cots','cots']` s'il existe, sinon le
+ * plancher. Évite que le bloc grandisse au chargement quand il y a plus de
+ * quatre lits.
+ */
+export function nombreLitsSquelette(
+  cache: readonly unknown[] | undefined,
+): number {
+  return Math.max(LITS_SQUELETTE_PLANCHER, cache?.length ?? 0)
+}
+
 export type EtatPlanningLits = 'chargement' | 'echec' | 'pret'
 
 /**
@@ -164,6 +179,7 @@ export function etatPlanningLits(lecture: {
 }
 
 export function BabyCotBoard() {
+  const queryClient = useQueryClient()
   const { can, pageLevel } = useAuth()
   const canEdit = can('literie', 'ecriture')
   const level = pageLevel('literie')
@@ -352,6 +368,11 @@ export function BabyCotBoard() {
     staleTime: 60_000,
   })
   const cots = cotsData ?? []
+  // Squelette : nombre de lits lu dans le cache de la même clé si la liste
+  // n'est pas encore rendue (plancher de 4 au premier accès, cache vide).
+  const litsSquelette = nombreLitsSquelette(
+    cotsData ?? queryClient.getQueryData<unknown[]>(['baby-cots', 'cots']),
+  )
 
   /*
    * Chargement BORNÉ à la fenêtre `range`, `staleTime: 0` : le temps réel tient
@@ -1064,7 +1085,7 @@ export function BabyCotBoard() {
               Impossible de charger le planning des lits. Rechargez la page.
             </div>
           ) : loading ? (
-            <FormeLiterieFidele grilleSeule lits={Math.max(4, cots.length)} />
+            <FormeLiterieFidele grilleSeule lits={litsSquelette} />
           ) : (
             <div
               className={cn(
