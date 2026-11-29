@@ -7,7 +7,7 @@
  * l'app doit donc continuer d'afficher — et de n'autoriser à importer que — le
  * jour précédent.
  *
- * C'est exactement la frontière que la caisse acte déjà (lib/caisse/shift.ts :
+ * C'est exactement la frontière que la caisse acte déjà (lib/caisse/periode.ts :
  * 00h–01h59 reste rattaché au « soir » de la veille). On la centralise ici.
  *
  * Usages :

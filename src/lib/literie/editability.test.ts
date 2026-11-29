@@ -5,7 +5,7 @@ import {
   canEditAssignment,
   canMoveStart,
   graceFloor,
-} from '#/lib/baby-cots/editability.ts'
+} from '#/lib/literie/editability.ts'
 import { LITERIE_GRACE_DAYS } from '#/lib/permissions/actions.ts'
 import type { PageLevel } from '#/lib/permissions/levels.ts'
 

@@ -21,7 +21,7 @@
     "src/lib/permissions/**/*.ts",
     "src/lib/auth/**/*.ts",
     "src/lib/backendHealth.ts",
-    "src/lib/baby-cots/editability.ts",
+    "src/lib/literie/editability.ts",
     "src/lib/facturation/text.ts",
     "src/lib/facturation/similarity.ts",
     "src/lib/facturation/siret.ts",

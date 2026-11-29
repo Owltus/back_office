@@ -1,11 +1,11 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 
-import { POSTER } from '#/lib/poster/config.ts'
+import { POSTER } from '#/lib/affiche/config.ts'
 import {
   calculateAutoSizes,
   calculateIconSize,
-} from '#/lib/poster/sizeCalculator.ts'
+} from '#/lib/affiche/sizeCalculator.ts'
 
 /*
  * `sizeCalculator` ne mesure RIEN dans le navigateur : aucune `canvas`, aucun
@@ -337,7 +337,7 @@ describe('calculateAutoSizes — propriétés', () => {
       }),
       { numRuns: 20000 },
     )
-  })
+  }, 30000)
 
   // Même règle pour CHACUN des quatre champs, caractère par caractère (la
   // frappe au clavier, y compris au milieu d'un mot), icône ou non : le

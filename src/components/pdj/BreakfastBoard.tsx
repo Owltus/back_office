@@ -57,7 +57,7 @@ import { DatePickerButton } from '#/components/form/fields.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { capitalize, cn } from '#/lib/utils.ts'
 import { errorMessage } from '#/lib/errors.ts'
-import { printWithTitle } from '#/lib/print.ts'
+import { printWithTitle } from '#/lib/print/index.ts'
 import {
   ALL_ROOMS,
   localDateStr,

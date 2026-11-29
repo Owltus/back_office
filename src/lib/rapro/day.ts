@@ -5,7 +5,7 @@
  * rang. Tout est calculé en heure locale du navigateur (comme la caisse).
  */
 
-import { formatDateStr } from '#/lib/poster/dateFormatter.ts'
+import { formatDateStr } from '#/lib/affiche/dateFormatter.ts'
 import { businessNow } from '#/lib/businessDay.ts'
 
 /**

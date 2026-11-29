@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 import {
   barRect,
   PmrGlyph,
@@ -320,7 +320,8 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
           Le planning attribue les places de parking, jour par jour. Chaque
           réservation est une barre posée sur une place, du jour d'arrivée
           jusqu'à la veille du départ. Les modifications sont partagées en temps
-          réel : ce que vous changez apparaît aussitôt sur l'écran des collègues.
+          réel : ce que vous changez apparaît aussitôt sur l'écran des
+          collègues.
         </p>
       </Section>
 
@@ -353,11 +354,11 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
         />
         <Caption>
           Deux séjours de deux nuits. Remarquez que chaque barre{' '}
-          <Term>commence au milieu</Term> de sa colonne d'arrivée et se termine au
-          milieu de la colonne de départ : le client arrive dans la journée et
-          repart le matin. Le trait vertical léger au centre de chaque jour est ce
-          repère de midi. La place 8 porte le pictogramme fauteuil roulant : c'est
-          la place PMR.
+          <Term>commence au milieu</Term> de sa colonne d'arrivée et se termine
+          au milieu de la colonne de départ : le client arrive dans la journée
+          et repart le matin. Le trait vertical léger au centre de chaque jour
+          est ce repère de midi. La place 8 porte le pictogramme fauteuil
+          roulant : c'est la place PMR.
         </Caption>
         <p>
           En tête de chaque colonne, le pourcentage bleu indique le taux
@@ -389,7 +390,12 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
               nights: 4,
               status: 'checkout',
             }),
-            demoRes({ spot: 4, client: 'Employé', nights: 4, status: 'employe' }),
+            demoRes({
+              spot: 4,
+              client: 'Employé',
+              nights: 4,
+              status: 'employe',
+            }),
             demoRes({
               spot: 5,
               client: 'Gratuité',
@@ -411,8 +417,8 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
             statut demande un motif écrit (voir plus bas).
           </li>
           <li>
-            <Term>Violet, employé</Term> : la place est occupée par un véhicule du
-            personnel. Elle occupe bien le planning, mais n'entre pas dans le
+            <Term>Violet, employé</Term> : la place est occupée par un véhicule
+            du personnel. Elle occupe bien le planning, mais n'entre pas dans le
             chiffre d'affaires.
           </li>
           <li>
@@ -426,8 +432,8 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
         <p>
           L'hôtel dispose de <Term>12 places clients</Term>, plus deux places
           tampon (13 et 14) normalement réservées au personnel. Le taux
-          d'occupation se calcule toujours sur ces douze places : dès qu'on occupe
-          plus de douze places au total, il passe au-dessus de 100 %.
+          d'occupation se calcule toujours sur ces douze places : dès qu'on
+          occupe plus de douze places au total, il passe au-dessus de 100 %.
         </p>
         <Demo
           spots={[11, 12, 13, 14]}
@@ -458,10 +464,10 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
           ]}
         />
         <Caption>
-          Mardi et mercredi, les douze places clients sont pleines et un client a
-          été posé sur la place 13 : la colonne entière passe en rouge et le taux
-          affiche 108 %. C'est la <Term>zone critique</Term> — le parking déborde
-          sur le personnel.
+          Mardi et mercredi, les douze places clients sont pleines et un client
+          a été posé sur la place 13 : la colonne entière passe en rouge et le
+          taux affiche 108 %. C'est la <Term>zone critique</Term> — le parking
+          déborde sur le personnel.
         </Caption>
       </Section>
 
@@ -477,9 +483,9 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
             commentaire, copier, changer le statut, supprimer).
           </GestureRow>
           <GestureRow side="left">
-            <Term>Clic gauche maintenu</Term> sur une barre : la déplacer (jour et
-            place). En tirant ses bords gauche ou droit, on allonge ou raccourcit
-            le séjour. Un double-clic renomme le client sur place.
+            <Term>Clic gauche maintenu</Term> sur une barre : la déplacer (jour
+            et place). En tirant ses bords gauche ou droit, on allonge ou
+            raccourcit le séjour. Un double-clic renomme le client sur place.
           </GestureRow>
           <p>
             Une réservation nouvellement créée n'a pas encore de nom : elle
@@ -524,14 +530,14 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
             bouger et reste où elle est.
           </p>
           <p>
-            Un geste malheureux se corrige avec <Term>Ctrl + Z</Term> (annuler) et{' '}
-            <Term>Ctrl + Y</Term> (rétablir).
+            Un geste malheureux se corrige avec <Term>Ctrl + Z</Term> (annuler)
+            et <Term>Ctrl + Y</Term> (rétablir).
           </p>
           <p>
             Vous modifiez librement les réservations en cours, à venir et
-            terminées depuis moins de sept jours. Au-delà, une réservation passée
-            se verrouille : elle se grise, son menu disparaît, et seule la gestion
-            peut encore la modifier. La copier reste possible.
+            terminées depuis moins de sept jours. Au-delà, une réservation
+            passée se verrouille : elle se grise, son menu disparaît, et seule
+            la gestion peut encore la modifier. La copier reste possible.
           </p>
           <Demo
             header={false}
@@ -572,8 +578,8 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
           <p>
             Les flèches en haut à droite avancent ou reculent de trois jours ;
             l'icône calendrier saute à une date précise, et « Aujourd'hui » y
-            ramène. On peut aussi attraper une zone vide du planning et la
-            faire glisser pour parcourir les jours.
+            ramène. On peut aussi attraper une zone vide du planning et la faire
+            glisser pour parcourir les jours.
           </p>
         </Section>
       </div>
@@ -618,8 +624,8 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
                 </>
               }
             >
-              Copier une réservation, puis un clic la pose sur la case visée
-              (⌘ sur Mac).
+              Copier une réservation, puis un clic la pose sur la case visée (⌘
+              sur Mac).
             </Shortcut>
             {canEdit && (
               <>
@@ -632,8 +638,8 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
                     </>
                   }
                 >
-                  Annuler la dernière action : création, déplacement,
-                  renommage, statut, commentaire ou suppression (⌘ sur Mac).
+                  Annuler la dernière action : création, déplacement, renommage,
+                  statut, commentaire ou suppression (⌘ sur Mac).
                 </Shortcut>
                 <Shortcut
                   keys={
@@ -665,10 +671,10 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
 
       <Section title="Imprimer les feuilles de suivi">
         <p>
-          Le bouton d'impression génère quatre feuilles — d'hier à après-demain —
-          pré-remplies avec les clients présents chaque jour. Quand c'est
-          possible, le numéro de chambre est rapproché automatiquement du rooming
-          du jour ; sinon la case reste à compléter à la main.
+          Le bouton d'impression génère quatre feuilles — d'hier à après-demain
+          — pré-remplies avec les clients présents chaque jour. Quand c'est
+          possible, le numéro de chambre est rapproché automatiquement du
+          rooming du jour ; sinon la case reste à compléter à la main.
         </p>
       </Section>
 
@@ -684,54 +690,60 @@ export function ParkingHelpPanel({ canEdit }: { canEdit: boolean }) {
       <Section title="Regarder le mois : l'analytique">
         <p>
           Le bouton courbe ouvre l'analytique du parking. On y va pour les
-          questions qui dépassent la journée : combien de réservations ce mois-ci,
-          quel remplissage, quel chiffre d'affaires.
+          questions qui dépassent la journée : combien de réservations ce
+          mois-ci, quel remplissage, quel chiffre d'affaires.
         </p>
         <p>
           <Term>La vue annuelle</Term> résume l'année en quatre cartes —{' '}
           <Term>Réservations</Term>, <Term>TO moyen</Term>,{' '}
-          <Term>Nuits totales</Term> et <Term>CA Parking</Term> — puis un tableau
-          mois par mois et une courbe d'occupation. Les flèches font défiler les
-          années.
+          <Term>Nuits totales</Term> et <Term>CA Parking</Term> — puis un
+          tableau mois par mois et une courbe d'occupation. Les flèches font
+          défiler les années.
         </p>
         <p>
-          <Term>Cliquez sur une ligne du tableau</Term> pour ouvrir le détail d'un
-          mois, jour par jour ; puis <Term>cliquez sur un jour</Term> pour revenir
-          au planning positionné dessus. C'est le chemin normal quand un chiffre
-          vous étonne : descendez jusqu'à la journée qui l'explique.
+          <Term>Cliquez sur une ligne du tableau</Term> pour ouvrir le détail
+          d'un mois, jour par jour ; puis <Term>cliquez sur un jour</Term> pour
+          revenir au planning positionné dessus. C'est le chemin normal quand un
+          chiffre vous étonne : descendez jusqu'à la journée qui l'explique.
         </p>
         <p>Trois points à connaître pour lire ces chiffres sans se tromper :</p>
         <ul className="ml-4 list-disc space-y-1.5">
           <li>
-            <Term>Le taux d'occupation de l'analytique se calcule sur les 14
-            places</Term>, tampon compris. Il ne dépasse jamais 100 %. Celui du
-            planning se calcule sur les 12 places client : il passe au-dessus de
-            100 % quand les places tampon sont prises. Le planning surveille le
-            débordement, l'analytique mesure le remplissage. Un même jour peut
-            donc afficher deux pourcentages différents.
+            <Term>
+              Le taux d'occupation de l'analytique se calcule sur les 14 places
+            </Term>
+            , tampon compris. Il ne dépasse jamais 100 %. Celui du planning se
+            calcule sur les 12 places client : il passe au-dessus de 100 % quand
+            les places tampon sont prises. Le planning surveille le débordement,
+            l'analytique mesure le remplissage. Un même jour peut donc afficher
+            deux pourcentages différents.
           </li>
           <li>
-            <Term>Les réservations employé et les gratuités sont hors chiffre
-            d'affaires</Term>, alors qu'elles occupent bien une place. Un parking
-            plein avec peu de recette n'est pas une anomalie.
+            <Term>
+              Les réservations employé et les gratuités sont hors chiffre
+              d'affaires
+            </Term>
+            , alors qu'elles occupent bien une place. Un parking plein avec peu
+            de recette n'est pas une anomalie.
           </li>
           <li>
             <Term>Un mois vide affiche des tirets, pas des zéros</Term>, et la
-            courbe s'interrompt au lieu de retomber à zéro : rien n'a été mesuré,
-            ce n'est pas un mois sans réservation.
+            courbe s'interrompt au lieu de retomber à zéro : rien n'a été
+            mesuré, ce n'est pas un mois sans réservation.
           </li>
         </ul>
         <p>
-          Une nuance de calcul, utile quand deux chiffres semblent se contredire :
-          la vue annuelle rattache chaque réservation, nuits et recette comprises,
-          au <Term>mois de son arrivée</Term>, tandis que le détail mensuel déplie
-          vraiment chaque séjour nuit par nuit. Un séjour à cheval sur deux mois
-          n'est donc pas compté au même endroit dans les deux vues.
+          Une nuance de calcul, utile quand deux chiffres semblent se contredire
+          : la vue annuelle rattache chaque réservation, nuits et recette
+          comprises, au <Term>mois de son arrivée</Term>, tandis que le détail
+          mensuel déplie vraiment chaque séjour nuit par nuit. Un séjour à
+          cheval sur deux mois n'est donc pas compté au même endroit dans les
+          deux vues.
         </p>
         <p>
           Les tarifs ne se règlent pas depuis cette page : les montants viennent
-          d'une grille tarifaire datée, appliquée selon la date d'arrivée de chaque
-          réservation.
+          d'une grille tarifaire datée, appliquée selon la date d'arrivée de
+          chaque réservation.
         </p>
       </Section>
     </div>

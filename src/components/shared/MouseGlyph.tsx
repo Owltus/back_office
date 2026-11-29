@@ -46,7 +46,14 @@ export function MouseGlyph({ side }: { side: 'left' | 'right' }) {
         stroke="currentColor"
         strokeWidth="1.5"
       />
-      <line x1="10" y1="2" x2="10" y2="13" stroke="currentColor" strokeWidth="1.2" />
+      <line
+        x1="10"
+        y1="2"
+        x2="10"
+        y2="13"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
     </svg>
   )
 }

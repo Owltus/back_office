@@ -22,7 +22,7 @@ import { StepNav } from '#/components/shared/StepNav.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
 import { HelpDialogHeader } from '#/components/shared/HelpDialogHeader.tsx'
 import { HelpGlyph } from '#/components/shared/HelpGlyph.tsx'
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 import { BabyCotHelpPanel } from '#/components/literie/BabyCotHelpPanel.tsx'
 import { useUndoRedoShortcut } from '#/components/shared/useUndoRedoShortcut.ts'
 import { useCotHistory } from '#/components/literie/useCotHistory.ts'
@@ -56,8 +56,8 @@ import {
 } from '#/components/ui/tooltip.tsx'
 import { hasOverlapWithAny } from '#/lib/baby-cots/model.ts'
 import type { CotAssignment } from '#/lib/baby-cots/types.ts'
-import { restoreDeleted, restorePatch } from '#/lib/baby-cots/history.ts'
-import type { CotAssignmentPatch } from '#/lib/baby-cots/history.ts'
+import { restoreDeleted, restorePatch } from '#/lib/literie/history.ts'
+import type { CotAssignmentPatch } from '#/lib/literie/history.ts'
 import {
   createAssignment,
   deleteAssignment,
@@ -70,7 +70,7 @@ import {
   canCreateAssignment,
   canEditAssignment,
   canMoveStart,
-} from '#/lib/baby-cots/editability.ts'
+} from '#/lib/literie/editability.ts'
 import { clamp, cn } from '#/lib/utils.ts'
 
 /* --------------------------------------------------------------------------

@@ -7,7 +7,7 @@ import {
   getAvailableIcons,
   getIconName,
   getIconSvg,
-} from '#/lib/poster/icons.ts'
+} from '#/lib/affiche/icons.ts'
 
 /*
  * La clé d'icône vient de la BASE (`affiche_templates.icon`) : toute chaîne

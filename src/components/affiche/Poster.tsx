@@ -15,9 +15,9 @@
 import { Fragment, memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 
-import { COLORS, POSTER } from '#/lib/poster/config.ts'
-import { hasEnglishContent } from '#/lib/poster/types.ts'
-import type { PosterContent } from '#/lib/poster/types.ts'
+import { COLORS, POSTER } from '#/lib/affiche/config.ts'
+import { hasEnglishContent } from '#/lib/affiche/types.ts'
+import type { PosterContent } from '#/lib/affiche/types.ts'
 import {
   formatDateEn,
   formatDateFr,
@@ -25,8 +25,8 @@ import {
   formatTimeFr,
   getDateString,
   getTimeString,
-} from '#/lib/poster/dateFormatter.ts'
-import { getIconSvg } from '#/lib/poster/icons.ts'
+} from '#/lib/affiche/dateFormatter.ts'
+import { getIconSvg } from '#/lib/affiche/icons.ts'
 import { PosterLogo } from '#/components/affiche/PosterLogo.tsx'
 
 /** État complet de l'affiche reçu par le composant : le contenu canonique
@@ -183,16 +183,23 @@ export const Poster = memo(function Poster(props: PosterProps) {
       <div className="poster-zone-content">
         {/* Section française */}
         <section className="poster-zone-section" style={sectionStyle}>
-          <h1 className="poster-section-title" style={{ fontSize: fontSizeTitle }}>
+          <h1
+            className="poster-section-title"
+            style={{ fontSize: fontSizeTitle }}
+          >
             {titleFr}
           </h1>
           <Message text={messageFr} fontSize={fontSizeMessage} />
           {hasInfoFr && (
-            <div className="poster-section-info" style={{ fontSize: fontSizeInfo }}>
+            <div
+              className="poster-section-info"
+              style={{ fontSize: fontSizeInfo }}
+            >
               {dates.start !== null &&
                 (dates.isRange ? (
                   <p>
-                    Du {formatDateFr(dates.start)} au {formatDateFr(dates.end ?? '')}
+                    Du {formatDateFr(dates.start)} au{' '}
+                    {formatDateFr(dates.end ?? '')}
                   </p>
                 ) : (
                   <p>Le {formatDateFr(dates.start)}</p>
@@ -228,16 +235,23 @@ export const Poster = memo(function Poster(props: PosterProps) {
         {/* Section anglaise */}
         {showEnglish && (
           <section className="poster-zone-section" style={sectionStyle}>
-            <h1 className="poster-section-title" style={{ fontSize: fontSizeTitle }}>
+            <h1
+              className="poster-section-title"
+              style={{ fontSize: fontSizeTitle }}
+            >
               {titleEn}
             </h1>
             <Message text={messageEn} fontSize={fontSizeMessage} />
             {hasInfoEn && (
-              <div className="poster-section-info" style={{ fontSize: fontSizeInfo }}>
+              <div
+                className="poster-section-info"
+                style={{ fontSize: fontSizeInfo }}
+              >
                 {dates.start !== null &&
                   (dates.isRange ? (
                     <p>
-                      From {formatDateEn(dates.start)} to {formatDateEn(dates.end ?? '')}
+                      From {formatDateEn(dates.start)} to{' '}
+                      {formatDateEn(dates.end ?? '')}
                     </p>
                   ) : (
                     <p>On {formatDateEn(dates.start)}</p>

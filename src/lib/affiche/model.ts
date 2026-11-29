@@ -1,4 +1,4 @@
-import type { PosterContent } from '#/lib/poster/types.ts'
+import type { PosterContent } from '#/lib/affiche/types.ts'
 
 /**
  * Un modèle d'affiche persisté (page Affichage).

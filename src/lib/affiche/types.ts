@@ -10,7 +10,7 @@
  * Module sans React ni Tailwind : types + fonction pure uniquement.
  */
 
-import type { ColorKey } from '#/lib/poster/config.ts'
+import type { ColorKey } from '#/lib/affiche/config.ts'
 
 /** Contenu complet et sérialisable d'une affiche (saisie = rendu). */
 export interface PosterContent {

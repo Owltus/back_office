@@ -133,7 +133,7 @@ import {
   resolveDisplaySlot,
   slotKey,
   stepSlot,
-} from '#/lib/caisse/shift.ts'
+} from '#/lib/caisse/periode.ts'
 import { fetchOldestServiceDate } from '#/lib/pdj/service.ts'
 import { ALL_ROOMS } from '#/lib/hotel/rooms.ts'
 import type {

@@ -1,7 +1,7 @@
 import { CAISSE_GRACE_DAYS } from '#/lib/permissions/actions.ts'
 import { atLeastLevel } from '#/lib/permissions/levels.ts'
 import type { PageLevel } from '#/lib/permissions/levels.ts'
-import { addDays, dateStr } from '#/lib/caisse/shift.ts'
+import { addDays, dateStr } from '#/lib/caisse/periode.ts'
 
 /* --------------------------------------------------------------------------
  * Éditabilité d'un jour de caisse (pur : sans React). Même principe que le

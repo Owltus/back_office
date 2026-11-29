@@ -7,7 +7,7 @@ import {
   patchInvoice,
   removeInvoice,
   selectInvoice,
-} from '#/lib/facturationStore.ts'
+} from '#/lib/facturation/store.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 import { oublierSession } from '#/lib/auth/oubliSession.ts'
 

@@ -21,7 +21,7 @@ import {
   PopoverTrigger,
 } from '#/components/ui/popover.tsx'
 import { Slider } from '#/components/ui/slider.tsx'
-import { formatDateStr, parseDateStr } from '#/lib/poster/dateFormatter.ts'
+import { formatDateStr, parseDateStr } from '#/lib/affiche/dateFormatter.ts'
 import { cn } from '#/lib/utils.ts'
 
 // Style commun des champs déclencheurs de popover (aligné sur les Input shadcn).

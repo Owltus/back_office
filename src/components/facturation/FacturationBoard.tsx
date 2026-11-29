@@ -79,7 +79,7 @@ import {
   patchInvoice,
   removeInvoice,
   selectInvoice,
-} from '#/lib/facturationStore.ts'
+} from '#/lib/facturation/store.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 

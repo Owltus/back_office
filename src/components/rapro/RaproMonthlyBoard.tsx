@@ -4,7 +4,10 @@ import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { AnalytiqueBackButton } from '#/components/analytique/AnalytiqueBackButton.tsx'
@@ -17,9 +20,13 @@ import {
   RaproCatCells,
   RaproCatHead,
 } from '#/components/rapro/RaproCatColumns.tsx'
-import { parseDateStr } from '#/lib/poster/dateFormatter.ts'
+import { parseDateStr } from '#/lib/affiche/dateFormatter.ts'
 import { capitalize } from '#/lib/utils.ts'
-import { cleaned, fetchRaproDailyAgg, monthlyRows } from '#/lib/rapro/monthly.ts'
+import {
+  cleaned,
+  fetchRaproDailyAgg,
+  monthlyRows,
+} from '#/lib/rapro/monthly.ts'
 import { fetchOldestDay } from '#/lib/rapro/service.ts'
 
 /**
@@ -118,7 +125,10 @@ export function RaproMonthlyBoard({
               est détecté, cf. AnalytiqueShell/mobileToolbar) — l'agrandir à
               un simple rétrécissement de fenêtre désaccorderait sa taille de
               celle du bouton Imprimer voisin, resté fixe. */}
-          <AnalytiqueBackButton to="/rapro/analytique" enlargeOnNarrow={false} />
+          <AnalytiqueBackButton
+            to="/rapro/analytique"
+            enlargeOnNarrow={false}
+          />
           <StepNav
             onPrev={goPrev}
             onNext={goNext}
@@ -182,7 +192,9 @@ export function RaproMonthlyBoard({
             return (
               <tr
                 key={r.date}
-                onClick={() => navigate({ to: '/rapro', search: { date: r.date } })}
+                onClick={() =>
+                  navigate({ to: '/rapro', search: { date: r.date } })
+                }
                 className="cursor-pointer border-b border-border/50 transition-colors hover:bg-accent/40"
               >
                 <td className="whitespace-nowrap px-4 py-2 text-xs font-medium text-foreground">

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 
 /*
  * Contenu du modal d'aide de la liste des classeurs (bouton « ? » de

@@ -7,13 +7,13 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '#/components/ui/popover.tsx'
-import { COLORS } from '#/lib/poster/config.ts'
-import type { ColorKey } from '#/lib/poster/config.ts'
+import { COLORS } from '#/lib/affiche/config.ts'
+import type { ColorKey } from '#/lib/affiche/config.ts'
 import {
   getAvailableIcons,
   getIconName,
   getIconSvg,
-} from '#/lib/poster/icons.ts'
+} from '#/lib/affiche/icons.ts'
 import { cn } from '#/lib/utils.ts'
 
 /*

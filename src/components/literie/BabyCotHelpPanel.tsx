@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 import { Kbd, KbdArrow, KbdPlus, Shortcut } from '#/components/shared/Kbd.tsx'
 
 /*
@@ -46,9 +46,9 @@ export function BabyCotHelpPanel({ canEdit }: { canEdit: boolean }) {
       <Section title="À quoi sert cette page">
         <p>
           Le planning attribue les lits parapluie bébé, jour par jour. Chaque
-          assignation est un bloc posé sur un lit, du jour d'arrivée jusqu'à
-          la veille du départ. Les modifications sont partagées en temps réel :
-          ce que vous changez apparaît aussitôt sur l'écran des collègues.
+          assignation est un bloc posé sur un lit, du jour d'arrivée jusqu'à la
+          veille du départ. Les modifications sont partagées en temps réel : ce
+          que vous changez apparaît aussitôt sur l'écran des collègues.
         </p>
       </Section>
 
@@ -68,14 +68,16 @@ export function BabyCotHelpPanel({ canEdit }: { canEdit: boolean }) {
         <Section title="Créer et modifier une assignation">
           <GestureRow side="right">
             <span className="font-medium text-foreground">Clic droit</span> sur
-            une case vide : créer une nouvelle assignation. Un clic droit sur
-            un bloc ouvre son menu (renommer, commentaire, supprimer).
+            une case vide : créer une nouvelle assignation. Un clic droit sur un
+            bloc ouvre son menu (renommer, commentaire, supprimer).
           </GestureRow>
           <GestureRow side="left">
-            <span className="font-medium text-foreground">Clic gauche maintenu</span>{' '}
+            <span className="font-medium text-foreground">
+              Clic gauche maintenu
+            </span>{' '}
             sur un bloc : le déplacer (jour et lit). En tirant ses bords gauche
-            ou droit, on allonge ou raccourcit le séjour. Un double-clic
-            renomme sur place.
+            ou droit, on allonge ou raccourcit le séjour. Un double-clic renomme
+            sur place.
           </GestureRow>
           <p>
             Un lit déjà occupé à ce moment refuse le déplacement ou le
@@ -83,8 +85,9 @@ export function BabyCotHelpPanel({ canEdit }: { canEdit: boolean }) {
           </p>
           <p>
             Un geste malheureux se corrige avec{' '}
-            <span className="font-medium text-foreground">Ctrl + Z</span> (annuler)
-            et <span className="font-medium text-foreground">Ctrl + Y</span>{' '}
+            <span className="font-medium text-foreground">Ctrl + Z</span>{' '}
+            (annuler) et{' '}
+            <span className="font-medium text-foreground">Ctrl + Y</span>{' '}
             (rétablir).
           </p>
           <p>

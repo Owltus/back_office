@@ -7,7 +7,7 @@ import {
   DenomCell,
   EcartsRow,
 } from '#/components/caisse/CaisseSheetParts.tsx'
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 import { Kbd, KbdArrow, KbdPlus, Shortcut } from '#/components/shared/Kbd.tsx'
 import { LockBadge } from '#/components/shared/LockBadge.tsx'
 import { DENOMINATIONS } from '#/lib/caisse/constants.ts'
@@ -147,15 +147,15 @@ export function CaisseHelpPanel() {
         <p>
           La feuille de caisse compare, pour un service, ce que le logiciel dit
           avoir encaissé et ce que vous comptez réellement dans le tiroir. Elle
-          sert à repérer tout de suite un écart, à en garder la trace écrite, et à
-          transmettre une caisse juste au service suivant.
+          sert à repérer tout de suite un écart, à en garder la trace écrite, et
+          à transmettre une caisse juste au service suivant.
         </p>
         <p>
-          Une feuille par <Term>date</Term> et par <Term>service</Term>. Il y en a
-          trois par jour : <Term>matin</Term> (12 h → 21 h), <Term>soir</Term>{' '}
-          (21 h → 2 h) et <Term>nuit</Term> (2 h → 12 h). La feuille appartient à
-          la journée du service, pas à l'heure où vous la remplissez : la nuit du
-          lundi se saisit le mardi matin mais reste datée du lundi.
+          Une feuille par <Term>date</Term> et par <Term>service</Term>. Il y en
+          a trois par jour : <Term>matin</Term> (12 h → 21 h), <Term>soir</Term>{' '}
+          (21 h → 2 h) et <Term>nuit</Term> (2 h → 12 h). La feuille appartient
+          à la journée du service, pas à l'heure où vous la remplissez : la nuit
+          du lundi se saisit le mardi matin mais reste datée du lundi.
         </p>
         <p>
           En arrivant, la page ouvre d'elle-même le service en cours, ou le
@@ -172,13 +172,13 @@ export function CaisseHelpPanel() {
         </p>
         <ul className="ml-4 list-disc space-y-1.5">
           <li>
-            <Term>Stay N' Touch</Term> : les encaissements de la réception. Seule
-            ligne où un montant négatif est accepté, pour un remboursement ou une
-            correction.
+            <Term>Stay N' Touch</Term> : les encaissements de la réception.
+            Seule ligne où un montant négatif est accepté, pour un remboursement
+            ou une correction.
           </li>
           <li>
-            <Term>Lightspeed</Term> : ceux du club. Cette ligne n'a pas de colonne
-            web, d'où le tiret.
+            <Term>Lightspeed</Term> : ceux du club. Cette ligne n'a pas de
+            colonne web, d'où le tiret.
           </li>
           <li>
             <Term>Dépôt</Term> : ce que vous avez réellement compté et déposé.
@@ -198,9 +198,9 @@ export function CaisseHelpPanel() {
           rapprocher.
         </Caption>
         <p>
-          Un <Term>double-clic</Term> sur une case de la ligne Dépôt y recopie la
-          somme attendue de la colonne : pratique quand le compte tombe juste, et
-          ça évite une faute de frappe.
+          Un <Term>double-clic</Term> sur une case de la ligne Dépôt y recopie
+          la somme attendue de la colonne : pratique quand le compte tombe
+          juste, et ça évite une faute de frappe.
         </p>
       </Section>
 
@@ -222,13 +222,13 @@ export function CaisseHelpPanel() {
         </Caption>
         <p>
           Attention à ce point, c'est le plus contre-intuitif de la page : un
-          manque et un excédent ont <Term>exactement la même couleur</Term>. Seul
-          le signe les distingue. Un écart positif veut dire qu'il manque de
-          l'argent ; un écart négatif, qu'il y en a plus que prévu.
+          manque et un excédent ont <Term>exactement la même couleur</Term>.
+          Seul le signe les distingue. Un écart positif veut dire qu'il manque
+          de l'argent ; un écart négatif, qu'il y en a plus que prévu.
         </p>
         <p>
-          Survolez une case de la ligne ÉCARTS sur la page : l'infobulle rappelle
-          le montant attendu de la colonne.
+          Survolez une case de la ligne ÉCARTS sur la page : l'infobulle
+          rappelle le montant attendu de la colonne.
         </p>
       </Section>
 
@@ -265,9 +265,9 @@ export function CaisseHelpPanel() {
           </div>
         </Demo>
         <Caption>
-          Trois coupures sur les quinze de la page : trois billets de 50 € et cinq
-          de 20 € comptés, les pièces de 2 € encore à zéro — leur visuel reste
-          estompé tant que rien n'est saisi.
+          Trois coupures sur les quinze de la page : trois billets de 50 € et
+          cinq de 20 € comptés, les pièces de 2 € encore à zéro — leur visuel
+          reste estompé tant que rien n'est saisi.
         </Caption>
         <p>
           Sous la grille, le total compté est comparé au fond attendu :{' '}
@@ -283,10 +283,10 @@ export function CaisseHelpPanel() {
 
       <Section title="Les cautions">
         <p>
-          Une caution est un dépôt en espèces pris à un client, gardé en enveloppe
-          scellée et rendu plus tard. Elle dort dans le tiroir sans appartenir à
-          la recette : elle est donc ajoutée <Term>à la fois</Term> au total
-          compté et au fond attendu, faute de quoi la caisse semblerait
+          Une caution est un dépôt en espèces pris à un client, gardé en
+          enveloppe scellée et rendu plus tard. Elle dort dans le tiroir sans
+          appartenir à la recette : elle est donc ajoutée <Term>à la fois</Term>{' '}
+          au total compté et au fond attendu, faute de quoi la caisse semblerait
           excédentaire tous les jours.
         </p>
         <Demo>
@@ -315,9 +315,9 @@ export function CaisseHelpPanel() {
         </Caption>
         <ul className="ml-4 list-disc space-y-1.5">
           <li>
-            Le bouton <Term>Caution</Term>, en haut, ouvre la prise d'une nouvelle
-            caution : chambre, montant, commentaire facultatif. Elle est datée du
-            jour affiché, jamais d'un jour à venir.
+            Le bouton <Term>Caution</Term>, en haut, ouvre la prise d'une
+            nouvelle caution : chambre, montant, commentaire facultatif. Elle
+            est datée du jour affiché, jamais d'un jour à venir.
           </li>
           <li>
             <Term>Clic droit sur la ligne</Term>, ou le bouton à trois points,
@@ -325,8 +325,8 @@ export function CaisseHelpPanel() {
           </li>
           <li>
             Une caution rendue <Term>cesse de compter le jour même</Term> du
-            remboursement. Elle reste visible ce jour-là, pour pouvoir corriger une
-            erreur, puis disparaît de la liste.
+            remboursement. Elle reste visible ce jour-là, pour pouvoir corriger
+            une erreur, puis disparaît de la liste.
           </li>
           <li>
             Remettre en cours n'est proposé que le jour du remboursement, et la
@@ -369,28 +369,29 @@ export function CaisseHelpPanel() {
           Le bouton en bas de page clôture le service. Une fenêtre récapitule
           d'abord les anomalies — chaque écart, et le fond s'il ne tombe pas
           juste — puis demande le nom de l'hôtelier. Un écart{' '}
-          <Term>n'empêche jamais</Term> de clôturer : il demande seulement d'être
-          justifié dans le commentaire.
+          <Term>n'empêche jamais</Term> de clôturer : il demande seulement
+          d'être justifié dans le commentaire.
         </p>
         <p>
           Une feuille clôturée est figée pour tout le monde. La rouvrir est
           possible le jour même et la veille ; au-delà, le bouton affiche{' '}
           <Term>Verrouillé</Term> et seule la gestion peut intervenir. C'est la
-          même règle pour la saisie : dès l'avant-veille, plus rien ne se modifie,
-          même sur une feuille restée ouverte.
+          même règle pour la saisie : dès l'avant-veille, plus rien ne se
+          modifie, même sur une feuille restée ouverte.
         </p>
       </Section>
 
       <Section title="Imprimer et faire contresigner">
         <p>
-          L'impression n'est possible qu'une fois la feuille clôturée. Le document
-          reprend le tableau des montants, les écarts, le détail du fond avec les
-          visuels des billets et des pièces, les cautions en cours et le
-          commentaire.
+          L'impression n'est possible qu'une fois la feuille clôturée. Le
+          document reprend le tableau des montants, les écarts, le détail du
+          fond avec les visuels des billets et des pièces, les cautions en cours
+          et le commentaire.
         </p>
         <p>
           Il porte deux cadres de signature. La contre-signature se fait{' '}
-          <Term>au stylo sur le papier</Term> : l'application n'en conserve rien.
+          <Term>au stylo sur le papier</Term> : l'application n'en conserve
+          rien.
         </p>
       </Section>
 
@@ -401,8 +402,8 @@ export function CaisseHelpPanel() {
               <MouseGlyph side="left" />
             </span>
             <span>
-              <Term>Double-clic</Term> sur une case de la ligne Dépôt : y recopie
-              la somme attendue de la colonne.
+              <Term>Double-clic</Term> sur une case de la ligne Dépôt : y
+              recopie la somme attendue de la colonne.
             </span>
           </div>
           <div className="flex items-start gap-2.5">
@@ -440,9 +441,9 @@ export function CaisseHelpPanel() {
               Revenir au service en cours.
             </Shortcut>
             <Shortcut keys={<Kbd className="px-3">Tab</Kbd>}>
-              Passer au champ suivant. La tabulation boucle dans la carte où vous
-              êtes : colonne par colonne dans le tableau des montants, coupure
-              après coupure dans le fond.
+              Passer au champ suivant. La tabulation boucle dans la carte où
+              vous êtes : colonne par colonne dans le tableau des montants,
+              coupure après coupure dans le fond.
             </Shortcut>
             <Shortcut
               keys={
@@ -466,13 +467,15 @@ export function CaisseHelpPanel() {
         </p>
         <p>
           <Term>La vue annuelle</Term> donne quatre cartes —{' '}
-          <Term>Total encaissé</Term>, <Term>Espèces</Term>, <Term>Carte</Term> et{' '}
-          <Term>Écarts</Term> — un tableau mois par mois et une courbe des
-          encaissements. <Term>Cliquez sur un mois</Term> pour le détail jour par
-          jour, puis <Term>sur un jour</Term> pour revenir à la feuille
+          <Term>Total encaissé</Term>, <Term>Espèces</Term>, <Term>Carte</Term>{' '}
+          et <Term>Écarts</Term> — un tableau mois par mois et une courbe des
+          encaissements. <Term>Cliquez sur un mois</Term> pour le détail jour
+          par jour, puis <Term>sur un jour</Term> pour revenir à la feuille
           correspondante.
         </p>
-        <p>Quatre points à connaître pour lire ces chiffres sans se tromper :</p>
+        <p>
+          Quatre points à connaître pour lire ces chiffres sans se tromper :
+        </p>
         <ul className="ml-4 list-disc space-y-1.5">
           <li>
             <Term>La carte « Écarts » compte des feuilles, pas des euros.</Term>{' '}
@@ -481,13 +484,14 @@ export function CaisseHelpPanel() {
             journée.
           </li>
           <li>
-            <Term>Seules les feuilles clôturées sont comptées.</Term> Une feuille
-            laissée ouverte est invisible dans l'analytique : un mois qui semble
-            vide est souvent un mois mal clôturé, et un tiret n'est pas un zéro.
+            <Term>Seules les feuilles clôturées sont comptées.</Term> Une
+            feuille laissée ouverte est invisible dans l'analytique : un mois
+            qui semble vide est souvent un mois mal clôturé, et un tiret n'est
+            pas un zéro.
           </li>
           <li>
-            <Term>Une ligne agrège jusqu'à trois services.</Term> Le chiffre d'un
-            jour n'est pas celui d'un service.
+            <Term>Une ligne agrège jusqu'à trois services.</Term> Le chiffre
+            d'un jour n'est pas celui d'un service.
           </li>
           <li>
             <Term>La carte « Carte » cumule le TPE et Adyen</Term>, alors que le
@@ -495,9 +499,10 @@ export function CaisseHelpPanel() {
           </li>
         </ul>
         <p>
-          Les montants affichés sont ceux que vous avez <Term>comptés</Term>, pas
-          les attendus. Le fond de caisse et le détail des écarts, eux, ne
-          remontent pas dans l'analytique : ils se lisent sur la feuille du jour.
+          Les montants affichés sont ceux que vous avez <Term>comptés</Term>,
+          pas les attendus. Le fond de caisse et le détail des écarts, eux, ne
+          remontent pas dans l'analytique : ils se lisent sur la feuille du
+          jour.
         </p>
       </Section>
     </div>

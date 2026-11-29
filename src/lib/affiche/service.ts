@@ -3,7 +3,7 @@ import type {
   AfficheTemplate,
   AfficheTemplateInput,
 } from '#/lib/affiche/model.ts'
-import type { ColorKey } from '#/lib/poster/config.ts'
+import type { ColorKey } from '#/lib/affiche/config.ts'
 
 /*
  * Service d'accès Supabase pour les modèles d'affiche (table `affiche_templates`).

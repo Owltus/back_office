@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
-import { invert } from '#/lib/baby-cots/history.ts'
-import type { CotAssignmentPatch, CotCommand } from '#/lib/baby-cots/history.ts'
+import { invert } from '#/lib/literie/history.ts'
+import type { CotAssignmentPatch, CotCommand } from '#/lib/literie/history.ts'
 import type { CotAssignment } from '#/lib/baby-cots/types.ts'
 
 /* --------------------------------------------------------------------------

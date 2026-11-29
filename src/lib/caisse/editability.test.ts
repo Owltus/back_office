@@ -5,7 +5,7 @@ import {
   canActOnCaisseDay,
   isCaisseDayWithinGrace,
 } from '#/lib/caisse/editability.ts'
-import { addDays } from '#/lib/caisse/shift.ts'
+import { addDays } from '#/lib/caisse/periode.ts'
 
 const TODAY = '2026-08-03'
 const J1 = addDays(TODAY, -1) // borne basse de la fenêtre (dernier jour éditable)

@@ -13,7 +13,7 @@
 
 import { memo } from 'react'
 
-import type { ColorKey } from '#/lib/poster/config.ts'
+import type { ColorKey } from '#/lib/affiche/config.ts'
 
 /** Props du logo : clé de couleur du thème + couleur de texte dynamique. */
 interface PosterLogoProps {
@@ -25,7 +25,10 @@ interface PosterLogoProps {
  * Mémoïsé : le SVG est volumineux (~10 paths de plusieurs Ko) et ses props ne
  * changent qu'au changement de thème — inutile de le réconcilier à chaque frappe.
  */
-export const PosterLogo = memo(function PosterLogo({ colorKey, textColor }: PosterLogoProps) {
+export const PosterLogo = memo(function PosterLogo({
+  colorKey,
+  textColor,
+}: PosterLogoProps) {
   // Thèmes signature : couleurs fixes ; autres thèmes : couleurs dynamiques.
   const isSignatureTheme = colorKey === 'okko' || colorKey === 'bw'
   const okkoColor = isSignatureTheme ? '#604220' : textColor
@@ -39,7 +42,8 @@ export const PosterLogo = memo(function PosterLogo({ colorKey, textColor }: Post
       style={{
         shapeRendering: 'geometricPrecision',
         textRendering: 'geometricPrecision',
-        imageRendering: 'optimizeQuality' as React.CSSProperties['imageRendering'],
+        imageRendering:
+          'optimizeQuality' as React.CSSProperties['imageRendering'],
         fillRule: 'evenodd',
         clipRule: 'evenodd',
       }}

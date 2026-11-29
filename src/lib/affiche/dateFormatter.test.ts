@@ -10,7 +10,7 @@ import {
   getDateString,
   getTimeString,
   parseDateStr,
-} from '#/lib/poster/dateFormatter.ts'
+} from '#/lib/affiche/dateFormatter.ts'
 
 /*
  * Oracles :

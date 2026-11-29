@@ -36,8 +36,8 @@ import { TemplateNameDialog } from '#/components/affiche/TemplateNameDialog.tsx'
 import {
   calculateAutoSizes,
   calculateIconSize,
-} from '#/lib/poster/sizeCalculator.ts'
-import { hasEnglishContent } from '#/lib/poster/types.ts'
+} from '#/lib/affiche/sizeCalculator.ts'
+import { hasEnglishContent } from '#/lib/affiche/types.ts'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import type { AfficheTemplateInput } from '#/lib/affiche/model.ts'
 import {
@@ -54,8 +54,8 @@ import {
   applyAfficheTemplate,
   resetAffiche,
   setAffiche,
-} from '#/lib/afficheStore.ts'
-import { printWithTitle } from '#/lib/print.ts'
+} from '#/lib/affiche/store.ts'
+import { printWithTitle } from '#/lib/print/index.ts'
 import { errorMessage } from '#/lib/errors.ts'
 
 /* --------------------------------------------------------------------------

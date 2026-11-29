@@ -20,7 +20,10 @@ export type CotAssignmentPatch = Partial<Omit<CotAssignment, 'id'>>
  * d'avant). Les autres champs ne sont pas touchés, pour ne pas écraser un
  * travail concurrent reçu entre-temps.
  */
-export function restorePatch(patch: CotAssignmentPatch, source: CotAssignmentPatch): CotAssignmentPatch {
+export function restorePatch(
+  patch: CotAssignmentPatch,
+  source: CotAssignmentPatch,
+): CotAssignmentPatch {
   const out: CotAssignmentPatch = {}
   for (const key of Object.keys(patch) as (keyof CotAssignmentPatch)[]) {
     Object.assign(out, { [key]: source[key] })
@@ -41,7 +44,12 @@ export function restoreDeleted<TItem extends { id: string }>(
 export type CotCommand =
   | { kind: 'create'; snapshot: CotAssignment }
   | { kind: 'delete'; snapshot: CotAssignment }
-  | { kind: 'update'; id: string; before: CotAssignmentPatch; after: CotAssignmentPatch }
+  | {
+      kind: 'update'
+      id: string
+      before: CotAssignmentPatch
+      after: CotAssignmentPatch
+    }
 
 /**
  * Commande inverse (appliquée par l'undo). Le redo réapplique la commande
@@ -54,6 +62,11 @@ export function invert(cmd: CotCommand): CotCommand {
     case 'delete':
       return { kind: 'create', snapshot: cmd.snapshot }
     case 'update':
-      return { kind: 'update', id: cmd.id, before: cmd.after, after: cmd.before }
+      return {
+        kind: 'update',
+        id: cmd.id,
+        before: cmd.after,
+        after: cmd.before,
+      }
   }
 }

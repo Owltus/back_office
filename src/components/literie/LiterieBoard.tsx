@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { BabyCotBoard } from '#/components/literie/BabyCotBoard.tsx'
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
 import { FormeLiterie } from '#/components/shared/skeleton/PageShapes.tsx'
 import { beddingMap, FLOORS } from '#/lib/literie/model.ts'

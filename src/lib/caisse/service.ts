@@ -1,7 +1,7 @@
 import { supabase } from '#/lib/supabase.ts'
 import { hasCountedFund } from '#/lib/caisse/calc.ts'
 import { DENOMINATIONS } from '#/lib/caisse/constants.ts'
-import { slotKey } from '#/lib/caisse/shift.ts'
+import { slotKey } from '#/lib/caisse/periode.ts'
 import type {
   CaisseSheet,
   CaisseSheetInput,
@@ -37,15 +37,21 @@ export function toSheet(r: DbCaisseSheet): CaisseSheet {
     shift: r.shift,
     operatorInitials: r.operator_initials,
     snt: {
-      cash: num(r.snt_cash), cb: num(r.snt_cb),
-      cvac: num(r.snt_cvac), cbweb: num(r.snt_cbweb),
+      cash: num(r.snt_cash),
+      cb: num(r.snt_cb),
+      cvac: num(r.snt_cvac),
+      cbweb: num(r.snt_cbweb),
     },
     ls: {
-      cash: num(r.ls_cash), cb: num(r.ls_cb), cvac: num(r.ls_cvac),
+      cash: num(r.ls_cash),
+      cb: num(r.ls_cb),
+      cvac: num(r.ls_cvac),
     },
     caisse: {
-      cash: num(r.caisse_cash), cb: num(r.caisse_cb),
-      cvac: num(r.caisse_cvac), adyen: num(r.caisse_adyen),
+      cash: num(r.caisse_cash),
+      cb: num(r.caisse_cb),
+      cvac: num(r.caisse_cvac),
+      adyen: num(r.caisse_adyen),
     },
     counts,
     fundOrigin: num(r.fund_origin),
@@ -71,11 +77,17 @@ export function toDbUpsert(s: CaisseSheetInput): Partial<DbCaisseSheet> {
     report_date: s.reportDate,
     shift: s.shift,
     operator_initials: s.operatorInitials,
-    snt_cash: s.snt.cash, snt_cb: s.snt.cb,
-    snt_cvac: s.snt.cvac, snt_cbweb: s.snt.cbweb,
-    ls_cash: s.ls.cash, ls_cb: s.ls.cb, ls_cvac: s.ls.cvac,
-    caisse_cash: s.caisse.cash, caisse_cb: s.caisse.cb,
-    caisse_cvac: s.caisse.cvac, caisse_adyen: s.caisse.adyen,
+    snt_cash: s.snt.cash,
+    snt_cb: s.snt.cb,
+    snt_cvac: s.snt.cvac,
+    snt_cbweb: s.snt.cbweb,
+    ls_cash: s.ls.cash,
+    ls_cb: s.ls.cb,
+    ls_cvac: s.ls.cvac,
+    caisse_cash: s.caisse.cash,
+    caisse_cb: s.caisse.cb,
+    caisse_cvac: s.caisse.cvac,
+    caisse_adyen: s.caisse.adyen,
     ...counts,
     fund_origin: s.fundOrigin,
     comment: s.comment,
@@ -110,7 +122,10 @@ export async function fetchSheets(): Promise<CaisseSheet[]> {
 }
 
 /** Feuille d'un couple (date, shift), ou null si aucune. */
-export async function fetchSheet(date: string, shift: Shift): Promise<CaisseSheet | null> {
+export async function fetchSheet(
+  date: string,
+  shift: Shift,
+): Promise<CaisseSheet | null> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .select('*')
@@ -178,7 +193,10 @@ export async function fetchRecentValidatedSlots(): Promise<
 
 /** Slot (date, shift) le plus ancien enregistré, ou null si aucune feuille.
  * Sert à borner la navigation vers le passé (on ne remonte pas plus loin). */
-export async function fetchOldestSlot(): Promise<{ date: string; shift: Shift } | null> {
+export async function fetchOldestSlot(): Promise<{
+  date: string
+  shift: Shift
+} | null> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .select('report_date, shift')
@@ -201,7 +219,9 @@ export async function fetchOldestSlot(): Promise<{ date: string; shift: Shift } 
  * renvoie la ligne persistée (avec id / horodatage / statut) — utile pour mettre
  * le cache à jour sans refetch.
  */
-export async function upsertSheet(input: CaisseSheetInput): Promise<CaisseSheet> {
+export async function upsertSheet(
+  input: CaisseSheetInput,
+): Promise<CaisseSheet> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .upsert(toDbUpsert(input), { onConflict: 'report_date,shift' })
@@ -314,7 +334,10 @@ export async function updateCaution(
 /** Rembourse une caution : `refunded_by`/`refunded_at` sont posés SERVEUR par le
  * trigger `caisse_cautions_stamp` (jamais par le client). Cesse de compter dans
  * le fond effectif IMMÉDIATEMENT (borne exclusive sur `refundedDate`, D3). */
-export async function refundCaution(id: string, refundedDate: string): Promise<void> {
+export async function refundCaution(
+  id: string,
+  refundedDate: string,
+): Promise<void> {
   const { error } = await supabase
     .from(CAISSE_CAUTIONS_TABLE)
     .update({ status: 'refunded', refunded_date: refundedDate })

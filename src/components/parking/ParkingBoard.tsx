@@ -38,7 +38,7 @@ import {
   ToolbarCell,
 } from '#/components/shared/MobileToolbar.tsx'
 import { useNavbarSubtitle } from '#/lib/navbarSubtitle.ts'
-import { MouseGlyph } from '#/components/parking/MouseGlyph.tsx'
+import { MouseGlyph } from '#/components/shared/MouseGlyph.tsx'
 import { ParkingHelpPanel } from '#/components/parking/ParkingHelpPanel.tsx'
 import {
   barRect,

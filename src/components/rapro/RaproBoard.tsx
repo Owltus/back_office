@@ -43,7 +43,7 @@ import { CloseSheetDialog } from '#/components/shared/CloseSheetDialog.tsx'
 import type { CloseIssue } from '#/components/shared/CloseSheetDialog.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { PDJ_DATES_KEY, fetchServiceDates } from '#/lib/pdj/service.ts'
-import { parseDateStr } from '#/lib/poster/dateFormatter.ts'
+import { parseDateStr } from '#/lib/affiche/dateFormatter.ts'
 import { carryOver, carryoverWindow } from '#/lib/rapro/carryover.ts'
 import type { DaySnapshot } from '#/lib/rapro/carryover.ts'
 import {

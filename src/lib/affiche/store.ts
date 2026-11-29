@@ -1,6 +1,6 @@
 import { Store } from '@tanstack/store'
 
-import type { PosterContent } from '#/lib/poster/types.ts'
+import type { PosterContent } from '#/lib/affiche/types.ts'
 import type { AfficheTemplate } from '#/lib/affiche/model.ts'
 import { surOubliSession } from '#/lib/auth/oubliSession.ts'
 
