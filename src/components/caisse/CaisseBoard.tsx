@@ -69,6 +69,7 @@ import {
   MoneyInput,
 } from '#/components/caisse/CaisseSheetParts.tsx'
 import { FormeCaisse } from '#/components/shared/skeleton/PageShapes.tsx'
+import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { CaisseHelpPanel } from '#/components/caisse/CaisseHelpPanel.tsx'
 import { CloseSheetDialog } from '#/components/shared/CloseSheetDialog.tsx'
 import { HelpDialogHeader } from '#/components/shared/HelpDialogHeader.tsx'
@@ -1123,7 +1124,21 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
             </p>
           </div>
         ) : (
-          <FormeCaisse cols={cols.length} />
+          <>
+            <FormeCaisse cols={cols.length} />
+            {/* Réserve la place de la barre de clôture/réouverture (rendue
+                plus bas si isWriter, `h-9` = hauteur du bouton réel) : sans
+                elle, la barre apparaissait en bas au chargement et la carte
+                Commentaires se réduisait. */}
+            {isWriter && (
+              <div
+                className="flex flex-col gap-2 print:hidden"
+                aria-hidden="true"
+              >
+                <Skeleton className="h-9 w-full rounded-md" />
+              </div>
+            )}
+          </>
         )
       ) : (
         <>
@@ -1407,8 +1422,13 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
           la fait grandir et empile titre + champ ; le bouton de clôture reste
           collé en bas quand tout tient. Sur une fenêtre courte, le champ se
           réduit jusqu'à son plancher `min-h-16` (jamais 0, jamais invisible),
-          puis c'est la page qui défile (conteneur racine sans `min-h-0`). */}
-          <div className="caisse-card flex flex-1 flex-col rounded-xl border border-border bg-card p-3">
+          puis c'est la page qui défile (conteneur racine sans `min-h-0`).
+          Plancher `min-h-29` (7,25 rem = 116 px) : p-3 (24) + titre text-sm
+          (20) + mb-2 (8) + champ `min-h-16` (64) + p-3 (24). C'est la hauteur
+          naturelle minimale de la carte ; le plancher empêche seulement
+          qu'elle se réduise davantage quand la carte Cautions s'insère au-dessus
+          (sans lui, la place prise par Cautions était reprise sur Commentaires). */}
+          <div className="caisse-card flex flex-1 min-h-29 flex-col rounded-xl border border-border bg-card p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">Commentaires</h2>
               {isValidated && sheet?.operatorInitials && (
