@@ -60,6 +60,7 @@ import { errorMessage } from '#/lib/errors.ts'
 import { toIsoDate } from '#/lib/shared/dates.ts'
 import { printWithTitle } from '#/lib/print/index.ts'
 import { ALL_ROOMS, mergeCsvFiles, stayKind } from '#/lib/pdj/csv.ts'
+import { supprimerJourEnSequence } from '#/lib/pdj/suppressionJour.ts'
 import type { ManualKind } from '#/lib/pdj/csv.ts'
 import {
   businessDateStr,
@@ -1122,20 +1123,35 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // Suppression des données du jour AFFICHÉ uniquement (ce service_date).
   // Confirmation via modale (ConfirmDialog). Réservé admin (UI) / super+admin (RLS).
   async function handleDeleteDay() {
-    if (!isAdmin || !hasData || !selectedDate) return
+    if (!isAdmin || !hasData || !selectedDate || deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
+    setError('')
+    // Supprime les DEUX sources du jour affiché (In-House puis Addon), EN SÉQUENCE :
+    // si la première échoue, la seconde n'est pas lancée ; si la seconde échoue,
+    // on le dit. Chaque delete est borné par .eq('service_date', selectedDate).
     try {
-      // Supprime les DEUX sources du jour affiché (In-House + Addon), et SEULEMENT
-      // ce jour : chaque delete est borné par .eq('service_date', selectedDate).
-      await Promise.all([
-        deleteDay(selectedDate),
-        deleteAddonProductionDay(selectedDate),
-      ])
-      await queryClient.invalidateQueries({ queryKey: ['pdj'] })
-    } catch (err) {
-      window.alert(
-        'Suppression impossible : ' +
-          (err instanceof Error ? err.message : 'erreur inconnue'),
+      const resultat = await supprimerJourEnSequence(
+        () => deleteDay(selectedDate),
+        () => deleteAddonProductionDay(selectedDate),
       )
+      if (resultat.etat === 'aucune') {
+        console.error(resultat.erreur)
+        setError(
+          "Suppression impossible : aucune donnée de ce jour n'a été supprimée. Réessayez.",
+        )
+      } else if (resultat.etat === 'partielle') {
+        console.error(resultat.erreur)
+        setError(
+          "Suppression partielle : les données In-House de ce jour sont supprimées, celles d'Addon Production ne le sont pas. Signalez-le à un administrateur.",
+        )
+      }
+    } finally {
+      // Toujours relire la base, succès comme échec partiel : l'écran doit refléter
+      // ce qui a réellement été supprimé.
+      await queryClient.invalidateQueries({ queryKey: ['pdj'] })
+      deletingRef.current = false
+      setDeleting(false)
     }
   }
 
@@ -1144,6 +1160,9 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // qu'un écran vide à imprimer — on le dit plutôt que de ne rien faire.
   const [printBlocked, setPrintBlocked] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // Suppression du jour en cours : bouton désactivé, garde contre un second envoi.
+  const [deleting, setDeleting] = useState(false)
+  const deletingRef = useRef(false)
   usePrintShortcut(() => {
     if (!hasData) {
       setPrintBlocked(true)
@@ -1247,6 +1266,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
                       variant="outline"
                       size="icon-sm"
                       onClick={() => setConfirmDelete(true)}
+                      disabled={deleting}
                       aria-label="Supprimer les données de ce jour"
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >
