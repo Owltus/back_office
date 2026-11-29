@@ -3,7 +3,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 import { homeTarget } from '#/lib/auth/homeTarget.ts'
 
 export const Route = createFileRoute('/')({
-  // La page « Dashboard » (ComingSoon) est retirée pour l'instant. La racine
+  // La page « Dashboard » est retirée pour l'instant. La racine
   // renvoie vers la PAGE D'ACCUEIL DU COMPTE : la tête de son ordre de pages
   // (`profiles.page_order`), lue dans le cache local — `beforeLoad` est un hook
   // du routeur, exécuté hors de React, il n'a pas accès à `AuthContext`.
