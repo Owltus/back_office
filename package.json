@@ -36,16 +36,13 @@
     "@fontsource/poppins": "^5.3.0",
     "@supabase/supabase-js": "^2.118.0",
     "@tailwindcss/vite": "^4.3.3",
-    "@tanstack/match-sorter-utils": "^8.19.4",
     "@tanstack/query-persist-client-core": "^5.104.5",
     "@tanstack/query-sync-storage-persister": "^5.104.5",
-    "@tanstack/react-form": "^1.33.5",
     "@tanstack/react-query": "^5.104.5",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-router-ssr-query": "^1.167.3",
     "@tanstack/react-start": "^1.169.4",
     "@tanstack/react-store": "^0.11.2",
-    "@tanstack/react-table": "^8.21.3",
     "@tanstack/router-plugin": "^1.168.48",
     "@tanstack/store": "^0.11.2",
     "cannon-es": "^0.20.0",
@@ -67,7 +64,6 @@
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
     "react-dom": "^19.3.1",
-    "react-easy-crop": "^6.2.4",
     "react-image-crop": "^11.1.2",
     "react-markdown": "^10.1.0",
     "recharts": "^3.10.1",
@@ -86,7 +82,6 @@
     "@fast-check/vitest": "^0.5.0",
     "@stryker-mutator/core": "^10.0.0",
     "@stryker-mutator/vitest-runner": "^10.0.0",
-    "@tailwindcss/typography": "^0.5.20",
     "@tanstack/eslint-config": "^0.4.0",
     "@tanstack/router-cli": "^1.167.46",
     "@testing-library/dom": "^10.4.2",
@@ -125,8 +120,7 @@
       "qs": ">=6.16.0",
       "source-map-js": ">=1.2.2",
       "katex": ">=0.18.9 <0.19",
-      "lodash-es": ">=4.18.0",
-      "@tailwindcss/typography>postcss-selector-parser": ">=7.1.6"
+      "lodash-es": ">=4.18.0"
     }
   }
 }

@@ -401,7 +401,7 @@ export interface OptionsConversion {
   qualite?: number
   /** Rotation appliquée AVANT le recadrage (degrés, sens horaire). */
   rotation?: number
-  /** Recadrage en pixels de l'image TOURNÉE (repère de `react-easy-crop`). */
+  /** Recadrage en pixels de l'image TOURNÉE (repère de l'outil de recadrage). */
   recadrage?: Recadrage
 }
 
