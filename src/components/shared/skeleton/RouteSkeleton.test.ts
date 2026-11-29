@@ -1,8 +1,11 @@
-import { readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
+  PendingRoute,
   SHELL_VARIANT,
   VARIANTES_DIVERGENTES,
   joursDuMois,
@@ -10,6 +13,21 @@ import {
   skeletonVariant,
 } from '#/components/shared/skeleton/RouteSkeleton.tsx'
 import type { SkeletonVariant } from '#/components/shared/skeleton/RouteSkeleton.tsx'
+
+// Le routeur n'est lu que par `PendingRoute` : on lui donne l'emplacement voulu.
+const routeur = vi.hoisted(() => ({ pathname: '/', searchStr: '' }))
+vi.mock('@tanstack/react-router', () => ({
+  useRouterState: ({
+    select,
+  }: {
+    select: (s: {
+      location: { pathname: string; searchStr: string }
+    }) => unknown
+  }) =>
+    select({
+      location: { pathname: routeur.pathname, searchStr: routeur.searchStr },
+    }),
+}))
 
 /*
  * L'application est une SPA dont le shell HTML est PRÉRENDU UNE SEULE FOIS puis
@@ -276,4 +294,45 @@ describe('paramsClasseur — la forme suit la profondeur du chemin', () => {
     expect(paramsClasseur('/classeur/1/2/signature/3')).toBe('detail')
     expect(paramsClasseur('/classeur/1/2/intercalaire/3')).toBe('detail')
   })
+})
+
+/*
+ * Nombre de conteneurs de page (`PageContainer`, padding `p-4 md:p-6`).
+ *
+ * Le squelette d'une route doit poser autant de niveaux de padding que la page
+ * réelle. Le réel est compté dans le FICHIER de la route : chaque `<PageContainer`
+ * qu'elle écrit est un niveau rendu. Le squelette (`PendingRoute`) est rendu et
+ * compté. Un doublon remis dans la branche classeur fait échouer ce test.
+ */
+const ROUTES_CLASSEUR: { chemin: string; fichier: string }[] = [
+  { chemin: '/classeur', fichier: 'classeur/index.tsx' },
+  { chemin: '/classeur/1', fichier: 'classeur/$classeurId/index.tsx' },
+  {
+    chemin: '/classeur/1/2',
+    fichier: 'classeur/$classeurId/$chapterId/index.tsx',
+  },
+  {
+    chemin: '/classeur/1/2/document/3',
+    fichier: 'classeur/$classeurId/$chapterId/document.$id.tsx',
+  },
+]
+
+const ROUTES_DIR = fileURLToPath(new URL('../../../routes', import.meta.url))
+
+function niveauxPendants(pathname: string): number {
+  routeur.pathname = pathname
+  routeur.searchStr = ''
+  const html = renderToStaticMarkup(createElement(PendingRoute))
+  return html.split('p-4 md:p-6').length - 1
+}
+
+describe('pending classeur — un seul conteneur, comme la page réelle', () => {
+  for (const { chemin, fichier } of ROUTES_CLASSEUR) {
+    it(`${chemin} : même nombre de conteneurs que ${fichier}`, () => {
+      const source = readFileSync(`${ROUTES_DIR}/${fichier}`, 'utf-8')
+      const reels = source.split('<PageContainer').length - 1
+      expect(reels).toBe(1)
+      expect(niveauxPendants(chemin)).toBe(reels)
+    })
+  }
 })

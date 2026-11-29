@@ -210,6 +210,26 @@ export function paramsClasseur(pathname: string): FormeClasseur {
 }
 
 /**
+ * Vrai si la forme classeur du chemin pose SON conteneur de page (le
+ * `PageContainer` de la colonne de droite), donc si l'enveloppe de
+ * `PendingRoute` ne doit PAS en ajouter un autour de la rangée.
+ *
+ * Pourquoi : dans la vraie app, `/classeur/$classeurId` (le layout) ne pose
+ * aucun conteneur sur son chemin nominal ; c'est la page enfant (tableau de
+ * bord, chapitre, détail) qui pose UN `PageContainer fillHeight`, à droite de la
+ * colonne des chapitres. Un squelette qui l'enveloppait d'un second conteneur
+ * décalait tout le contenu de 16 px (mobile) / 24 px (md+) sur les quatre côtés,
+ * et poussait la colonne des chapitres loin des bords.
+ * La liste `/classeur` n'a pas de colonne : elle garde l'enveloppe de
+ * `PendingRoute`, comme sa page réelle (`classeur/index.tsx`). */
+export function conteneurDansLaColonne(pathname: string): boolean {
+  return (
+    skeletonVariant(pathname) === 'classeur' &&
+    paramsClasseur(pathname) !== 'liste'
+  )
+}
+
+/**
  * Nombre de jours du mois d'un chemin `…/analytique/AAAA/M`, ou `null` si le
  * chemin n'en porte pas (vue annuelle) ou si le mois est hors de 1..12.
  * `new Date(année, mois, 0)` donne le dernier jour du mois `mois` (1-indexé).
@@ -304,6 +324,8 @@ export function RouteSkeleton({
 
   // Classeur : quatre pages, quatre formes, choisies d'après le chemin. Les
   // trois pages sous `$classeurId` partagent la colonne des chapitres (`lg`).
+  // ⚠ Le conteneur n'est posé QU'ICI, dans la colonne (comme la page réelle) :
+  // `PendingRoute` ne l'enveloppe pas (`conteneurDansLaColonne`).
   if (famille === 'classeur') {
     const forme = paramsClasseur(pathname)
     if (forme === 'liste') {
@@ -479,15 +501,18 @@ export function RouteSkeleton({
  *
  * Le conteneur est `PageContainer`, comme les pages réelles : sans lui, le
  * squelette se décalait de 16 px par rapport au contenu qui le remplace.
+ * Exception : les pages classeur sous `$classeurId` posent leur conteneur dans
+ * la colonne (voir `conteneurDansLaColonne`) ; en envelopper une seconde fois
+ * doublerait le padding.
  */
 export function PendingRoute() {
   const location = useRouterState({ select: (s) => s.location })
-  return (
-    <PageContainer>
-      <RouteSkeleton
-        pathname={location.pathname}
-        recherche={location.searchStr}
-      />
-    </PageContainer>
+  const squelette = (
+    <RouteSkeleton
+      pathname={location.pathname}
+      recherche={location.searchStr}
+    />
   )
+  if (conteneurDansLaColonne(location.pathname)) return squelette
+  return <PageContainer>{squelette}</PageContainer>
 }
