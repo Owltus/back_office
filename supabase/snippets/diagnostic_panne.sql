@@ -19,7 +19,7 @@
 -- en souffrance.
 --
 -- UTILISATION :
---   supabase db query --linked -f supabase/diagnostic_panne.sql
+--   supabase db query --linked -f supabase/snippets/diagnostic_panne.sql
 --
 -- ⚠ PIÈGE VÉRIFIÉ LE 2026-09-24 : `db query -f` n'affiche que le résultat de
 -- la DERNIÈRE requête du fichier. Les six autres s'exécutent mais leur sortie

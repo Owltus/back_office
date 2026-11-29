@@ -3,7 +3,7 @@
 --
 -- LECTURE SEULE (catalogues uniquement, aucune écriture). Même forme que
 -- verif_complet.sql : un tableau (controle, verdict) OK/KO + RESULTAT GLOBAL.
--- Exécution : `supabase db query --linked -f supabase/verif_perf.sql`.
+-- Exécution : `supabase db query --linked -f supabase/snippets/verif_perf.sql`.
 --
 -- Garde-fous inclus contre un « revert silencieux » : les policies SELECT des
 -- tables de page doivent rester enveloppées en `(select …)`, et aucune ne doit

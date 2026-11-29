@@ -30,7 +30,7 @@ const REFUSEES: Array<string> = [
   'supabase db query --lin`ked "select 1"',
   'npx supabase db dump --linked -f schema.sql',
   'cd supabase && supabase migration list --linked',
-  'supabase db query --linked -f supabase/verif_advisor.sql 2>&1 | head',
+  'supabase db query --linked -f supabase/snippets/verif_advisor.sql 2>&1 | head',
   'supabase   db   query   --linked "select 1"',
   'supabase secrets list --project-ref abc',
   // liaison

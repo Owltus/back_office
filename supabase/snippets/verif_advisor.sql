@@ -3,7 +3,7 @@
 --
 -- LECTURE SEULE (catalogues uniquement). Même forme que verif_complet.sql :
 -- un tableau (controle, verdict) OK/KO + RESULTAT GLOBAL.
--- Exécution : `supabase db query --linked -f supabase/verif_advisor.sql`.
+-- Exécution : `supabase db query --linked -f supabase/snippets/verif_advisor.sql`.
 --
 -- Modèle cible (plan security-advisor-zero-2026-09-05) : toute fonction
 -- `security definer` vit dans le schéma `private` (non exposé à l'API) ;

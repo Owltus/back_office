@@ -711,7 +711,7 @@ async function livrer() {
         '--agent',
         'no',
         '-f',
-        `supabase/${f}`,
+        `supabase/snippets/${f}`,
       ],
       { accepterEchec: true },
     )
