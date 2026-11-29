@@ -12,6 +12,10 @@ export const EASTER_EGGS_TABLE = 'easter_eggs'
 
 const COLUMNS = 'id, keyword, effect_id, enabled'
 
+/** Message d'un UPDATE refusé sans erreur (RLS : droits). */
+const RIEN_ENREGISTRE =
+  "Action refusée : la modification n'a pas été enregistrée. Vérifiez vos droits ou la date."
+
 function toEasterEgg(row: DbEasterEgg): EasterEgg {
   return {
     id: row.id,
@@ -55,11 +59,16 @@ export async function updateEasterEgg(
   if (patch.keyword !== undefined) dbPatch.keyword = patch.keyword
   if (patch.effectId !== undefined) dbPatch.effect_id = patch.effectId
   if (patch.enabled !== undefined) dbPatch.enabled = patch.enabled
-  const { error } = await supabase
+  // `.select('id')` : un UPDATE refusé par la RLS ne lève PAS d'erreur, il
+  // modifie 0 ligne. Sans lire les lignes touchées, le refus passerait pour un
+  // succès (même modèle que lib/parking/service.ts).
+  const { data, error } = await supabase
     .from(EASTER_EGGS_TABLE)
     .update(dbPatch)
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_ENREGISTRE)
 }
 
 export async function deleteEasterEgg(id: string): Promise<void> {

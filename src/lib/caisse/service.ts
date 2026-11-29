@@ -231,26 +231,34 @@ export async function upsertSheet(
   return toSheet(data as DbCaisseSheet)
 }
 
+/** Message d'un UPDATE refusé sans erreur (RLS : droits ou fenêtre de date). */
+const RIEN_ENREGISTRE =
+  "Action refusée : la modification n'a pas été enregistrée. Vérifiez vos droits ou la date."
+
 /** Validation : passe la feuille en `validated`. `validated_at` et `validated_by`
  * sont posés CÔTÉ SERVEUR par le trigger `caisse_stamp` (jamais par le client) —
  * c'est ce qui rend le verrou 24 h infalsifiable et la signature fiable. */
 export async function validateSheet(id: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .update({ status: 'validated' })
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_ENREGISTRE)
 }
 
 /** Déverrouillage : remet la feuille en brouillon. En écriture, la RLS ne laisse
  * passer cet UPDATE que dans la fenêtre J-1 (aujourd'hui et la veille) ; hors fenêtre, seule la gestion peut
  * (voir lib/caisse/editability.ts et la policy caisse). */
 export async function reopenSheet(id: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .update({ status: 'draft', validated_at: null, validated_by: null })
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_ENREGISTRE)
 }
 
 /* --------------------------------------------------------------------------
@@ -320,7 +328,7 @@ export async function updateCaution(
   id: string,
   input: { room: number; amount: number; comment: string },
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(CAISSE_CAUTIONS_TABLE)
     .update({
       room: input.room,
@@ -328,7 +336,9 @@ export async function updateCaution(
       comment: input.comment,
     })
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_ENREGISTRE)
 }
 
 /** Rembourse une caution : `refunded_by`/`refunded_at` sont posés SERVEUR par le
@@ -338,11 +348,13 @@ export async function refundCaution(
   id: string,
   refundedDate: string,
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(CAISSE_CAUTIONS_TABLE)
     .update({ status: 'refunded', refunded_date: refundedDate })
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_ENREGISTRE)
 }
 
 /** Annule un remboursement saisi par erreur : repasse la caution en `active`.
@@ -351,11 +363,13 @@ export async function refundCaution(
  * (voir CaisseBoard.tsx) — permet de revoir/corriger ce qui a été fait dans la
  * journée sans passer par un rétablissement manuel. */
 export async function reactivateCaution(id: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from(CAISSE_CAUTIONS_TABLE)
     .update({ status: 'active', refunded_date: null })
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_ENREGISTRE)
 }
 
 /** Suppression physique (correction d'une erreur de saisie) — réservée à la

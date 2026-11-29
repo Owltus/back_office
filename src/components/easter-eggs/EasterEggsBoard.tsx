@@ -222,6 +222,13 @@ export function EasterEggsBoard() {
             Ajout impossible — ce mot-clé existe peut-être déjà.
           </p>
         )}
+        {updateMut.isError && (
+          <p className="text-sm text-destructive">
+            {updateMut.error instanceof Error
+              ? updateMut.error.message
+              : 'Modification impossible.'}
+          </p>
+        )}
 
         {/* Liste en une colonne */}
         {isLoading ? (

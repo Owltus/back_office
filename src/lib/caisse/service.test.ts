@@ -57,9 +57,12 @@ const {
   fetchRecentValidatedSlots,
   fetchSheet,
   fetchSheets,
+  reactivateCaution,
+  refundCaution,
   reopenSheet,
   toDbUpsert,
   toSheet,
+  updateCaution,
   upsertSheet,
   validateSheet,
 } = await import('#/lib/caisse/service.ts')
@@ -282,6 +285,7 @@ describe('upsertSheet', () => {
 
 describe('validateSheet / reopenSheet (clôture et réouverture)', () => {
   it('clôturer : statut validated sur la seule ligne demandée', async () => {
+    sim.reponse = () => ({ data: [{ id: 'id-9' }], error: null })
     await validateSheet('id-9')
     const ops = sim.appels[0].ops
     expect(ops.find((o) => o.m === 'update')?.a[0]).toEqual({
@@ -291,6 +295,7 @@ describe('validateSheet / reopenSheet (clôture et réouverture)', () => {
   })
 
   it('rouvrir : repasse en draft et efface la signature de validation', async () => {
+    sim.reponse = () => ({ data: [{ id: 'id-9' }], error: null })
     await reopenSheet('id-9')
     const ops = sim.appels[0].ops
     expect(ops.find((o) => o.m === 'update')?.a[0]).toEqual({
@@ -440,4 +445,41 @@ describe('fetchRecentValidatedSlots et fetchOldestSlot', () => {
     sim.reponse = () => ({ data: [], error: null })
     expect(await fetchOldestSlot()).toBeNull()
   })
+})
+
+/* Écritures qui doivent signaler un refus RLS (UPDATE sans erreur, 0 ligne) :
+ * lever une erreur quand rien n'a été modifié, rien lever quand 1 ligne l'est. */
+describe('écritures avec contrôle du nombre de lignes modifiées', () => {
+  const MESSAGE = "Action refusée : la modification n'a pas été enregistrée"
+
+  const cas: Array<{ nom: string; appel: () => Promise<void> }> = [
+    { nom: 'validateSheet', appel: () => validateSheet('id-9') },
+    { nom: 'reopenSheet', appel: () => reopenSheet('id-9') },
+    {
+      nom: 'updateCaution',
+      appel: () =>
+        updateCaution('id-9', { room: 12, amount: 50, comment: 'x' }),
+    },
+    {
+      nom: 'refundCaution',
+      appel: () => refundCaution('id-9', '2026-11-20'),
+    },
+    { nom: 'reactivateCaution', appel: () => reactivateCaution('id-9') },
+  ]
+
+  for (const { nom, appel } of cas) {
+    it(`${nom} : 0 ligne modifiée (refus RLS) lève une erreur explicite`, async () => {
+      sim.reponse = () => ({ data: [], error: null })
+      await expect(appel()).rejects.toThrow(MESSAGE)
+    })
+
+    it(`${nom} : 1 ligne modifiée réussit et demande la ligne en retour`, async () => {
+      sim.appels.length = 0
+      sim.reponse = () => ({ data: [{ id: 'id-9' }], error: null })
+      await expect(appel()).resolves.toBeUndefined()
+      const ops = sim.appels[0].ops
+      expect(ops.find((o) => o.m === 'update')).toBeDefined()
+      expect(ops.find((o) => o.m === 'select')?.a).toEqual(['id'])
+    })
+  }
 })
