@@ -4,16 +4,11 @@
 // variables et la création du client service_role sont INJECTÉES (`deps`).
 // `index.ts` les branche sur `Deno.env` et `createClient`.
 
-import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2.115.0'
 import { cleServeur } from '../_shared/environnement.ts'
-import type { LireVariable } from '../_shared/environnement.ts'
+import { appelantAdmin, cors, json } from '../_shared/admin.ts'
+import type { Dependances } from '../_shared/admin.ts'
 
-export type Dependances = {
-  /** Lecture d'une variable d'environnement (`Deno.env.get` en vrai). */
-  lire: LireVariable
-  /** Client service_role, sans session persistée. */
-  creerClient: (url: string, cle: string) => SupabaseClient
-}
+export type { Dependances }
 
 /** Forme canonique d'un UUID (minuscules), ou null si `brut` n'en est pas un.
  *
@@ -32,19 +27,6 @@ export function normaliserUuid(brut: string): string | null {
 
 // Ban « quasi permanent » (Go duration). 'none' lèverait le ban (réactivation).
 const BAN_DURATION = '876000h' // ~100 ans
-
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-}
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, 'Content-Type': 'application/json' },
-  })
 
 export async function traiter(
   req: Request,
@@ -65,25 +47,10 @@ export async function traiter(
   // puis révoque le compte cible. Ne persiste aucune session.
   const admin = deps.creerClient(url, serviceKey)
 
-  // 1. Identité de l'appelant (JWT validé côté serveur).
-  const authHeader = req.headers.get('Authorization') ?? ''
-  const token = authHeader.replace(/^Bearer\s+/i, '')
-  if (!token) return json({ error: 'Non authentifié' }, 401)
-
-  const {
-    data: { user: caller },
-    error: callerErr,
-  } = await admin.auth.getUser(token)
-  if (callerErr || !caller) return json({ error: 'Session invalide' }, 401)
-
-  // 2. Autorisation : l'appelant DOIT être admin.
-  const { data: prof, error: profErr } = await admin
-    .from('profiles')
-    .select('role')
-    .eq('id', caller.id)
-    .single()
-  if (profErr || prof?.role !== 'admin')
-    return json({ error: 'Réservé aux administrateurs' }, 403)
+  // 1-2. Identité de l'appelant (JWT validé côté serveur), puis autorisation :
+  //      l'appelant DOIT être admin (partagé avec delete-user, cf. _shared/admin.ts).
+  const caller = await appelantAdmin(req, admin)
+  if (caller instanceof Response) return caller
 
   // 3. Corps de requête.
   let body: { userId?: string }
