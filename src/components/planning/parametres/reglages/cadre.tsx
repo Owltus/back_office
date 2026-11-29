@@ -68,7 +68,17 @@ export function CadreReglages({
       }
     >
       <div className="flex flex-col gap-6">
-        {!modifiable && !chargement && !erreur && (
+        {/* Place réservée pendant la lecture des droits : même markup que le
+         * bandeau (même hauteur, même retour à la ligne), rendu invisible
+         * pour ne rien afficher de faux. Quand les droits sont lus, le
+         * bandeau prend la place sans saut ; un utilisateur qui peut
+         * modifier n'a pas de bandeau et la réserve disparaît. */}
+        {!modifiable && !erreur && chargement && (
+          <div aria-hidden="true" className="invisible">
+            <MentionLectureSeule pret={false} />
+          </div>
+        )}
+        {!modifiable && !erreur && !chargement && (
           <MentionLectureSeule pret={pret} />
         )}
         {erreur ? (
