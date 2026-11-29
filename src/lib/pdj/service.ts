@@ -60,13 +60,6 @@ export interface PdjDayRow extends DbPdjRow {
   breakfasts_offert: number
 }
 
-/** Clé TanStack Query UNIQUE des dates de service (`fetchServiceDates`), partagée
- * par le board PDJ, l'analytique PDJ et le board rapro : une seule clé = une seule
- * requête en cache pour les trois pages (c'est la lecture la plus lourde du
- * projet). Sous le préfixe `['pdj']`, donc couverte par l'invalidation globale
- * jouée à la fin de chaque import. */
-export const PDJ_DATES_KEY = ['pdj', 'dates'] as const
-
 /** Vue `select distinct service_date` (supabase/perf_2026-09-05.sql) : Index Only
  * Scan sur `pdj_breakfasts_service_date_idx`, ~19 ms mesurés, contre 248 ms via
  * l'agrégat `pdj_daily_agg` (scan complet + regroupement de 12 787 lignes). */
@@ -448,7 +441,9 @@ export async function fetchAllAddonProduction(): Promise<PdjAddonRow[]> {
 export const PDJ_EXTERNALS_TABLE = 'pdj_externals'
 
 /** Nombre d'externes d'UN jour de service (0 si aucune ligne). */
-export async function fetchExternalsCount(serviceDate: string): Promise<number> {
+export async function fetchExternalsCount(
+  serviceDate: string,
+): Promise<number> {
   const { data, error } = await supabase
     .from(PDJ_EXTERNALS_TABLE)
     .select('count')
@@ -465,7 +460,10 @@ export async function setExternalsCount(
 ): Promise<void> {
   const { error } = await supabase
     .from(PDJ_EXTERNALS_TABLE)
-    .upsert({ service_date: serviceDate, count }, { onConflict: 'service_date' })
+    .upsert(
+      { service_date: serviceDate, count },
+      { onConflict: 'service_date' },
+    )
   if (error) throw error
 }
 

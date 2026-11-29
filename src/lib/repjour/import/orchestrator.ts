@@ -30,6 +30,7 @@ import type {
   Ecart,
   ReportDate,
 } from '#/lib/repjour/types.ts'
+import { log } from '#/lib/log.ts'
 
 export interface ImportResult {
   success: boolean
@@ -173,7 +174,7 @@ export async function importForecastDays(
     .from('forecast_days')
     .upsert(data, { onConflict: 'date' })
   if (error) {
-    console.error('Sauvegarde des prévisions échouée :', error.message)
+    log.error('repjour', 'Sauvegarde des prévisions échouée :', error.message)
     throw new Error(
       "Les prévisions n'ont pas pu être enregistrées. Réessaie dans un instant.",
     )
@@ -199,7 +200,11 @@ async function saveComparisonMetrics(
     await upsertDailyMetrics(dateStr, parseComparisonMetrics(comparisonText))
   } catch (err) {
     // Détail technique en console, message simple à l'écran (jamais la cause brute).
-    console.error('Archivage du détail du rapport échoué :', errorMessage(err))
+    log.error(
+      'repjour',
+      'Archivage du détail du rapport échoué :',
+      errorMessage(err),
+    )
     alerts.push({
       type: 'warning',
       message:
@@ -333,7 +338,7 @@ export async function processComparisonOnly(
     .upsert(reportData, { onConflict: 'date' })
 
   if (upsertError) {
-    console.error('Sauvegarde du rapport échouée :', upsertError.message)
+    log.error('repjour', 'Sauvegarde du rapport échouée :', upsertError.message)
     throw new Error(
       "Le rapport n'a pas pu être enregistré. Réessaie dans un instant.",
     )
@@ -506,7 +511,7 @@ export async function processImport(
     .upsert(reportData, { onConflict: 'date' })
 
   if (upsertError) {
-    console.error('Sauvegarde du rapport échouée :', upsertError.message)
+    log.error('repjour', 'Sauvegarde du rapport échouée :', upsertError.message)
     throw new Error(
       "Le rapport n'a pas pu être enregistré. Réessaie dans un instant.",
     )
@@ -531,7 +536,8 @@ export async function processImport(
       .upsert(forecastData, { onConflict: 'date' })
 
     if (forecastError) {
-      console.error(
+      log.error(
+        'repjour',
         'Sauvegarde des prévisions échouée :',
         forecastError.message,
       )

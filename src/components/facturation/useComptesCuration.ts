@@ -1,9 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 
-import {
-  deleteCompte,
-  upsertCompte,
-} from '#/lib/facturation/cloudService.ts'
+import { deleteCompte, upsertCompte } from '#/lib/facturation/cloudService.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /*
  * Mutations du DICTIONNAIRE des comptes (table facturation_ref_comptes : numéro → nom humain)
@@ -14,7 +12,7 @@ import {
 export function useComptesCuration() {
   const qc = useQueryClient()
   const invalidate = () =>
-    qc.invalidateQueries({ queryKey: ['facturation', 'comptes'] })
+    qc.invalidateQueries({ queryKey: facturationKeys.comptes() })
   return {
     /** Crée ou renomme un compte (numéro = clé). */
     saveCompte: async (compte: string, libelle: string): Promise<void> => {

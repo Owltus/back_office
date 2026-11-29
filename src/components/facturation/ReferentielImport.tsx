@@ -14,6 +14,7 @@ import { Button } from '#/components/ui/button.tsx'
 import { useConfirm } from '#/components/shared/ConfirmDialog.tsx'
 import { fileTooLarge, MAX_JSON_BYTES } from '#/lib/shared/files.ts'
 import { reimportRefImputations } from '#/lib/facturation/cloudService.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /*
  * Réimport du référentiel des imputations — dépôt d'un fichier JSON ou CSV, aperçu, confirmation,
@@ -150,7 +151,7 @@ export function ReferentielImport({
     setImportError(null)
     try {
       const n = await reimportRefImputations(rows)
-      await qc.invalidateQueries({ queryKey: ['facturation', 'budgetLines'] })
+      await qc.invalidateQueries({ queryKey: facturationKeys.budgetLines() })
       setDone(n)
       setRows(null)
       setFileName('')

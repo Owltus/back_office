@@ -5,6 +5,7 @@ import {
   upsertBudgetLine,
 } from '#/lib/facturation/cloudService.ts'
 import type { BudgetLine } from '#/lib/facturation/types.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /*
  * Mutations du référentiel des imputations (table facturation_ref_imputations, au COUPLE
@@ -16,7 +17,7 @@ import type { BudgetLine } from '#/lib/facturation/types.ts'
 export function useBudgetLinesCuration() {
   const qc = useQueryClient()
   const invalidate = () =>
-    qc.invalidateQueries({ queryKey: ['facturation', 'budgetLines'] })
+    qc.invalidateQueries({ queryKey: facturationKeys.budgetLines() })
   return {
     /** Crée ou met à jour une imputation au couple (code + compte immuables en édition).
      *  `create:true` refuse d'écraser un couple existant (garde d'unicité serveur). */

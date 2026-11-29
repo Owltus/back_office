@@ -1,5 +1,6 @@
-import { emailSchema } from '#/lib/shared/email.ts'
+import { emailValide } from '#/lib/shared/email.ts'
 import { supabase } from '#/lib/supabase.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * CRUD des destinataires email, sous forme de FABRIQUE liée à une table.
@@ -49,17 +50,21 @@ export function makeRecipientsService(table: string): RecipientsService {
       // Mais on ne l'avale plus en silence — un refus RLS renverrait sinon une
       // liste vide indiscernable d'une table vide.
       if (error)
-        console.error('Lecture des destinataires refusée :', error.message)
+        log.error(
+          'repjour',
+          'Lecture des destinataires refusée :',
+          error.message,
+        )
       return data || []
     },
 
     async add(email, name, type = 'to') {
-      const parsed = emailSchema.safeParse(email)
-      if (!parsed.success)
+      const valide = emailValide(email)
+      if (valide === null)
         throw new Error("Cette adresse email n'est pas valide.")
       const { error } = await supabase
         .from(table)
-        .insert({ email: parsed.data, name: name.trim(), type })
+        .insert({ email: valide, name: name.trim(), type })
       if (error) throw error
     },
 
@@ -68,10 +73,10 @@ export function makeRecipientsService(table: string): RecipientsService {
       // `updates` est partiel : ne valider que si l'adresse fait partie du patch
       // (une simple bascule de `active` ne doit pas exiger de revalider l'email).
       if (next.email !== undefined) {
-        const parsed = emailSchema.safeParse(next.email)
-        if (!parsed.success)
+        const valide = emailValide(next.email)
+        if (valide === null)
           throw new Error("Cette adresse email n'est pas valide.")
-        next.email = parsed.data
+        next.email = valide
       }
       const { error } = await supabase.from(table).update(next).eq('id', id)
       if (error) throw error

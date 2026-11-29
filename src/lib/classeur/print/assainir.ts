@@ -1,6 +1,7 @@
 import type { Config } from 'dompurify'
 
 import type { PageData } from '#/lib/classeur/print/paginate.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * DERNIER FILET avant l'affichage des pages A4 (audit de sécurité du
@@ -64,8 +65,9 @@ export function chargerAssainisseur(): Promise<Assainisseur> {
       })
       .catch((err: unknown) => {
         chargement = null
-        console.error(
-          '[classeur] Assainissement des pages : DOMPurify indisponible, filet minimal.',
+        log.error(
+          'classeur',
+          'Assainissement des pages : DOMPurify indisponible, filet minimal.',
           err,
         )
         return assainirSansDomPurify

@@ -63,6 +63,8 @@ import { printRepjourReport } from '#/lib/repjour/pdf.ts'
 import type { RepjourPdfData } from '#/lib/repjour/pdf.ts'
 import { DAY_NAMES, MONTHS, TOTAL_ROOMS } from '#/lib/repjour/constants.ts'
 import type { KPIBlock, MonthBudget } from '#/lib/repjour/types.ts'
+import { log } from '#/lib/log.ts'
+import { repjourKeys } from '#/lib/repjour/keys.ts'
 
 /*
  * Board du dashboard journalier — porté de la source DashboardPage.
@@ -191,7 +193,7 @@ export function DashboardBoard() {
     isError: reportError,
     error: reportErrorObj,
   } = useQuery({
-    queryKey: ['repjour', 'dashboard', selectedDate],
+    queryKey: repjourKeys.dashboard(selectedDate),
     queryFn: () => fetchRepjourDashboard(selectedDate),
   })
 
@@ -230,7 +232,7 @@ export function DashboardBoard() {
   // deviendrait un écran vide muet, alors que l'ancien code la journalisait.
   useEffect(() => {
     if (reportError) {
-      console.error('[repjour] chargement du rapport échoué', reportErrorObj)
+      log.error('repjour', 'chargement du rapport échoué', reportErrorObj)
     }
   }, [reportError, reportErrorObj])
 
@@ -252,7 +254,7 @@ export function DashboardBoard() {
       invalidateRef.current = window.setTimeout(() => {
         invalidateRef.current = null
         lastInvalidateAtRef.current = Date.now()
-        void queryClient.invalidateQueries({ queryKey: ['repjour'] })
+        void queryClient.invalidateQueries({ queryKey: repjourKeys.all })
       }, 500)
     }
     // Premier montage : les requêtes viennent d'être lancées, on part du présent.
@@ -291,9 +293,9 @@ export function DashboardBoard() {
     try {
       await deleteDayData(selectedDate)
       setDetailMode(false)
-      await queryClient.invalidateQueries({ queryKey: ['repjour'] })
+      await queryClient.invalidateQueries({ queryKey: repjourKeys.all })
     } catch (err) {
-      console.error('Suppression du jour échouée :', err)
+      log.error('repjour', 'Suppression du jour échouée :', err)
       setActionError('La suppression a échoué. Réessaie dans un instant.')
     }
   }
@@ -526,7 +528,7 @@ export function DashboardBoard() {
       const [yr, mo, da] = selectedDate.split('-')
       await printRepjourReport(data, `Repjour_NACV_${da}-${mo}-${yr}`, target)
     } catch (err) {
-      console.error('Aperçu du rapport indisponible :', err)
+      log.error('repjour', 'Aperçu du rapport indisponible :', err)
       setActionError("L'aperçu d'impression n'a pas pu s'ouvrir. Réessaie.")
     } finally {
       setPdfBusy(false)
@@ -561,10 +563,10 @@ export function DashboardBoard() {
       // que le bandeau « pas encore envoyé » disparaisse tout de suite, sans
       // attendre l'éventuel événement realtime.
       if (result.ok)
-        void queryClient.invalidateQueries({ queryKey: ['repjour'] })
+        void queryClient.invalidateQueries({ queryKey: repjourKeys.all })
       return result
     } catch (err) {
-      console.error('Envoi serveur échoué :', err)
+      log.error('repjour', 'Envoi serveur échoué :', err)
       return {
         ok: false,
         message: "L'envoi a échoué. Réessaie dans un instant.",
@@ -584,9 +586,9 @@ export function DashboardBoard() {
     setIgnoring(true)
     try {
       await dismissSendReminder(currentCycleDate)
-      await queryClient.invalidateQueries({ queryKey: ['repjour'] })
+      await queryClient.invalidateQueries({ queryKey: repjourKeys.all })
     } catch (err) {
-      console.error('[repjour] masquage du bandeau échoué', err)
+      log.error('repjour', 'masquage du bandeau échoué', err)
       setActionError(
         "Le rappel n'a pas pu être masqué. Réessaie dans un instant.",
       )
@@ -985,7 +987,9 @@ export function DashboardBoard() {
               spacious={importOnly}
               manual={!isAdmin}
               onImported={() =>
-                void queryClient.invalidateQueries({ queryKey: ['repjour'] })
+                void queryClient.invalidateQueries({
+                  queryKey: repjourKeys.all,
+                })
               }
             />
           </div>

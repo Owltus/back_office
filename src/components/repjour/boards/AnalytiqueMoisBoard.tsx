@@ -26,6 +26,7 @@ import {
   TOTAL_ROOMS,
 } from '#/lib/repjour/constants.ts'
 import { fmt } from '#/lib/repjour/format.ts'
+import { repjourKeys } from '#/lib/repjour/keys.ts'
 
 /*
  * Détail analytique d'un mois, jour par jour — porté de AnalytiqueMoisPage.
@@ -71,7 +72,7 @@ export function AnalytiqueMoisBoard({
    * déjà tout le préfixe `['repjour']`, donc cette clé.
    */
   const { data, isPending: loading } = useQuery({
-    queryKey: ['repjour', 'analytique-mensuelle', year, month],
+    queryKey: repjourKeys.analytiqueMensuelle(year, month),
     queryFn: () => fetchRepjourAnalytiqueMensuelle(year, month),
     enabled: Number.isFinite(year) && Number.isFinite(month),
   })

@@ -72,6 +72,7 @@ import {
   canMoveStart,
 } from '#/lib/literie/editability.ts'
 import { clamp, cn } from '#/lib/utils.ts'
+import { log } from '#/lib/log.ts'
 
 /* --------------------------------------------------------------------------
  * Planning des lits parapluie bébé — RÉPLIQUE FIDÈLE du geste d'édition de
@@ -392,7 +393,7 @@ export function BabyCotBoard() {
   })
 
   useEffect(() => {
-    if (rowsError) console.error(rowsError)
+    if (rowsError) log.error('literie', rowsError)
   }, [rowsError])
 
   const [assignments, setAssignments] = useState<CotAssignment[]>([])
@@ -572,7 +573,7 @@ export function BabyCotBoard() {
       end_date: a.endDate,
       comment: a.comment,
     }).catch((err) => {
-      console.error(err)
+      log.error('literie', err)
       setAssignments((prev) => prev.filter((x) => x.id !== a.id))
       setActionError(describeWriteError(err))
     })
@@ -589,7 +590,7 @@ export function BabyCotBoard() {
     deleteAssignment(id).catch((err) => {
       // Vrai refus seulement : une assignation DÉJÀ supprimée ailleurs est
       // résolue sans erreur par `deleteAssignment` (relecture de l'id).
-      console.error(err)
+      log.error('literie', err)
       setAssignments((prev) => restoreDeleted(prev, target))
       setActionError(describeWriteError(err))
     })
@@ -635,7 +636,7 @@ export function BabyCotBoard() {
       prev.map((x) => (x.id === id ? { ...x, ...patch } : x)),
     )
     updateAssignment(id, toDbPatch(patch)).catch((err) => {
-      console.error(err)
+      log.error('literie', err)
       setAssignments((prev) =>
         prev.map((x) => (x.id === id ? { ...x, ...restore } : x)),
       )

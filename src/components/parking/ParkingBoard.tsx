@@ -106,6 +106,7 @@ import type { ParkingSheetPdfData } from '#/lib/parking/pdf.ts'
 import { fmtPctInt } from '#/lib/format/index.ts'
 import { matchRoom } from '#/lib/parking/pdjMatch.ts'
 import { fetchDay as fetchPdjDay } from '#/lib/pdj/service.ts'
+import { log } from '#/lib/log.ts'
 
 /* --------------------------------------------------------------------------
  * Planning parking — persistance Supabase + synchro Realtime.
@@ -409,7 +410,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
   })
 
   useEffect(() => {
-    if (rowsError) console.error(rowsError)
+    if (rowsError) log.error('parking', rowsError)
   }, [rowsError])
 
   // Posé à `true` juste avant un rechargement de RATTRAPAGE (reconnexion temps
@@ -997,7 +998,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
       status: res.status,
       comment: res.comment,
     }).catch((err) => {
-      console.error(err)
+      log.error('parking', err)
       setReservations((prev) => prev.filter((r) => r.id !== res.id))
       setActionError(describeWriteError(err))
     })
@@ -1015,7 +1016,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
       // revient à l'écran, sinon elle réapparaîtrait au prochain chargement.
       // Une réservation DÉJÀ supprimée par un collègue n'arrive pas ici :
       // `deleteReservation` relit l'id et résout sans erreur (rien à restaurer).
-      console.error(err)
+      log.error('parking', err)
       setReservations((prev) => restoreDeleted(prev, target))
       setActionError(describeWriteError(err))
     })
@@ -1054,7 +1055,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
       prev.map((r) => (r.id === id ? { ...r, ...patch } : r)),
     )
     updateReservation(id, toDbPatch(patch, startDate)).catch((err) => {
-      console.error(err)
+      log.error('parking', err)
       setReservations((prev) =>
         prev.map((r) => (r.id === id ? { ...r, ...restore } : r)),
       )

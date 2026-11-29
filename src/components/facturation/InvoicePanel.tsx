@@ -70,6 +70,7 @@ import {
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
 import type { InvoiceRecord, JournalEntry } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /*
  * Panneau d'imputation (rail droit de l'atelier) pour la facture sélectionnée :
@@ -442,7 +443,9 @@ export function InvoicePanel({
         const learnedCodes = [...record.codes]
         const deltas = countTokens(record.text)
         const learnSupplier = canLearn(record.supplierName, record.siren)
-        const name = learnSupplier ? issuerKey(record.supplierName, record.siren) : ''
+        const name = learnSupplier
+          ? issuerKey(record.supplierName, record.siren)
+          : ''
         const display = learnSupplier ? record.supplierName.trim() : ''
         try {
           // UNE seule RPC transactionnelle et IDEMPOTENTE (A1) : journal + incréments
@@ -466,14 +469,18 @@ export function InvoicePanel({
             // NOTE (D5) : le MÊME delta est appliqué à TOUS les codes retenus (miroir
             // fidèle de la RPC). Un article multi-imputé gonfle identiquement plusieurs
             // codes ; un affinage (poids par code) toucherait aussi la RPC → différé.
-            queryClient.setQueryData<WordPool>(['facturation', 'clouds'], (old) =>
-              mergePools(old ?? { perCode: {} }, {
-                perCode: Object.fromEntries(learnedCodes.map((c) => [c, deltas])),
-              }),
+            queryClient.setQueryData<WordPool>(
+              facturationKeys.clouds(),
+              (old) =>
+                mergePools(old ?? { perCode: {} }, {
+                  perCode: Object.fromEntries(
+                    learnedCodes.map((c) => [c, deltas]),
+                  ),
+                }),
             )
             if (learnSupplier) {
               queryClient.setQueryData<Issuer[]>(
-                ['facturation', 'issuers'],
+                facturationKeys.issuers(),
                 (old) => {
                   const list = old ? [...old] : []
                   const i = list.findIndex((x) => x.name === name)
@@ -484,11 +491,13 @@ export function InvoicePanel({
                 },
               )
               queryClient.setQueryData<IssuerCodes>(
-                ['facturation', 'issuerCodes'],
+                facturationKeys.issuerCodes(),
                 (old) =>
                   mergeIssuerCodes(old ?? { perIssuer: {} }, {
                     perIssuer: {
-                      [name]: Object.fromEntries(learnedCodes.map((c) => [c, 1])),
+                      [name]: Object.fromEntries(
+                        learnedCodes.map((c) => [c, 1]),
+                      ),
                     },
                   }),
               )
@@ -504,7 +513,7 @@ export function InvoicePanel({
               learnedAt: record.processedDate,
             }
             queryClient.setQueryData<{ entries: JournalEntry[] }>(
-              ['facturation', 'journal'],
+              facturationKeys.journal(),
               (old) => ({ entries: [...(old?.entries ?? []), entry] }),
             )
           }
@@ -537,9 +546,9 @@ export function InvoicePanel({
       await unlearnIssuerCodes(issuerName, codes)
     }
     // Le serveur fait foi après correction : on resynchronise le cache.
-    queryClient.invalidateQueries({ queryKey: ['facturation', 'clouds'] })
-    queryClient.invalidateQueries({ queryKey: ['facturation', 'issuers'] })
-    queryClient.invalidateQueries({ queryKey: ['facturation', 'issuerCodes'] })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   }
 
   // Annuler l'apprentissage d'une facture apprise DANS LA SÉANCE (juste tamponnée) : on rejoue
@@ -576,7 +585,7 @@ export function InvoicePanel({
         try {
           await deleteLearnedDoc(record.hash)
           queryClient.setQueryData<{ entries: JournalEntry[] }>(
-            ['facturation', 'journal'],
+            facturationKeys.journal(),
             (old) => ({
               entries: (old?.entries ?? []).filter(
                 (e) => e.hash !== record.hash,

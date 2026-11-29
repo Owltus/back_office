@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+
+import { facturationKeys } from '#/lib/facturation/keys.ts'
+
+// Valeurs figées : elles reproduisent EXACTEMENT les littéraux d'avant la factory.
+describe('facturationKeys', () => {
+  it('fige les valeurs de chaque clé', () => {
+    expect(facturationKeys.all).toEqual(['facturation'])
+    expect(facturationKeys.clouds()).toEqual(['facturation', 'clouds'])
+    expect(facturationKeys.issuers()).toEqual(['facturation', 'issuers'])
+    expect(facturationKeys.issuerCodes()).toEqual([
+      'facturation',
+      'issuerCodes',
+    ])
+    expect(facturationKeys.issuerDenylist()).toEqual([
+      'facturation',
+      'issuerDenylist',
+    ])
+    expect(facturationKeys.issuerMemory()).toEqual([
+      'facturation',
+      'issuerMemory',
+    ])
+    expect(facturationKeys.journal()).toEqual(['facturation', 'journal'])
+    expect(facturationKeys.budgetLines()).toEqual([
+      'facturation',
+      'budgetLines',
+    ])
+    expect(facturationKeys.comptes()).toEqual(['facturation', 'comptes'])
+  })
+})

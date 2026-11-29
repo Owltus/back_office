@@ -15,6 +15,8 @@
  * suivantes (chacune sous son propre `try`).
  */
 
+import { log } from '#/lib/log.ts'
+
 type Reinitialisation = () => void
 
 const reinitialisations = new Set<Reinitialisation>()
@@ -33,7 +35,7 @@ export function oublierSession(): void {
     try {
       fn()
     } catch (err) {
-      console.warn('[auth] réinitialisation de session en échec', err)
+      log.warn('auth', 'réinitialisation de session en échec', err)
     }
   }
 }

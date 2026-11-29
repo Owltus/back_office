@@ -10,6 +10,7 @@ import { beddingMap, FLOORS } from '#/lib/literie/model.ts'
 import { fetchRooms, toggleBedding } from '#/lib/literie/service.ts'
 import type { DbHotelRoom } from '#/lib/literie/types.ts'
 import { cn } from '#/lib/utils.ts'
+import { log } from '#/lib/log.ts'
 
 const ROOMS_KEY = ['literie', 'rooms']
 
@@ -73,7 +74,7 @@ export function LiterieBoard() {
       await toggleBedding(room, next)
     } catch (err) {
       queryClient.setQueryData(ROOMS_KEY, prev)
-      console.error(err)
+      log.error('literie', err)
       const message = err instanceof Error ? err.message : String(err)
       setToggleError(
         next

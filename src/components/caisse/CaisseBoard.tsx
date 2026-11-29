@@ -118,6 +118,7 @@ import {
   fetchSheet,
   reactivateCaution,
   refundCaution,
+  RIEN_ENREGISTRE,
   reopenSheet,
   updateCaution,
   upsertSheet,
@@ -136,6 +137,16 @@ import {
 import { toIsoDate } from '#/lib/shared/dates.ts'
 import { fetchOldestServiceDate } from '#/lib/pdj/service.ts'
 import { ALL_ROOMS } from '#/lib/hotel/rooms.ts'
+
+/*
+ * Message d'un échec d'écriture affiché sous « prefixe : … ». Un UPDATE refusé
+ * sans erreur (RLS) remonte déjà `RIEN_ENREGISTRE`, qui commence par « Action
+ * refusée : » : on l'affiche tel quel, sans préfixe en double.
+ */
+function messageEchec(prefixe: string, err: unknown): string {
+  const texte = errorMessage(err)
+  return texte === RIEN_ENREGISTRE ? texte : `${prefixe} : ${texte}`
+}
 import type {
   CaisseSheet,
   CaisseSheetInput,
@@ -144,6 +155,8 @@ import type {
   PayKey,
   Shift,
 } from '#/lib/caisse/types.ts'
+import { caisseKeys } from '#/lib/caisse/keys.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
 
 /* --------------------------------------------------------------------------
  * Caisse — feuille de caisse numérique (table caisse_sheets), persistée par
@@ -200,7 +213,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   // Shifts déjà clôturés (récents) : permet de sauter, au chargement, ceux qui
   // sont faits — l'hôtelier tombe sur celui qu'il doit remplir.
   const { data: validatedSlots } = useQuery({
-    queryKey: ['caisse', 'validated-recent'],
+    queryKey: caisseKeys.validatedRecent(),
     queryFn: fetchRecentValidatedSlots,
   })
   const validatedKeys = useMemo(
@@ -224,7 +237,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   // d'une feuille plus ancienne (couvert par `invalidate()` → préfixe ['caisse'])
   // ou à un import In-House rétroactif (préfixe ['pdj'] invalidé par l'import).
   const { data: oldestSlot } = useQuery({
-    queryKey: ['caisse', 'oldest'],
+    queryKey: caisseKeys.oldest(),
     queryFn: fetchOldestSlot,
     staleTime: Infinity,
     gcTime: 60 * 60_000,
@@ -233,7 +246,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   // remonter jusque-là pour saisir les caisses historiques, même sans caisse
   // encore créée sur ces jours (le contenu de la caisse suit la dispo In-House).
   const { data: oldestServiceDate } = useQuery({
-    queryKey: ['pdj', 'oldest-service-date'],
+    queryKey: pdjKeys.oldestServiceDate(),
     queryFn: fetchOldestServiceDate,
     staleTime: Infinity,
     gcTime: 60 * 60_000,
@@ -335,7 +348,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   >(null)
 
   const { data: sheet, isError: sheetError } = useQuery({
-    queryKey: ['caisse', 'sheet', selectedDate, selectedShift],
+    queryKey: caisseKeys.sheet(selectedDate, selectedShift),
     queryFn: () => fetchSheet(selectedDate, selectedShift),
   })
 
@@ -361,7 +374,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
    * petite lecture parfois inutile pour supprimer une attente toujours réelle.
    * Les deux requêtes partent maintenant dans la même salve. */
   const { data: prevSheet, isLoading: prevLoading } = useQuery({
-    queryKey: ['caisse', 'prev', selectedDate, selectedShift],
+    queryKey: caisseKeys.prev(selectedDate, selectedShift),
     queryFn: () => fetchPreviousSheet(selectedDate, selectedShift),
   })
 
@@ -378,7 +391,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   // gate sur le CHARGEMENT (pas la donnée) : une requête « précédente » en échec
   // n'empêche pas la saisie (on repart alors d'un comptage vide).
   const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: ['caisse', 'cautions'],
+    queryKey: caisseKeys.cautions(),
     queryFn: fetchAllCautions,
   })
   const ready =
@@ -498,7 +511,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       if (!hydratedRef.current) return // jamais avant la première hydratation
       const snapshot = JSON.stringify(input)
       if (snapshot === lastSavedRef.current) return
-      const qk = ['caisse', 'sheet', input.reportDate, input.shift] as const
+      const qk = caisseKeys.sheet(input.reportDate, input.shift)
       const prev = queryClient.getQueryData<CaisseSheet | null>(qk)
       // Éditabilité du couple sauvegardé : jour dans la fenêtre (niveau + J-1).
       if (!canActOnCaisseDay(input.reportDate, todayDate, caisseLevel)) return
@@ -695,7 +708,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   }
 
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ['caisse'] })
+    queryClient.invalidateQueries({ queryKey: caisseKeys.all })
 
   async function guard(action: () => Promise<void>) {
     mutationEpochRef.current += 1 // invalide tout autosave en vol (anti-clobber)
@@ -708,7 +721,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       // Un refus RLS (ex. feuille verrouillée hors fenêtre) arrive ici : on
       // resynchronise l'état réel plutôt que de présumer le succès. `errorMessage`
       // et non `String(err)` : un refus RLS est un objet, pas une Error.
-      setError(`Action refusée ou échouée : ${errorMessage(err)}`)
+      setError(messageEchec('Action refusée ou échouée', err))
       await invalidate()
     } finally {
       setBusy(false)
@@ -743,7 +756,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   // Invalident toutes le même cache — la cible affichée (effectiveTarget) suit
   // sans jamais toucher aux feuilles de caisse.
   const invalidateCautions = () =>
-    queryClient.invalidateQueries({ queryKey: ['caisse', 'cautions'] })
+    queryClient.invalidateQueries({ queryKey: caisseKeys.cautions() })
 
   async function handleSubmitCaution(input: {
     room: number
@@ -759,7 +772,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         await invalidateCautions()
       } catch (err) {
         setError(
-          `Modification de la caution refusée ou échouée : ${errorMessage(err)}`,
+          messageEchec('Modification de la caution refusée ou échouée', err),
         )
       }
       return
@@ -782,7 +795,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       await createCaution({ ...input, takenDate: selectedDate })
       await invalidateCautions()
     } catch (err) {
-      setError(`Ajout de la caution refusé ou échoué : ${errorMessage(err)}`)
+      setError(messageEchec('Ajout de la caution refusé ou échoué', err))
     }
   }
 
@@ -796,7 +809,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
     refundCaution(id, toIsoDate(now))
       .then(invalidateCautions)
       .catch((err) =>
-        setError(`Remboursement refusé ou échoué : ${errorMessage(err)}`),
+        setError(messageEchec('Remboursement refusé ou échoué', err)),
       )
   }
 
@@ -807,7 +820,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
     reactivateCaution(id)
       .then(invalidateCautions)
       .catch((err) =>
-        setError(`Remise en cours refusée ou échouée : ${errorMessage(err)}`),
+        setError(messageEchec('Remise en cours refusée ou échouée', err)),
       )
   }
 
@@ -822,7 +835,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
     deleteCaution(id)
       .then(invalidateCautions)
       .catch((err) =>
-        setError(`Suppression refusée ou échouée : ${errorMessage(err)}`),
+        setError(messageEchec('Suppression refusée ou échouée', err)),
       )
   }
 

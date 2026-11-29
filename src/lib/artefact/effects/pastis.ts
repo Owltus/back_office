@@ -1,6 +1,7 @@
 import type * as ThreeNS from 'three'
 
 import type { EffectDefinition, EffectRunner, WebglEffectEnv } from './types.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * Verre de pastis — effet WebGL (mode 'webgl'), même patron que `strawhat.ts` /
@@ -296,11 +297,16 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           }),
         )
       }
-      const hull = (geometry: ThreeNS.BufferGeometry, base: number, variation: number) =>
-        new THREE.Mesh(geometry, hullMaterial(base, variation))
+      const hull = (
+        geometry: ThreeNS.BufferGeometry,
+        base: number,
+        variation: number,
+      ) => new THREE.Mesh(geometry, hullMaterial(base, variation))
 
       function ring(radius: number, y: number, tube?: number) {
-        const geo = track(new THREE.TorusGeometry(radius, tube || 0.015, 6, 160))
+        const geo = track(
+          new THREE.TorusGeometry(radius, tube || 0.015, 6, 160),
+        )
         const m = new THREE.Mesh(geo, lineMat)
         m.rotation.x = Math.PI / 2
         m.position.y = y
@@ -328,13 +334,21 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         return s
       }
 
-      function roundedBox(w: number, h: number, d: number, radius: number, segs: number) {
+      function roundedBox(
+        w: number,
+        h: number,
+        d: number,
+        radius: number,
+        segs: number,
+      ) {
         const seg = segs * 2 + 1
         const rad = Math.min(w / 2, h / 2, d / 2, radius)
         const g = new THREE.BoxGeometry(1, 1, 1, seg, seg, seg).toNonIndexed()
         const pos = g.attributes.position
         const nor = g.attributes.normal
-        const box = new THREE.Vector3(w, h, d).multiplyScalar(0.5).subScalar(rad)
+        const box = new THREE.Vector3(w, h, d)
+          .multiplyScalar(0.5)
+          .subScalar(rad)
         const p = new THREE.Vector3()
         const n = new THREE.Vector3()
         const hs = 0.5 / seg
@@ -376,14 +390,36 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       scene.add(glassGroup)
 
       const outerProfile = [
-        V(0, 0), V(0.92, 0), V(1.02, 0.03), V(0.98, 0.09), V(0.78, 0.13), V(0.5, 0.19), V(0.3, 0.29),
-        V(0.2, 0.45), V(0.17, 0.62), V(0.17, 0.82), V(0.21, 0.96), V(0.32, 1.05), V(0.52, 1.12),
-        V(0.76, 1.24), V(0.96, 1.44), V(1.1, 1.72), V(1.18, 2.05), V(1.19, 2.4), V(1.13, 2.78),
-        V(1.06, 3.06), V(1.01, 3.24),
+        V(0, 0),
+        V(0.92, 0),
+        V(1.02, 0.03),
+        V(0.98, 0.09),
+        V(0.78, 0.13),
+        V(0.5, 0.19),
+        V(0.3, 0.29),
+        V(0.2, 0.45),
+        V(0.17, 0.62),
+        V(0.17, 0.82),
+        V(0.21, 0.96),
+        V(0.32, 1.05),
+        V(0.52, 1.12),
+        V(0.76, 1.24),
+        V(0.96, 1.44),
+        V(1.1, 1.72),
+        V(1.18, 2.05),
+        V(1.19, 2.4),
+        V(1.13, 2.78),
+        V(1.06, 3.06),
+        V(1.01, 3.24),
       ]
       const glassGeo = track(new THREE.LatheGeometry(outerProfile, 128))
 
-      const glassDepthMat = track(new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }))
+      const glassDepthMat = track(
+        new THREE.MeshBasicMaterial({
+          colorWrite: false,
+          side: THREE.DoubleSide,
+        }),
+      )
       const glassDepth = new THREE.Mesh(glassGeo, glassDepthMat)
       glassDepth.renderOrder = 5
       outlineGroup.add(glassDepth)
@@ -430,7 +466,9 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       // ---------- Le pastis ----------
       const innerWallV = innerWall
       function liquidProfile(level: number) {
-        const pts = innerWallV.filter(([, y]) => y < level - 0.015).map(([r, y]) => V(r, y))
+        const pts = innerWallV
+          .filter(([, y]) => y < level - 0.015)
+          .map(([r, y]) => V(r, y))
         pts.push(V(rAt(level), level), V(0, level))
         return pts
       }
@@ -440,12 +478,21 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       const LOUCHE_BODY = new THREE.Color(PAL.louche)
       const LOUCHE_TOP = new THREE.Color(PAL.loucheTop)
 
-      const liquidMat = track(new THREE.MeshToonMaterial({ color: PAL.pastis, gradientMap: ramp2 }))
+      const liquidMat = track(
+        new THREE.MeshToonMaterial({ color: PAL.pastis, gradientMap: ramp2 }),
+      )
       const liquidTopMat = track(
-        new THREE.MeshToonMaterial({ color: PAL.pastisTop, gradientMap: ramp2, side: THREE.DoubleSide }),
+        new THREE.MeshToonMaterial({
+          color: PAL.pastisTop,
+          gradientMap: ramp2,
+          side: THREE.DoubleSide,
+        }),
       )
       const liquidTopGeo = track(new THREE.CircleGeometry(1, 96))
-      const liquid = new THREE.Mesh(track(new THREE.LatheGeometry(liquidProfile(L0), 96)), liquidMat)
+      const liquid = new THREE.Mesh(
+        track(new THREE.LatheGeometry(liquidProfile(L0), 96)),
+        liquidMat,
+      )
       const liquidTop = new THREE.Mesh(liquidTopGeo, liquidTopMat)
       liquidTop.rotation.x = -Math.PI / 2
       const levelRing = ring(1, 0)
@@ -513,7 +560,14 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         }),
       )
       const edgeMat = track(new THREE.MeshBasicMaterial({ color: PAL.iceLine }))
-      const hiMat = track(new THREE.MeshBasicMaterial({ color: PAL.iceShine, transparent: true, opacity: 0.85, depthWrite: false }))
+      const hiMat = track(
+        new THREE.MeshBasicMaterial({
+          color: PAL.iceShine,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+        }),
+      )
       const ghostPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)
       const ghostMat = track(
         new THREE.MeshBasicMaterial({
@@ -538,20 +592,34 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         const lx = w - 2 * r + 2 * ext
         const ly = h - 2 * r + 2 * ext
         const lz = d - 2 * r + 2 * ext
-        const add = (len: number, rot: [number, number, number], pos: [number, number, number]) => {
+        const add = (
+          len: number,
+          rot: [number, number, number],
+          pos: [number, number, number],
+        ) => {
           const geo = track(new THREE.CylinderGeometry(rad, rad, len, 8))
           const m = new THREE.Mesh(geo, edgeMat)
           m.rotation.set(rot[0], rot[1], rot[2])
           m.position.set(pos[0], pos[1], pos[2])
           g.add(m)
         }
-        for (const sy of [-1, 1]) for (const sz of [-1, 1]) add(lx, [0, 0, Math.PI / 2], [0, sy * Y, sz * Z])
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(ly, [0, 0, 0], [sx * X, 0, sz * Z])
-        for (const sx of [-1, 1]) for (const sy of [-1, 1]) add(lz, [Math.PI / 2, 0, 0], [sx * X, sy * Y, 0])
+        for (const sy of [-1, 1])
+          for (const sz of [-1, 1])
+            add(lx, [0, 0, Math.PI / 2], [0, sy * Y, sz * Z])
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1]) add(ly, [0, 0, 0], [sx * X, 0, sz * Z])
+        for (const sx of [-1, 1])
+          for (const sy of [-1, 1])
+            add(lz, [Math.PI / 2, 0, 0], [sx * X, sy * Y, 0])
         return g
       }
       function shine(w: number, h: number) {
-        const geo = track(new THREE.ShapeGeometry(roundedRect(w, h, Math.min(w, h) * 0.5, THREE.Shape), 6))
+        const geo = track(
+          new THREE.ShapeGeometry(
+            roundedRect(w, h, Math.min(w, h) * 0.5, THREE.Shape),
+            6,
+          ),
+        )
         const m = new THREE.Mesh(geo, hiMat)
         m.renderOrder = 4
         return m
@@ -560,7 +628,12 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       const iceGroup = new THREE.Group()
       glassGroup.add(iceGroup)
 
-      function makeIce(w: number, h: number, d: number, cfg: { restY: number; off: number; rad: number; topH: number }): IceCube {
+      function makeIce(
+        w: number,
+        h: number,
+        d: number,
+        cfg: { restY: number; off: number; rad: number; topH: number },
+      ): IceCube {
         const geo = roundedBox(w, h, d, 0.11, 3)
         const P = geo.attributes.position
         const Nn = geo.attributes.normal
@@ -568,8 +641,18 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           const x = P.getX(i)
           const y = P.getY(i)
           const z = P.getZ(i)
-          const b = ((Math.sin(x * 31 + y * 17) + Math.sin(y * 29 + z * 13) + Math.sin(z * 37 + x * 11)) / 3) * 0.005
-          P.setXYZ(i, x + Nn.getX(i) * b, y + Nn.getY(i) * b, z + Nn.getZ(i) * b)
+          const b =
+            ((Math.sin(x * 31 + y * 17) +
+              Math.sin(y * 29 + z * 13) +
+              Math.sin(z * 37 + x * 11)) /
+              3) *
+            0.005
+          P.setXYZ(
+            i,
+            x + Nn.getX(i) * b,
+            y + Nn.getY(i) * b,
+            z + Nn.getZ(i) * b,
+          )
         }
         track(geo)
         const root = new THREE.Object3D()
@@ -592,7 +675,12 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         const shape = roundedRect(w + 0.03, d + 0.03, 0.12, THREE.Shape)
         shape.holes.push(roundedRect(w - 0.012, d - 0.012, 0.1, THREE.Path))
         const lm = track(
-          new THREE.MeshBasicMaterial({ color: PAL.outline, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+          new THREE.MeshBasicMaterial({
+            color: PAL.outline,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
+          }),
         )
         const lineGeo = track(new THREE.ShapeGeometry(shape, 8))
         const line = new THREE.Mesh(lineGeo, lm)
@@ -632,13 +720,25 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         }
       }
       const ices: IceCube[] = [
-        makeIce(0.66, 0.56, 0.62, { restY: 1.7, off: 0.09, rad: 0.36, topH: 0.28 }),
-        makeIce(0.58, 0.52, 0.6, { restY: 1.68, off: 0.11, rad: 0.34, topH: 0.26 }),
+        makeIce(0.66, 0.56, 0.62, {
+          restY: 1.7,
+          off: 0.09,
+          rad: 0.36,
+          topH: 0.28,
+        }),
+        makeIce(0.58, 0.52, 0.6, {
+          restY: 1.68,
+          off: 0.11,
+          rad: 0.34,
+          topH: 0.26,
+        }),
       ]
 
       // ---------- Petites bulles ----------
       const bubbleGeo = track(new THREE.SphereGeometry(1, 10, 8))
-      const bubbleMat = track(new THREE.MeshBasicMaterial({ color: PAL.bubble }))
+      const bubbleMat = track(
+        new THREE.MeshBasicMaterial({ color: PAL.bubble }),
+      )
       const bubbles: Bubble[] = []
       for (let i = 0; i < 10; i++) {
         const mesh = new THREE.Mesh(bubbleGeo, bubbleMat)
@@ -682,10 +782,23 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           ]
           const yaw = Math.random() * Math.PI * 2
           Object.assign(ice, {
-            x0: x, z0: z, x, z, y: ice.restY,
-            vx: 0, vy: 0, vz: 0, vr: 0,
-            yaw, ry: yaw, restRot, rx: restRot[0], rz: restRot[1],
-            seed: Math.random() * 20, k: 0, dip: 0,
+            x0: x,
+            z0: z,
+            x,
+            z,
+            y: ice.restY,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            vr: 0,
+            yaw,
+            ry: yaw,
+            restRot,
+            rx: restRot[0],
+            rz: restRot[1],
+            seed: Math.random() * 20,
+            k: 0,
+            dip: 0,
           })
         }
         for (const b of bubbles) {
@@ -698,7 +811,13 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       }
       resetAll()
 
-      function stepIce(level: number, t: number, dt: number, qn: number, impact: ThreeNS.Vector3) {
+      function stepIce(
+        level: number,
+        t: number,
+        dt: number,
+        qn: number,
+        impact: ThreeNS.Vector3,
+      ) {
         const agit = agitS
         for (const ice of ices) {
           const d = level + ice.off - ice.restY
@@ -780,8 +899,12 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           const goal = ice.targetY + bob - ice.dip * k
           ice.vy += ((goal - ice.y) * 40 - ice.vy * 8) * dt
           ice.y += ice.vy * dt
-          const trx = ice.restRot[0] * (1 - k) + k * (-ice.vz * 0.4 + 0.06 * noise(t * 1.1, ice.seed + 5))
-          const trz = ice.restRot[1] * (1 - k) + k * (ice.vx * 0.4 + 0.06 * noise(t * 1.2, ice.seed + 6))
+          const trx =
+            ice.restRot[0] * (1 - k) +
+            k * (-ice.vz * 0.4 + 0.06 * noise(t * 1.1, ice.seed + 5))
+          const trz =
+            ice.restRot[1] * (1 - k) +
+            k * (ice.vx * 0.4 + 0.06 * noise(t * 1.2, ice.seed + 6))
           const s = 1 - Math.exp(-5 * dt)
           ice.rx += (trx - ice.rx) * s
           ice.rz += (trz - ice.rz) * s
@@ -862,7 +985,13 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       stream.visible = false
       glassGroup.add(stream)
 
-      function updateStream(iX: number, topY: number, botY: number, t: number, Q: number) {
+      function updateStream(
+        iX: number,
+        topY: number,
+        botY: number,
+        t: number,
+        Q: number,
+      ) {
         const pos = streamGeo.attributes.position
         const len = Math.max(0.05, topY - botY)
         const P: { x: number; y: number; z: number }[] = []
@@ -892,7 +1021,10 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           NY.push(tx / l)
           const s = i / 24
           let r = 0.13 * Math.sqrt(Q / Math.max(1.2, R[i]))
-          r *= 1 + 0.07 * noise(t * 3, s * 6 + 2) + 0.05 * Math.sin(s * 16 + t * 12)
+          r *=
+            1 +
+            0.07 * noise(t * 3, s * 6 + 2) +
+            0.05 * Math.sin(s * 16 + t * 12)
           R[i] = Math.max(0.002, r)
         }
         for (let i = 0; i < pos.count; i++) {
@@ -902,7 +1034,12 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           const ri = Math.round((0.5 - by) * 24)
           const c = P[ri]
           const r = R[ri]
-          pos.setXYZ(i, c.x + NX[ri] * r * bx, c.y + NY[ri] * r * bx, c.z + r * bz)
+          pos.setXYZ(
+            i,
+            c.x + NX[ri] * r * bx,
+            c.y + NY[ri] * r * bx,
+            c.z + r * bz,
+          )
         }
         pos.needsUpdate = true
       }
@@ -927,10 +1064,21 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       }
 
       const rippleMat = track(
-        new THREE.MeshBasicMaterial({ color: PAL.outline, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+        new THREE.MeshBasicMaterial({
+          color: PAL.outline,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
       )
       const ripples: Ripple[] = []
-      ;([[0.8, 0], [0.95, 0.33], [1.1, 0.66]] as [number, number][]).forEach(([period, offset]) => {
+      ;(
+        [
+          [0.8, 0],
+          [0.95, 0.33],
+          [1.1, 0.66],
+        ] as [number, number][]
+      ).forEach(([period, offset]) => {
         const geo = new THREE.RingGeometry(0.05, 0.06, 64)
         const mesh = new THREE.Mesh(geo, rippleMat)
         mesh.rotation.x = -Math.PI / 2
@@ -945,7 +1093,10 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       // store ne couvre que le widget — fini le framebuffer plein écran dont on ne
       // dessinait qu'un coin (l'ancien montage viewport/scissor), et le rectangle
       // suit le bord bas-gauche tout seul quand la fenêtre change de taille.
-      const widgetW = Math.min(WIDGET_W, Math.max(60, width - WIDGET_MARGIN_X * 2))
+      const widgetW = Math.min(
+        WIDGET_W,
+        Math.max(60, width - WIDGET_MARGIN_X * 2),
+      )
       const widgetH = Math.min(WIDGET_H, Math.max(80, height))
       canvas.style.position = 'absolute'
       canvas.style.left = `${WIDGET_MARGIN_X}px`
@@ -953,7 +1104,11 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       canvas.style.width = `${widgetW}px`
       canvas.style.height = `${widgetH}px`
 
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+      })
       // Sur-échantillonnage 2× DÉLIBÉRÉ (pas le devicePixelRatio) : la scène du
       // prototype a des traits sub-pixel à cette taille miniature (contours d'encre,
       // arêtes des glaçons, anneaux) — rendue 2× puis réduite par le navigateur,
@@ -971,7 +1126,14 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       // bas du widget, lui-même collé au bas de la page (bottom: 0).
       const TARGET_Y = VIEW_H / 2
       const halfW = (VIEW_H / 2) * (widgetW / widgetH)
-      const camera = new THREE.OrthographicCamera(-halfW, halfW, VIEW_H / 2, -VIEW_H / 2, 0.1, 200)
+      const camera = new THREE.OrthographicCamera(
+        -halfW,
+        halfW,
+        VIEW_H / 2,
+        -VIEW_H / 2,
+        0.1,
+        200,
+      )
       camera.position.set(0, TARGET_Y, 20)
       camera.lookAt(0, TARGET_Y, 0)
 
@@ -984,7 +1146,8 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         const tailY = t >= T_OFF ? SRC_Y - fallDist(t - T_OFF) : SRC_Y
 
         const hitY0 = levelFromVol(Vg)
-        const Qbase = QMAX * ss(T_ON, T_HIT, t) * (1 + 0.12 * noise(t * 2.5, 4.4))
+        const Qbase =
+          QMAX * ss(T_ON, T_HIT, t) * (1 + 0.12 * noise(t * 2.5, 4.4))
         const delivering = frontY <= hitY0 + 0.03 && tailY > hitY0 + 0.03
         let Q = delivering ? Qbase : 0
         if (Vg >= VG_FULL) Q = 0
@@ -1001,7 +1164,9 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
         glassFillMat.uniforms.uLevel.value = level + 0.026
 
         let hitY = level
-        for (const ice of ices) if (Math.hypot(ice.x - impX, ice.z - STREAM_Z) < 0.35) hitY = Math.max(hitY, ice.y + ice.topH)
+        for (const ice of ices)
+          if (Math.hypot(ice.x - impX, ice.z - STREAM_Z) < 0.35)
+            hitY = Math.max(hitY, ice.y + ice.topH)
         const impact = new THREE.Vector3(impX, hitY, impZ)
 
         const topY = clamp(tailY, hitY, SRC_Y)
@@ -1016,7 +1181,11 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           const rr2 = sp.r * (1 + 0.4 * noise(t * 2.0, sp.ph))
           sp.mesh.position.set(
             impX + Math.cos(sp.a + t * 0.7) * rr2,
-            hitY + 0.02 + Math.abs(Math.sin(t * sp.f + sp.ph)) * (0.05 + 0.1 * qn) * (0.7 + 0.5 * Math.abs(noise(t, sp.ph + 1))),
+            hitY +
+              0.02 +
+              Math.abs(Math.sin(t * sp.f + sp.ph)) *
+                (0.05 + 0.1 * qn) *
+                (0.7 + 0.5 * Math.abs(noise(t, sp.ph + 1))),
             impZ + Math.sin(sp.a + t * 0.7) * rr2,
           )
         }
@@ -1026,8 +1195,9 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
           const show = hitting && maxR > 0.1 && hitY < level + 0.03
           rp.mesh.visible = show
           if (!show) return
-          const ph = (((t - T_HIT) / rp.period) + rp.offset) % 1
-          const r = 0.04 + ph * (maxR - 0.04) * (0.85 + 0.15 * noise(t, i * 2.0))
+          const ph = ((t - T_HIT) / rp.period + rp.offset) % 1
+          const r =
+            0.04 + ph * (maxR - 0.04) * (0.85 + 0.15 * noise(t, i * 2.0))
           rp.mesh.geometry.dispose()
           rp.mesh.geometry = new THREE.RingGeometry(r - 0.01, r + 0.01, 64)
           rp.mesh.position.set(impX, level + 0.004, impZ)
@@ -1055,7 +1225,11 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
             b.z *= rr / rc
           }
           b.mesh.visible = louche > 0.5
-          b.mesh.position.set(b.x, level + b.s * 0.55 + Math.sin(t * 2 + b.seed) * 0.004, b.z)
+          b.mesh.position.set(
+            b.x,
+            level + b.s * 0.55 + Math.sin(t * 2 + b.seed) * 0.004,
+            b.z,
+          )
         }
 
         // Fondus d'entrée et de sortie du prototype, transposés : pas de fond à
@@ -1082,7 +1256,7 @@ function create({ canvas, width, height }: WebglEffectEnv): EffectRunner {
       ready = true
     })
     .catch((err) => {
-      console.error('[pastis] chargement de la scène 3D échoué', err)
+      log.error('pastis', 'chargement de la scène 3D échoué', err)
     })
 
   return {

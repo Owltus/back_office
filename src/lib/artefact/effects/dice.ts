@@ -2,6 +2,7 @@ import type * as ThreeNS from 'three'
 import type * as CannonNS from 'cannon-es'
 
 import type { EffectDefinition, EffectRunner, WebglEffectEnv } from './types.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * Lancer de dé 20 (D20, style D&D) — effet WebGL (mode 'webgl'). Patron CANONIQUE
@@ -396,7 +397,7 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       ready = true
     })
     .catch((err) => {
-      console.error('[d20] chargement de la scène 3D échoué', err)
+      log.error('d20', 'chargement de la scène 3D échoué', err)
     })
 
   function readResult() {

@@ -1,4 +1,5 @@
 import { Button } from '#/components/ui/button.tsx'
+import { log } from '#/lib/log.ts'
 
 /**
  * Filet d'erreur de rendu global (audit red team 2026-09-06, B2).
@@ -15,7 +16,7 @@ export function RouteError({
   error: unknown
   reset: () => void
 }) {
-  console.error('[app] erreur de rendu', error)
+  log.error('app', 'erreur de rendu', error)
   return (
     <div
       role="alert"

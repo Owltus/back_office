@@ -197,6 +197,7 @@ describe('sendReportViaServer : erreurs', () => {
       message: 'Petit délai anti-doublon.',
     })
     expect(journal).toHaveBeenCalledWith(
+      '[repjour]',
       'Envoi serveur échoué :',
       'Edge Function returned a non-2xx status code',
     )
@@ -226,6 +227,7 @@ describe('sendReportViaServer : erreurs', () => {
       message: MESSAGE_ENVOI_ECHOUE,
     })
     expect(journal).toHaveBeenCalledWith(
+      '[repjour]',
       'Envoi serveur (fonction) échoué :',
       'Resend: domaine non vérifié',
     )

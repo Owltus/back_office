@@ -22,6 +22,7 @@ import {
 } from '#/components/ui/dialog.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Button } from '#/components/ui/button.tsx'
+import { repjourKeys } from '#/lib/repjour/keys.ts'
 
 /*
  * Onglet « Données » de la gestion — porté de la source DataPage (DataContent).
@@ -244,7 +245,7 @@ export function DataContent({ readOnly = false }: { readOnly?: boolean }) {
   // pu être écrite), le tableau de bord et les analytiques RepJour relisent la
   // base au lieu de servir un cache périmé (clés `['repjour', …]`).
   const invaliderRepjour = () => {
-    void queryClient.invalidateQueries({ queryKey: ['repjour'] })
+    void queryClient.invalidateQueries({ queryKey: repjourKeys.all })
   }
 
   async function load() {

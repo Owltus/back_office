@@ -1,0 +1,22 @@
+/*
+ * Clés TanStack Query du PDJ — SOURCE UNIQUE. Toutes commencent par 'pdj'.
+ * `day` et `externals` portent des noms de clients (purge RGPD) : elles ne sont
+ * jamais écrites sur disque (`PREFIXES_SENSIBLES` de `lib/queryPersist.ts`).
+ * Valeurs figées par `keys.test.ts` : ne pas les renommer sans changer aussi les
+ * invalidations et la liste blanche de persistance.
+ */
+export const pdjKeys = {
+  all: ['pdj'] as const,
+  /** Dates de service : UNE clé pour le PDJ, l'analytique PDJ et le rapro. */
+  dates: () => ['pdj', 'dates'] as const,
+  dayAll: () => ['pdj', 'day'] as const,
+  day: (date: string) => ['pdj', 'day', date] as const,
+  externals: (cle: string | number) => ['pdj', 'externals', cle] as const,
+  addonAll: () => ['pdj', 'addon-all'] as const,
+  addonDay: (date: string) => ['pdj', 'addon-day', date] as const,
+  analytics: (year: number) => ['pdj', 'analytics', year] as const,
+  analyticsAllHistory: () => ['pdj', 'analytics', 'all-history'] as const,
+  aggRange: (from: string, to: string) =>
+    ['pdj', 'agg-range', from, to] as const,
+  oldestServiceDate: () => ['pdj', 'oldest-service-date'] as const,
+}

@@ -28,6 +28,7 @@ import {
 } from '#/lib/caisse/analytics.ts'
 import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { MONTHS_LABELS, MONTHS_SHORT } from '#/lib/repjour/constants.ts'
+import { caisseKeys } from '#/lib/caisse/keys.ts'
 
 /*
  * Vue analytique Caisse — gabarit calqué sur pdj/PdjAnalytiqueBoard.
@@ -48,7 +49,7 @@ export function CaisseAnalytiqueBoard() {
   // Toutes les feuilles (lecture) : dérive les années ET l'agrégation. Une seule
   // requête mise en cache — le changement d'année filtre côté client.
   const { data: sheets = [], isPending: loading } = useQuery({
-    queryKey: ['caisse', 'analytics'],
+    queryKey: caisseKeys.analytics(),
     queryFn: fetchSheets,
     // Fraîcheur allongée le 2026-09-20. La table entière est lue volontairement
     // (le filtrage par année se fait en mémoire, ce qui PARTAGE le cache entre
@@ -62,7 +63,7 @@ export function CaisseAnalytiqueBoard() {
   // rétroactive voulue (plan/caisse-cautions/00-INDEX.md, D4) — sinon
   // l'analytique resterait figée sur l'ancien plancher fixe.
   const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: ['caisse', 'cautions'],
+    queryKey: caisseKeys.cautions(),
     queryFn: fetchAllCautions,
   })
 

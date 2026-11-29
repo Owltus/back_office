@@ -1,6 +1,7 @@
 import type * as ThreeNS from 'three'
 
 import type { EffectDefinition, EffectRunner, WebglEffectEnv } from './types.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * Chapeau de paille — effet WebGL (mode 'webgl'), même patron que `dice.ts` :
@@ -46,7 +47,7 @@ const CAM_Z = 1.15
 const SEG = 48
 const R = 0.1765
 const CR = 0.552
-const CH = 0.660
+const CH = 0.66
 
 /** Ease-out exponentiel : la traînée ralentit l'avancée horizontale au fil du vol. */
 function decel(p: number, k: number) {
@@ -103,7 +104,11 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       if (destroyed) return
       canvas.style.opacity = '1'
 
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: true,
+        alpha: true,
+      })
       renderer.setPixelRatio(Math.min(dpr, 1.5))
       renderer.setSize(width, height, false)
       renderer.setClearColor(0x000000, 0)
@@ -159,7 +164,9 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       const BRIM_BOT: ThreeNS.Vector2[] = []
       for (let i = 0; i < 7; i++) {
         const u = 1 - i / 6
-        BRIM_BOT.push(new THREE.Vector2(0.585 + (0.995 - 0.585) * u, brimY(u) - 0.021))
+        BRIM_BOT.push(
+          new THREE.Vector2(0.585 + (0.995 - 0.585) * u, brimY(u) - 0.021),
+        )
       }
       const INNER = [
         [0.53, 0.014],
@@ -179,7 +186,8 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       function ringLUT(pts: ThreeNS.Vector2[], outerStart: number) {
         const n = pts.length
         const s = new Array(n).fill(0)
-        for (let i = n - 2; i >= 0; i--) s[i] = s[i + 1] + pts[i].distanceTo(pts[i + 1])
+        for (let i = n - 2; i >= 0; i--)
+          s[i] = s[i + 1] + pts[i].distanceTo(pts[i + 1])
         const outer = s[outerStart]
         return s.map((v) => v / outer)
       }
@@ -202,10 +210,16 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
             Math.sin(7 * th + v.y * 31) +
             0.6 * Math.sin(13 * th - v.y * 17) +
             0.4 * Math.sin(23 * th + 2.1)
-          const n2 = Math.cos(11 * th - v.y * 23) + 0.5 * Math.cos(19 * th + v.y * 13)
+          const n2 =
+            Math.cos(11 * th - v.y * 23) + 0.5 * Math.cos(19 * th + v.y * 13)
           const rr = r + a * 0.55 * n1
           const tt = th + (a * 1.1 * n1) / Math.max(r, 0.15)
-          pos.setXYZ(i, Math.cos(tt) * rr, v.y + a * 0.8 * n2, Math.sin(tt) * rr)
+          pos.setXYZ(
+            i,
+            Math.cos(tt) * rr,
+            v.y + a * 0.8 * n2,
+            Math.sin(tt) * rr,
+          )
         }
         geo.computeVertexNormals()
       }
@@ -246,7 +260,8 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
           nrm.crossVectors(e1.subVectors(b, a), e2.subVectors(d, a)).normalize()
 
           let v = (uv.getY(i) + uv.getY(i + 1) + uv.getY(i + 2)) / 3
-          if (lut) v = lut[Math.min(lut.length - 1, Math.round(v * (lut.length - 1)))]
+          if (lut)
+            v = lut[Math.min(lut.length - 1, Math.round(v * (lut.length - 1)))]
 
           const ring = 0.5 - 0.5 * Math.cos(v * Math.PI * 2 * coils)
           let l = 1 + amp * (ring - 0.5) * 2
@@ -314,7 +329,14 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       const latheClean = new THREE.LatheGeometry(PROFILE, SEG)
       stylize(latheBody, 0.008)
 
-      const bandBody = new THREE.CylinderGeometry(0.557, 0.567, 0.175, SEG, 1, true)
+      const bandBody = new THREE.CylinderGeometry(
+        0.557,
+        0.567,
+        0.175,
+        SEG,
+        1,
+        true,
+      )
       bandBody.translate(0, 0.125, 0)
       const bandClean = bandBody.clone()
       stylize(bandBody, 0.004)
@@ -344,7 +366,7 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       ready = true
     })
     .catch((err) => {
-      console.error('[strawhat] chargement de la scène 3D échoué', err)
+      log.error('strawhat', 'chargement de la scène 3D échoué', err)
     })
 
   return {
@@ -376,7 +398,8 @@ function create({ canvas, width, height, dpr }: WebglEffectEnv): EffectRunner {
       spinner.rotation.y += (dt / 1000) * SPIN
       // Banking quasi constant (à peine de vie) : un disque bien lancé ne se
       // remet pas à osciller en vol. Tangage dérivé de la pente d'altitude.
-      hat.rotation.z = side * -0.22 + curveDir * 0.06 + 0.015 * Math.sin(t * 2.2)
+      hat.rotation.z =
+        side * -0.22 + curveDir * 0.06 + 0.015 * Math.sin(t * 2.2)
       hat.rotation.x = Math.max(-0.5, Math.min(0.5, slope * 0.09))
 
       renderer.render(scene, camera)

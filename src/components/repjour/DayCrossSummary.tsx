@@ -25,16 +25,14 @@ import {
   fetchOccupancy,
   fetchRoomsRange,
 } from '#/lib/rapro/service.ts'
-import {
-  cleaned,
-  fetchRaproDailyAgg,
-  sumCounts,
-} from '#/lib/rapro/monthly.ts'
+import { cleaned, fetchRaproDailyAgg, sumCounts } from '#/lib/rapro/monthly.ts'
 import { carryOver, carryoverWindow } from '#/lib/rapro/carryover.ts'
 import { groupRowsByDay } from '#/lib/rapro/dayRows.ts'
 import { CATEGORY_COLOR } from '#/lib/rapro/constants.ts'
 import { raproDaySummary } from '#/lib/rapro/summary.ts'
 import type { RaproDaySummary } from '#/lib/rapro/summary.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
+import { raproKeys } from '#/lib/rapro/keys.ts'
 
 /*
  * Bande de synthèse TRANSVERSE du rapport journalier — sous le tableau KPI.
@@ -185,7 +183,7 @@ export function DayCrossSummary({
 
   // --- PDJ (In-House + Addon du jour) ----------------------------------------
   const pdjDayQ = useQuery({
-    queryKey: ['pdj', 'day', date],
+    queryKey: pdjKeys.day(date),
     queryFn: () => fetchPdjDay(date),
     enabled: litPdj,
   })
@@ -195,7 +193,7 @@ export function DayCrossSummary({
   // conservée deux heures hors écran — la page RepJour ne le recharge pas à
   // chaque visite.
   const allAddonQ = useQuery({
-    queryKey: ['pdj', 'addon-all'],
+    queryKey: pdjKeys.addonAll(),
     queryFn: fetchAllAddonProduction,
     enabled: litPdj,
     staleTime: 60 * 60_000,
@@ -208,7 +206,7 @@ export function DayCrossSummary({
   // Externes du jour (clients non logés) : le board les compte en extras, la
   // bande doit donc les compter aussi — sinon les deux « CA PDJ » divergent.
   const externalsQ = useQuery({
-    queryKey: ['pdj', 'externals', date],
+    queryKey: pdjKeys.externals(date),
     queryFn: () => fetchExternalsCount(date),
     enabled: litPdj,
   })
@@ -218,7 +216,7 @@ export function DayCrossSummary({
   // (`revenue_ttc`), qui sert à la fois aux moyennes de la fenêtre et au CA du
   // jour affiché. Clé de cache versionnée par la fenêtre.
   const aggWinQ = useQuery({
-    queryKey: ['pdj', 'agg-range', windowFrom, date],
+    queryKey: pdjKeys.aggRange(windowFrom, date),
     queryFn: () => fetchDailyAgg(windowFrom, date),
     enabled: litPdj,
   })
@@ -228,8 +226,13 @@ export function DayCrossSummary({
   const dayAddon = useMemo(
     () =>
       (aggWinQ.data ?? [])
-        .filter((r) => r.service_date === date && r.code && r.revenue_ttc != null)
-        .map((r) => ({ code: r.code as string, revenue_ttc: r.revenue_ttc ?? 0 })),
+        .filter(
+          (r) => r.service_date === date && r.code && r.revenue_ttc != null,
+        )
+        .map((r) => ({
+          code: r.code as string,
+          revenue_ttc: r.revenue_ttc ?? 0,
+        })),
     [aggWinQ.data, date],
   )
   // Prix de la CARTE du jour affiché : la valeur la plus fréquente du quotient
@@ -304,12 +307,12 @@ export function DayCrossSummary({
   }, [parkingOccQ.data, windowFrom, date])
   // --- Rapprochement (occupation + statuts + roulement) ----------------------
   const raproOccQ = useQuery({
-    queryKey: ['rapro', 'occupancy', date],
+    queryKey: raproKeys.occupancy(date),
     queryFn: () => fetchOccupancy(date),
     enabled: litRapro,
   })
   const raproDayQ = useQuery({
-    queryKey: ['rapro', 'day', date],
+    queryKey: raproKeys.day(date),
     queryFn: () => fetchRaproDay(date),
     enabled: litRapro,
   })
@@ -350,7 +353,7 @@ export function DayCrossSummary({
   const rangeFrom = windowDays[0]
   const rangeTo = windowDays[windowDays.length - 1]
   const raproRangeQ = useQuery({
-    queryKey: ['rapro', 'days-range', rangeFrom, rangeTo],
+    queryKey: raproKeys.daysRange(rangeFrom, rangeTo),
     queryFn: () => fetchRoomsRange(rangeFrom, rangeTo),
     // Plus de `windowDays.length > 0` : la fenêtre n'est jamais vide désormais.
     enabled: litRapro,
@@ -372,7 +375,7 @@ export function DayCrossSummary({
   // Le roulement (« bloquées de la veille ») n'y est pas agrégé → pas de moyenne
   // pour cette carte.
   const raproWinQ = useQuery({
-    queryKey: ['rapro', 'daily-agg-range', windowFrom, date],
+    queryKey: raproKeys.dailyAggRange(windowFrom, date),
     queryFn: () => fetchRaproDailyAgg(windowFrom, date),
     enabled: litRapro,
   })

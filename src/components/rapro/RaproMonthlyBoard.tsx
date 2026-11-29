@@ -28,6 +28,7 @@ import {
   monthlyRows,
 } from '#/lib/rapro/monthly.ts'
 import { fetchOldestDay } from '#/lib/rapro/service.ts'
+import { raproKeys } from '#/lib/rapro/keys.ts'
 
 /**
  * Détail d'un MOIS — harmonisé sur le socle analytique partagé. 4 cartes de
@@ -48,7 +49,7 @@ export function RaproMonthlyBoard({
   // l'année est lue une seule fois et partagée (retour instantané annuel ↔ mois).
   // `monthlyRows` ne lit que les jours du mois demandé dans cette Map.
   const { data: yearMap, isPending: loading } = useQuery({
-    queryKey: ['rapro', 'daily-agg', year],
+    queryKey: raproKeys.dailyAgg(year),
     queryFn: () => fetchRaproDailyAgg(`${year}-01-01`, `${year}-12-31`),
   })
   const { rows, totals } = monthlyRows(year, month, yearMap ?? new Map())
@@ -83,7 +84,7 @@ export function RaproMonthlyBoard({
   // vue annuelle) au mois courant — jamais dans le futur.
   // Borne figée pour la session (aucun import rapro ne peut la faire reculer).
   const { data: oldest } = useQuery({
-    queryKey: ['rapro', 'oldest'],
+    queryKey: raproKeys.oldest(),
     queryFn: fetchOldestDay,
     staleTime: Infinity,
     gcTime: 60 * 60_000,

@@ -78,6 +78,7 @@ describe('makeRecipientsService : lecture (fetch)', () => {
 
     expect(liste).toEqual([])
     expect(journal).toHaveBeenCalledWith(
+      '[repjour]',
       'Lecture des destinataires refusée :',
       'permission denied',
     )

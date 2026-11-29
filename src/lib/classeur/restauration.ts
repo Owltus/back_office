@@ -69,6 +69,7 @@ import { estRefusDroits } from '#/lib/classeur/erreur.ts'
 import { pointsAutoSuspendus } from '#/lib/classeur/pointsAutoGarde.ts'
 import type { DbMergeHistoryEntry, PointKind } from '#/lib/classeur/types.ts'
 import { surOubliSession } from '#/lib/auth/oubliSession.ts'
+import { log } from '#/lib/log.ts'
 
 /** Points conservés par classeur : mineurs (auto) et majeurs (le reste). */
 export const QUOTAS = { auto: 10, majeur: 10 } as const
@@ -286,7 +287,7 @@ export async function assurerPointAuto(ref: RefEcriture): Promise<void> {
     await creerPoint(classeurId, { kind: 'auto' })
     dernierAssure.set(classeurId, maintenant)
   } catch (err) {
-    console.warn('[classeur] point de restauration automatique impossible', err)
+    log.warn('classeur', 'point de restauration automatique impossible', err)
   }
 }
 

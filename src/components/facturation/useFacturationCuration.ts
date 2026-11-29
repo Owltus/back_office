@@ -18,6 +18,7 @@ import {
 } from '#/lib/facturation/issuerDenylist.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /*
  * Actions de CURATION du modèle facturation, partagées par l'atelier (InvoicePanel) et le
@@ -37,7 +38,7 @@ export function useFacturationCuration() {
     // Patch optimiste : le code est immédiatement exclu de la détection (la denylist fait
     // autorité, elle retire le code de TOUTES les sources — cf. detect.ts).
     queryClient.setQueryData<IssuerDenylist>(
-      ['facturation', 'issuerDenylist'],
+      facturationKeys.issuerDenylist(),
       (old) =>
         mergeDenylist(old ?? { perIssuer: {} }, {
           perIssuer: { [issuerKey]: new Set([code]) },
@@ -50,7 +51,7 @@ export function useFacturationCuration() {
     try {
       await forgetIssuerCodeApi(issuerKey, code)
       queryClient.setQueryData<IssuerCodes>(
-        ['facturation', 'issuerCodes'],
+        facturationKeys.issuerCodes(),
         (old) => removeIssuerCode(old ?? { perIssuer: {} }, issuerKey, code),
       )
     } catch {
@@ -68,7 +69,7 @@ export function useFacturationCuration() {
   ): Promise<void> {
     await forgetIssuerCodeApi(issuerKey, code)
     const next = queryClient.setQueryData<IssuerCodes>(
-      ['facturation', 'issuerCodes'],
+      facturationKeys.issuerCodes(),
       (old) => removeIssuerCode(old ?? { perIssuer: {} }, issuerKey, code),
     )
     const stillUsed = next
@@ -88,7 +89,7 @@ export function useFacturationCuration() {
   /** Réinitialise le vocabulaire appris d'un code (efface tout son nuage de mots). */
   async function resetCodeCloud(code: string): Promise<void> {
     await forgetCloudCode(code)
-    queryClient.setQueryData<WordPool>(['facturation', 'clouds'], (old) => {
+    queryClient.setQueryData<WordPool>(facturationKeys.clouds(), (old) => {
       if (!old) return { perCode: {} }
       const perCode = { ...old.perCode }
       delete perCode[code]
@@ -103,7 +104,7 @@ export function useFacturationCuration() {
   ): Promise<void> {
     await removeIssuerDeny(issuerKey, code)
     queryClient.setQueryData<IssuerDenylist>(
-      ['facturation', 'issuerDenylist'],
+      facturationKeys.issuerDenylist(),
       (old) => removeDeny(old ?? { perIssuer: {} }, issuerKey, code),
     )
   }
@@ -113,15 +114,15 @@ export function useFacturationCuration() {
   async function unlearnDocByHash(hash: string): Promise<void> {
     await forgetLearnedDoc(hash)
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
-      ['facturation', 'journal'],
+      facturationKeys.journal(),
       (old) => ({
         entries: (old?.entries ?? []).filter((e) => e.hash !== hash),
       }),
     )
     // Le serveur a décrémenté les compteurs partagés → resynchroniser.
-    queryClient.invalidateQueries({ queryKey: ['facturation', 'clouds'] })
-    queryClient.invalidateQueries({ queryKey: ['facturation', 'issuers'] })
-    queryClient.invalidateQueries({ queryKey: ['facturation', 'issuerCodes'] })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   }
 
   return {

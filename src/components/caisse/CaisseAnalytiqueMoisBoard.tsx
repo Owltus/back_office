@@ -22,6 +22,7 @@ import { fetchAllCautions, fetchSheets } from '#/lib/caisse/service.ts'
 import { aggregateCaisseDaily, summarize } from '#/lib/caisse/analytics.ts'
 import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
+import { caisseKeys } from '#/lib/caisse/keys.ts'
 
 /*
  * Détail analytique Caisse d'un MOIS, jour par jour — gabarit calqué sur
@@ -49,7 +50,7 @@ export function CaisseAnalytiqueMoisBoard({
   // au passage annuel → mois, et entre mois). L'agrégation par jour est un calcul
   // client négligeable, dérivé du cache.
   const { data: sheets = [], isPending: loading } = useQuery({
-    queryKey: ['caisse', 'analytics'],
+    queryKey: caisseKeys.analytics(),
     queryFn: fetchSheets,
     /*
      * ⚠ MÊME `staleTime` que la vue annuelle (`CaisseAnalytiqueBoard.tsx`) : en
@@ -68,7 +69,7 @@ export function CaisseAnalytiqueMoisBoard({
   // MÊME clé que le board /caisse et la vue annuelle (cache partagé) — voir
   // CaisseAnalytiqueBoard.tsx pour la raison (D4, correction rétroactive).
   const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: ['caisse', 'cautions'],
+    queryKey: caisseKeys.cautions(),
     queryFn: fetchAllCautions,
   })
   const days = useMemo(

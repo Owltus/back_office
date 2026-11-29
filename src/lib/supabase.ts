@@ -8,6 +8,7 @@ import {
   demarrageRefuse,
 } from '#/lib/environnement.ts'
 import { createLimiteur } from '#/lib/requestQueue.ts'
+import { log } from '#/lib/log.ts'
 
 /**
  * Client Supabase partagé côté navigateur.
@@ -63,8 +64,9 @@ if (typeof window !== 'undefined') {
 if (!supabaseUrl || !supabaseAnonKey) {
   // On ne jette pas d'erreur pour laisser l'app démarrer sans clés,
   // mais on prévient clairement en console.
-  console.warn(
-    '[supabase] VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY manquantes — ' +
+  log.warn(
+    'supabase',
+    'VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY manquantes — ' +
       'renseignez votre fichier .env pour activer Supabase.',
   )
 }

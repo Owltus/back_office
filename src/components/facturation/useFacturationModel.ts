@@ -24,6 +24,7 @@ import type {
   CompteLine,
   JournalEntry,
 } from '#/lib/facturation/types.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /**
  * Lectures Supabase de la facturation, en cache (nuages de mots appris, dictionnaire
@@ -58,42 +59,42 @@ export function useFacturationModel(): {
   }
 } {
   const poolQ = useQuery({
-    queryKey: ['facturation', 'clouds'],
+    queryKey: facturationKeys.clouds(),
     queryFn: fetchClouds,
     retry: false,
   })
   const issuersQ = useQuery({
-    queryKey: ['facturation', 'issuers'],
+    queryKey: facturationKeys.issuers(),
     queryFn: fetchIssuers,
     retry: false,
   })
   const issuerCodesQ = useQuery({
-    queryKey: ['facturation', 'issuerCodes'],
+    queryKey: facturationKeys.issuerCodes(),
     queryFn: fetchIssuerCodes,
     retry: false,
   })
   const issuerDenylistQ = useQuery({
-    queryKey: ['facturation', 'issuerDenylist'],
+    queryKey: facturationKeys.issuerDenylist(),
     queryFn: fetchIssuerDenylist,
     retry: false,
   })
   const issuerMemoryQ = useQuery({
-    queryKey: ['facturation', 'issuerMemory'],
+    queryKey: facturationKeys.issuerMemory(),
     queryFn: fetchIssuerMemory,
     retry: false,
   })
   const journalQ = useQuery({
-    queryKey: ['facturation', 'journal'],
+    queryKey: facturationKeys.journal(),
     queryFn: fetchJournal,
     retry: false,
   })
   const budgetLinesQ = useQuery({
-    queryKey: ['facturation', 'budgetLines'],
+    queryKey: facturationKeys.budgetLines(),
     queryFn: fetchBudgetLines,
     retry: false,
   })
   const comptesQ = useQuery({
-    queryKey: ['facturation', 'comptes'],
+    queryKey: facturationKeys.comptes(),
     queryFn: fetchComptes,
     retry: false,
   })

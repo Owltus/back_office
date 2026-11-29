@@ -33,6 +33,7 @@ import { cardPricesByDate } from '#/lib/pdj/pricing.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
 import { fmtInt } from '#/lib/format/index.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
 
 /*
  * Détail analytique PDJ d'un mois, jour par jour — calqué sur le gabarit
@@ -61,13 +62,13 @@ export function PdjAnalytiqueMoisBoard({
   // cache instantané au passage annuel → mois, et entre mois). L'agrégation par
   // jour est un calcul client négligeable, dérivé du cache.
   const { data: rows = [], isPending: loading } = useQuery({
-    queryKey: ['pdj', 'analytics', year],
+    queryKey: pdjKeys.analytics(year),
     queryFn: () => fetchDailyAgg(`${year}-01-01`, `${year}-12-31`),
   })
   // Externes de l'année (MÊME clé que la vue annuelle → cache partagé). S'additionnent
   // au PDJ Extra du jour, comptes ET CA.
   const { data: externalsRows = [] } = useQuery({
-    queryKey: ['pdj', 'externals', year],
+    queryKey: pdjKeys.externals(year),
     queryFn: () => fetchExternalsRange(`${year}-01-01`, `${year}-12-31`),
   })
   const externalsByDate = useMemo(() => {
@@ -93,7 +94,7 @@ export function PdjAnalytiqueMoisBoard({
   // Un seul chiffre pour tout le mois (pas un seuil par jour de semaine, essayé
   // puis jugé trop confus à lire) — une ligne nette, unique, facile à retenir.
   const { data: historyRows = [] } = useQuery({
-    queryKey: ['pdj', 'analytics', 'all-history'],
+    queryKey: pdjKeys.analyticsAllHistory(),
     queryFn: () => fetchDailyAgg('2000-01-01', '2100-12-31'),
     /*
      * ⚠ MÊMES réglages que `BreakfastBoard.tsx`, pour la même raison qu'en
@@ -116,7 +117,7 @@ export function PdjAnalytiqueMoisBoard({
   // inclus, lui, vient de la recette que le PMS a facturée CE jour-là (colonne
   // `revenue_ttc` de la vue), remises comprises.
   const { data: addonRows = [] } = useQuery({
-    queryKey: ['pdj', 'addon-all'],
+    queryKey: pdjKeys.addonAll(),
     queryFn: fetchAllAddonProduction,
     /*
      * ⚠ MÊMES réglages que `BreakfastBoard.tsx` et `DayCrossSummary.tsx`, et ce

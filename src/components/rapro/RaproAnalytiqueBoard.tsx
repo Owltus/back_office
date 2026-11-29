@@ -5,7 +5,10 @@ import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { AnalytiqueBackButton } from '#/components/analytique/AnalytiqueBackButton.tsx'
@@ -22,6 +25,7 @@ import { fetchOldestDay } from '#/lib/rapro/service.ts'
 import { MONTHS_SHORT } from '#/lib/shared/dates.ts'
 import { capitalize } from '#/lib/utils.ts'
 import { cleaned, fetchRaproDailyAgg } from '#/lib/rapro/monthly.ts'
+import { raproKeys } from '#/lib/rapro/keys.ts'
 
 /*
  * Récap ménage ANNUEL — harmonisé sur le socle analytique partagé (repjour / PDJ).
@@ -48,7 +52,7 @@ export function RaproAnalytiqueBoard() {
   // menu déroulant, comme sur l'analytique repjour / PDJ.
   // Borne figée pour la session (aucun import rapro ne peut la faire reculer).
   const { data: oldest } = useQuery({
-    queryKey: ['rapro', 'oldest'],
+    queryKey: raproKeys.oldest(),
     queryFn: fetchOldestDay,
     staleTime: Infinity,
     gcTime: 60 * 60_000,
@@ -64,7 +68,7 @@ export function RaproAnalytiqueBoard() {
   // clôturé) au lieu de 12 requêtes mensuelles. Cache par année, partagé avec la
   // vue « mois » (retour instantané).
   const { data: yearMap, isPending: loading } = useQuery({
-    queryKey: ['rapro', 'daily-agg', year],
+    queryKey: raproKeys.dailyAgg(year),
     queryFn: () => fetchRaproDailyAgg(`${year}-01-01`, `${year}-12-31`),
   })
 

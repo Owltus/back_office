@@ -10,7 +10,10 @@ import {
   RepjourStatsHead,
 } from '#/components/repjour/boards/RepjourAnalytiqueParts.tsx'
 import { subText } from '#/components/analytique/AnalytiqueCards.tsx'
-import { AnalytiqueShell, ToolbarCell } from '#/components/analytique/AnalytiqueShell.tsx'
+import {
+  AnalytiqueShell,
+  ToolbarCell,
+} from '#/components/analytique/AnalytiqueShell.tsx'
 import { AnalytiqueTable } from '#/components/analytique/AnalytiqueTable.tsx'
 import { AnalytiqueCharts } from '#/components/analytique/AnalytiqueCharts.tsx'
 import { AnalytiqueBackButton } from '#/components/analytique/AnalytiqueBackButton.tsx'
@@ -19,8 +22,13 @@ import { StepNav } from '#/components/shared/StepNav.tsx'
 import { useAnnualYear } from '#/components/analytique/useAnnualYear.ts'
 import { KpiLineChart } from '#/components/analytique/KpiLineChart.tsx'
 import { fetchRepjourAnalytiqueAnnuelle } from '#/lib/repjour/services/daily.ts'
-import { MONTHS_LABELS, MONTHS_SHORT, TOTAL_ROOMS } from '#/lib/repjour/constants.ts'
+import {
+  MONTHS_LABELS,
+  MONTHS_SHORT,
+  TOTAL_ROOMS,
+} from '#/lib/repjour/constants.ts'
 import { fmt } from '#/lib/repjour/format.ts'
+import { repjourKeys } from '#/lib/repjour/keys.ts'
 
 /*
  * Vue analytique annuelle — portée de la source AnalytiquePage.
@@ -76,7 +84,7 @@ export function AnalytiqueBoard() {
    * modification.
    */
   const { data, isPending: loading } = useQuery({
-    queryKey: ['repjour', 'analytique-annuelle', yearDemande],
+    queryKey: repjourKeys.analytiqueAnnuelle(yearDemande),
     queryFn: () => fetchRepjourAnalytiqueAnnuelle(yearDemande),
   })
 
@@ -129,7 +137,10 @@ export function AnalytiqueBoard() {
     // pèse pas comme un mois de 31 j). = réalisé/projeté total ÷ capacité totale.
     const capacity =
       TOTAL_ROOMS *
-      coveredMonths.reduce((s, m) => s + new Date(year, m.month, 0).getDate(), 0)
+      coveredMonths.reduce(
+        (s, m) => s + new Date(year, m.month, 0).getDate(),
+        0,
+      )
     return {
       totalNuitees,
       totalRevenue,
@@ -223,7 +234,7 @@ export function AnalytiqueBoard() {
           <ForecastImportButton
             onImported={() =>
               queryClient.invalidateQueries({
-                queryKey: ['repjour', 'year-analytics'],
+                queryKey: repjourKeys.yearAnalytics(),
               })
             }
           />
@@ -325,9 +336,7 @@ export function AnalytiqueBoard() {
                   <span className="hidden sm:inline">
                     {MONTHS_LABELS[m.month - 1]}
                   </span>
-                  <span className="sm:hidden">
-                    {MONTHS_SHORT[m.month - 1]}
-                  </span>
+                  <span className="sm:hidden">{MONTHS_SHORT[m.month - 1]}</span>
                 </td>
                 <RepjourStatCells
                   nuitees={hasData ? m.nuitees : null}

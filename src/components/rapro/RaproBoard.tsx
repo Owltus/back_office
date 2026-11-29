@@ -42,7 +42,7 @@ import { RoomCell } from '#/components/rapro/RoomCell.tsx'
 import { CloseSheetDialog } from '#/components/shared/CloseSheetDialog.tsx'
 import type { CloseIssue } from '#/components/shared/CloseSheetDialog.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
-import { PDJ_DATES_KEY, fetchServiceDates } from '#/lib/pdj/service.ts'
+import { fetchServiceDates } from '#/lib/pdj/service.ts'
 import { parseDateStr } from '#/lib/affiche/dateFormatter.ts'
 import { carryOver, carryoverWindow } from '#/lib/rapro/carryover.ts'
 import type { DaySnapshot } from '#/lib/rapro/carryover.ts'
@@ -80,6 +80,8 @@ import {
 import type { RaproDay, RaproSheet, RoomStatus } from '#/lib/rapro/types.ts'
 import { capitalize, cn } from '#/lib/utils.ts'
 import { errorMessage } from '#/lib/errors.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
+import { raproKeys } from '#/lib/rapro/keys.ts'
 
 const EMPTY: ReadonlyMap<number, RoomStatus> = new Map()
 const EMPTY_MANUAL: ReadonlySet<number> = new Set()
@@ -177,7 +179,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
   // Borne historique : ne recule jamais en usage courant (aucun import rapro),
   // donc figée pour la session — inutile de la relire toutes les 60 s.
   const { data: oldestDay, isError: oldestError } = useQuery({
-    queryKey: ['rapro', 'oldest'],
+    queryKey: raproKeys.oldest(),
     queryFn: fetchOldestDay,
     staleTime: Infinity,
     gcTime: 60 * 60_000,
@@ -186,7 +188,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
   // reculer jusqu'au plus ancien, même si rapro_rooms est encore vide. MÊME clé
   // que le board PDJ → une seule requête partagée entre /pdj et /rapro.
   const { data: serviceDates } = useQuery({
-    queryKey: PDJ_DATES_KEY,
+    queryKey: pdjKeys.dates(),
     queryFn: fetchServiceDates,
     staleTime: 5 * 60_000,
   })
@@ -218,7 +220,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
     isSuccess,
     isPending: dayPending,
   } = useQuery({
-    queryKey: ['rapro', 'day', selectedDate],
+    queryKey: raproKeys.day(selectedDate),
     queryFn: () => fetchDay(selectedDate),
   })
   const statuses = day?.statuses ?? EMPTY
@@ -232,7 +234,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
     isError: sheetError,
     isSuccess: sheetLoaded,
   } = useQuery({
-    queryKey: ['rapro', 'sheet', selectedDate],
+    queryKey: raproKeys.sheet(selectedDate),
     queryFn: () => fetchSheet(selectedDate),
   })
   const isValidated = sheet?.status === 'validated'
@@ -261,7 +263,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
     if (!canEditFields) return
     setComment(next)
     queryClient.setQueryData<RaproSheet | null>(
-      ['rapro', 'sheet', selectedDate],
+      raproKeys.sheet(selectedDate),
       (prev) =>
         prev
           ? { ...prev, comment: next }
@@ -291,7 +293,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
     isSuccess: occControlLoaded,
     isPending: occControlPending,
   } = useQuery({
-    queryKey: ['rapro', 'occ-control', addDays(selectedDate, -1)],
+    queryKey: raproKeys.occControl(addDays(selectedDate, -1)),
     queryFn: () => fetchOfficialOcc(addDays(selectedDate, -1)),
   })
 
@@ -305,7 +307,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
     isError: occupancyError,
     isSuccess: occupancyLoaded,
   } = useQuery({
-    queryKey: ['rapro', 'occupancy', selectedDate],
+    queryKey: raproKeys.occupancy(selectedDate),
     queryFn: () => fetchOccupancy(selectedDate),
   })
   // Une ligne `manual_kind` non nul (day-use, PDJ extra saisi à la main…) n'est PAS
@@ -392,7 +394,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
   const windowDays = carryoverWindow(selectedDate, lowerDay)
   const raproWindow = useQueries({
     queries: windowDays.map((d) => ({
-      queryKey: ['rapro', 'day', d],
+      queryKey: raproKeys.day(d),
       queryFn: () => fetchDay(d),
     })),
   })
@@ -572,7 +574,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
     persist: () => Promise<void>,
   ) {
     if (!canEditFields || !isSuccess) return
-    const key = ['rapro', 'day', selectedDate]
+    const key = raproKeys.day(selectedDate)
     await queryClient.cancelQueries({ queryKey: key })
     const prev = queryClient.getQueryData<RaproDay>(key)
     const nextStatuses = new Map(statuses)
@@ -747,8 +749,8 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
    * clé consommée ailleurs.
    */
   const invalidateAnalytique = () => {
-    queryClient.invalidateQueries({ queryKey: ['rapro', 'daily-agg'] })
-    queryClient.invalidateQueries({ queryKey: ['rapro', 'daily-agg-range'] })
+    queryClient.invalidateQueries({ queryKey: raproKeys.dailyAggAll() })
+    queryClient.invalidateQueries({ queryKey: raproKeys.dailyAggRangeAll() })
   }
   // Ouvre le modal de clôture, en pré-remplissant le nom déjà posé (cas d'une
   // réouverture puis re-clôture).
@@ -777,10 +779,10 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
       .finally(() =>
         Promise.all([
           queryClient.invalidateQueries({
-            queryKey: ['rapro', 'sheet', selectedDate],
+            queryKey: raproKeys.sheet(selectedDate),
           }),
           queryClient.invalidateQueries({
-            queryKey: ['rapro', 'day', selectedDate],
+            queryKey: raproKeys.day(selectedDate),
           }),
           invalidateAnalytique(),
         ]),
@@ -809,10 +811,10 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
       .finally(() =>
         Promise.all([
           queryClient.invalidateQueries({
-            queryKey: ['rapro', 'sheet', selectedDate],
+            queryKey: raproKeys.sheet(selectedDate),
           }),
           queryClient.invalidateQueries({
-            queryKey: ['rapro', 'day', selectedDate],
+            queryKey: raproKeys.day(selectedDate),
           }),
           invalidateAnalytique(),
         ]),

@@ -232,7 +232,7 @@ export async function upsertSheet(
 }
 
 /** Message d'un UPDATE refusé sans erreur (RLS : droits ou fenêtre de date). */
-const RIEN_ENREGISTRE =
+export const RIEN_ENREGISTRE =
   "Action refusée : la modification n'a pas été enregistrée. Vérifiez vos droits ou la date."
 
 /** Validation : passe la feuille en `validated`. `validated_at` et `validated_by`

@@ -10,6 +10,7 @@ import {
   MESSAGE_ENVOI_ECHOUE,
   messageErreurEnvoi,
 } from '#/lib/repjour/sendServerError.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * Envoi du rapport par e-mail CÔTÉ SERVEUR (Edge Function `send-report` + Resend).
@@ -59,8 +60,7 @@ export interface ServerSendResult {
  * Le texte encadre le rapport comme un courriel : appel, transmission (le PDF est en
  * pièce jointe), politesse. */
 function buildHtmlBody(data: EmailData, dateStr: string): string {
-  const para =
-    'font-size: 14px; line-height: 1.5; color: #1A1A1A; margin: 0;'
+  const para = 'font-size: 14px; line-height: 1.5; color: #1A1A1A; margin: 0;'
   return `<!doctype html>
 <html lang="fr">
 <head>
@@ -99,11 +99,7 @@ export async function sendReportViaServer(
 ): Promise<ServerSendResult> {
   const { emailData, pdfData, pdfTitle } = input
 
-  const d = new Date(
-    emailData.year,
-    emailData.month - 1,
-    emailData.dayOfMonth,
-  )
+  const d = new Date(emailData.year, emailData.month - 1, emailData.dayOfMonth)
   const dateStr = `${DAY_NAMES[d.getDay()]} ${emailData.dayOfMonth} ${MONTHS[emailData.month]} ${emailData.year}`
   const subject = `OKKO Nantes centre-ville - Rep Jour du ${dateStr}`
   const htmlBody = buildHtmlBody(emailData, dateStr)
@@ -117,17 +113,23 @@ export async function sendReportViaServer(
   const reportDate = `${emailData.year}-${String(emailData.month).padStart(2, '0')}-${String(emailData.dayOfMonth).padStart(2, '0')}`
 
   const { data, error } = await supabase.functions.invoke('send-report', {
-    body: { date: reportDate, subject, htmlBody, pdfBase64, pdfName: `${pdfTitle}.pdf` },
+    body: {
+      date: reportDate,
+      subject,
+      htmlBody,
+      pdfBase64,
+      pdfName: `${pdfTitle}.pdf`,
+    },
   })
 
   if (error) {
-    console.error("Envoi serveur échoué :", error.message)
+    log.error('repjour', 'Envoi serveur échoué :', error.message)
     // Un refus du serveur (anti-spam 429, droits…) porte son message dans le
     // corps de la réponse : on l'affiche plutôt qu'un « échec » générique.
     return { ok: false, message: await messageErreurEnvoi(error) }
   }
   if (data?.error) {
-    console.error("Envoi serveur (fonction) échoué :", data.error)
+    log.error('repjour', 'Envoi serveur (fonction) échoué :', data.error)
     return { ok: false, message: MESSAGE_ENVOI_ECHOUE }
   }
 

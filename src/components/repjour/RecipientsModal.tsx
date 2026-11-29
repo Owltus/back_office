@@ -17,6 +17,7 @@ import type {
   RecipientsService,
   RecipientType,
 } from '#/lib/repjour/services/recipients.ts'
+import { log } from '#/lib/log.ts'
 
 interface Props {
   open: boolean
@@ -122,7 +123,7 @@ export function RecipientsModal({
       notify('Destinataire ajouté', 'success')
       load()
     } catch (err) {
-      console.error('Écriture du destinataire échouée :', err)
+      log.error('repjour', 'Écriture du destinataire échouée :', err)
       notify("Une erreur s'est produite. Réessaie.", 'error')
     }
   }
@@ -149,7 +150,7 @@ export function RecipientsModal({
       notify('Mis à jour', 'success')
       load()
     } catch (err) {
-      console.error('Écriture du destinataire échouée :', err)
+      log.error('repjour', 'Écriture du destinataire échouée :', err)
       notify("Une erreur s'est produite. Réessaie.", 'error')
     }
   }
@@ -177,7 +178,9 @@ export function RecipientsModal({
           <Input
             type="email"
             value={editForm.email}
-            onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+            onChange={(e) =>
+              setEditForm({ ...editForm, email: e.target.value })
+            }
             placeholder="Email"
             className="h-8 text-sm"
           />

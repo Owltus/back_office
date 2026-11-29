@@ -12,6 +12,7 @@ import { fmt } from '#/lib/repjour/format.ts'
 import type { MonthBudget } from '#/lib/repjour/types.ts'
 import { Input } from '#/components/ui/input.tsx'
 import { Button } from '#/components/ui/button.tsx'
+import { log } from '#/lib/log.ts'
 
 /*
  * Onglet « Budget » de la gestion — porté de la source BudgetContent.
@@ -91,7 +92,7 @@ export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
         }
       })
       .catch((err) => {
-        console.error('[repjour] chargement des années budget échoué', err)
+        log.error('repjour', 'chargement des années budget échoué', err)
         setYears([currentYear])
       })
   }, [])
@@ -105,7 +106,7 @@ export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
         setBudgets(mergeBudgets(year, data))
       })
       .catch((err) => {
-        console.error('[repjour] chargement du budget annuel échoué', err)
+        log.error('repjour', 'chargement du budget annuel échoué', err)
         setBudgets([])
         setLoadError(err instanceof Error ? err.message : 'Lecture impossible')
       })

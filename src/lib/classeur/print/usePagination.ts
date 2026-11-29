@@ -11,6 +11,7 @@ import {
 } from '#/lib/classeur/print/assainir.ts'
 import { paginate } from '#/lib/classeur/print/paginate.ts'
 import type { PageData } from '#/lib/classeur/print/paginate.ts'
+import { log } from '#/lib/log.ts'
 
 export type { PageData }
 
@@ -91,8 +92,9 @@ export function usePagination(
             // Une mesure qui lève ne laisse jamais le marqueur « en
             // cours » posé (impression bloquée sans fin, sans un mot) :
             // le document est rendu d'un seul bloc, et on le dit.
-            console.error(
-              '[classeur] Pagination impossible : document rendu d’un seul bloc.',
+            log.error(
+              'classeur',
+              'Pagination impossible : document rendu d’un seul bloc.',
               err,
             )
             pageData = [{ html: node.innerHTML }]
@@ -133,8 +135,9 @@ export function waitForMermaid(
   return new Promise((resolve) => {
     const minuteur = setTimeout(() => {
       observer.disconnect()
-      console.warn(
-        `[classeur] Schéma Mermaid toujours en cours de rendu après ${String(maxMs)} ms : pagination avec ce qui est rendu.`,
+      log.warn(
+        'classeur',
+        `Schéma Mermaid toujours en cours de rendu après ${String(maxMs)} ms : pagination avec ce qui est rendu.`,
       )
       resolve()
     }, maxMs)

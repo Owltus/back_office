@@ -26,7 +26,6 @@ import {
   fetchDailyAgg,
   fetchExternalsRange,
   fetchServiceDates,
-  PDJ_DATES_KEY,
 } from '#/lib/pdj/service.ts'
 import { aggregatePdjMonthly, yearsFromDates } from '#/lib/pdj/analytics.ts'
 import { computeAggDailyTotals } from '#/lib/pdj/amounts.ts'
@@ -34,6 +33,7 @@ import { cardPricesByDate } from '#/lib/pdj/pricing.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
 import { fmtInt } from '#/lib/format/index.ts'
 import { MONTHS_LABELS, MONTHS_SHORT } from '#/lib/repjour/constants.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
 
 /*
  * Vue analytique PDJ — gabarit calqué sur repjour/AnalytiqueBoard.
@@ -56,7 +56,7 @@ export function PdjAnalytiqueBoard() {
   // Années disponibles (dérivées des jours de service en base). Clé partagée
   // avec le board PDJ et le board rapro ; l'import invalide le préfixe ['pdj'].
   const { data: dates = [] } = useQuery({
-    queryKey: PDJ_DATES_KEY,
+    queryKey: pdjKeys.dates(),
     queryFn: fetchServiceDates,
     staleTime: 5 * 60_000,
   })
@@ -68,7 +68,7 @@ export function PdjAnalytiqueBoard() {
   // Lignes AGRÉGÉES de l'année (vue pdj_daily_agg) → agrégation mensuelle. Cache
   // par année (retour instantané, partagé avec la vue « mois »).
   const { data: rows = [], isPending: loading } = useQuery({
-    queryKey: ['pdj', 'analytics', year],
+    queryKey: pdjKeys.analytics(year),
     queryFn: () => fetchDailyAgg(`${year}-01-01`, `${year}-12-31`),
   })
 
@@ -77,7 +77,7 @@ export function PdjAnalytiqueBoard() {
   // inclus, lui, vient de la recette que le PMS a facturée CE jour-là (colonne
   // `revenue_ttc` de la vue), remises comprises.
   const { data: addonRows = [] } = useQuery({
-    queryKey: ['pdj', 'addon-all'],
+    queryKey: pdjKeys.addonAll(),
     queryFn: fetchAllAddonProduction,
     /*
      * ⚠ MÊMES réglages que `BreakfastBoard.tsx` et `DayCrossSummary.tsx`, et ce
@@ -102,7 +102,7 @@ export function PdjAnalytiqueBoard() {
   // Externes de l'année (bouton « Externe » du board) : s'additionnent au PDJ
   // Extra du jour, comptes ET CA. Quelques lignes au plus (pas de pagination).
   const { data: externalsRows = [] } = useQuery({
-    queryKey: ['pdj', 'externals', year],
+    queryKey: pdjKeys.externals(year),
     queryFn: () => fetchExternalsRange(`${year}-01-01`, `${year}-12-31`),
   })
   const externalsByDate = useMemo(() => {
@@ -280,7 +280,7 @@ export function PdjAnalytiqueBoard() {
               souris uniquement. */}
           <AddonImportButton
             onImported={() =>
-              queryClient.invalidateQueries({ queryKey: ['pdj'] })
+              queryClient.invalidateQueries({ queryKey: pdjKeys.all })
             }
           />
           {/* enlargeOnNarrow={false} : ce groupe n'est JAMAIS montré sur écran

@@ -78,7 +78,6 @@ import {
   fetchExternalsCount,
   fetchServiceDates,
   importAddonProduction,
-  PDJ_DATES_KEY,
   importRows,
   purgeOldGuestNames,
   SaisieNonRetireeError,
@@ -87,6 +86,7 @@ import {
   setServed,
 } from '#/lib/pdj/service.ts'
 import type { AddonProductionDbRow, PdjDayRow } from '#/lib/pdj/service.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
 import { canEditPdjDay } from '#/lib/pdj/editability.ts'
 import { breakfastServiceDate, parseAddonProduction } from '#/lib/pdj/addon.ts'
 import { computeAggBenchmarks } from '#/lib/pdj/amounts.ts'
@@ -97,6 +97,7 @@ import { fileTooLarge, MAX_CSV_BYTES } from '#/lib/shared/files.ts'
 import { computePdjCA } from '#/lib/pdj/breakdown.ts'
 import { autoModeTargets } from '#/lib/pdj/automode.ts'
 import { fmtEur, fmtInt, fmtPctInt } from '#/lib/format/index.ts'
+import { log } from '#/lib/log.ts'
 
 /* --------------------------------------------------------------------------
  * Petit-déjeuner (PDJ) — portage de l'app "Breakfast Tracker", désormais
@@ -266,7 +267,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // avec l'analytique PDJ et le board rapro ; ne change qu'à l'import, qui
   // invalide le préfixe ['pdj'] → 5 min de fraîcheur suffisent.
   const { data: dates = [] } = useQuery({
-    queryKey: PDJ_DATES_KEY,
+    queryKey: pdjKeys.dates(),
     queryFn: fetchServiceDates,
     staleTime: 5 * 60_000,
   })
@@ -310,12 +311,12 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
         // Rien d'anonymisé (0 ligne) → aucune vue à rafraîchir.
         .then((n) =>
           n > 0
-            ? queryClient.invalidateQueries({ queryKey: ['pdj', 'day'] })
+            ? queryClient.invalidateQueries({ queryKey: pdjKeys.dayAll() })
             : undefined,
         )
         .catch((err) => {
           purgeGate.release(yesterday)
-          console.error('[pdj] purge RGPD échouée', err)
+          log.error('pdj', 'purge RGPD échouée', err)
         })
     }, 3_000)
     return () => {
@@ -332,7 +333,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // les deux. `enabled` est toujours vrai (selectedDate a une valeur par défaut :
   // aujourd'hui) → pas de squelette éternel.
   const { data: dayRows, isPending } = useQuery({
-    queryKey: ['pdj', 'day', selectedDate],
+    queryKey: pdjKeys.day(selectedDate),
     queryFn: () => fetchDay(selectedDate),
     enabled: !!selectedDate,
   })
@@ -401,7 +402,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
         if (autoRunningRef.current) return
         pdjLastResyncRef.current = Date.now()
         void queryClient.invalidateQueries({
-          queryKey: ['pdj', 'day', selectedDate],
+          queryKey: pdjKeys.day(selectedDate),
         })
       }, delai)
     }
@@ -441,7 +442,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // sans être logés à l'hôtel. Requête indépendante des lignes chambre — le
   // compteur existe même sur un jour sans In-House. Défaut 0 (aucune ligne).
   const { data: externalsCount = 0 } = useQuery({
-    queryKey: ['pdj', 'externals', selectedDate],
+    queryKey: pdjKeys.externals(selectedDate),
     queryFn: () => fetchExternalsCount(selectedDate),
     enabled: !!selectedDate,
   })
@@ -460,11 +461,11 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
     (n: number) => {
       if (!dayEditable || !selectedDate) return
       const next = Math.max(0, n)
-      queryClient.setQueryData(['pdj', 'externals', selectedDate], next)
+      queryClient.setQueryData(pdjKeys.externals(selectedDate), next)
       setExternalsCount(selectedDate, next).catch((err) => {
-        console.error('[pdj] externes : enregistrement échoué', err)
+        log.error('pdj', 'externes : enregistrement échoué', err)
         void queryClient.invalidateQueries({
-          queryKey: ['pdj', 'externals', selectedDate],
+          queryKey: pdjKeys.externals(selectedDate),
         })
         flashAuto(
           'Enregistrement refusé : jour hors fenêtre ou droit insuffisant.',
@@ -478,7 +479,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // Tarifs unitaires par code, DÉTECTÉS dans l'Addon (dynamique, rien en dur ;
   // cf. tarif.ts). Chargé une fois, mis en cache (partagé avec la fiche financière).
   const { data: allAddon } = useQuery({
-    queryKey: ['pdj', 'addon-all'],
+    queryKey: pdjKeys.addonAll(),
     queryFn: fetchAllAddonProduction,
     // MÊMES réglages que `DayCrossSummary.tsx` pour la MÊME clé. Sans ça, la
     // fraîcheur la plus courte l'emportait : ouvrir /pdj ramenait la clé à
@@ -506,7 +507,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // Clé PARTAGÉE avec le seuil de rupture de PdjAnalytiqueMoisBoard : même
   // lecture (toute la vue), un seul scan en cache au lieu de deux (audit 2026-09-06).
   const { data: aggAll, isPending: aggPending } = useQuery({
-    queryKey: ['pdj', 'analytics', 'all-history'],
+    queryKey: pdjKeys.analyticsAllHistory(),
     queryFn: () => fetchDailyAgg('2000-01-01', '2100-12-31'),
     // Une heure au lieu de cinq minutes (audit du 2026-09-20). Ce sont des
     // MOYENNES sur tout l'historique : une journée de plus ne les déplace pas
@@ -533,7 +534,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // Facturation du PMS pour le jour affiché : c'est elle qui fait le chiffre
   // d'affaires. Lecture légère (au plus trois lignes, une par code).
   const { data: dayAddon } = useQuery({
-    queryKey: ['pdj', 'addon-day', selectedDate],
+    queryKey: pdjKeys.addonDay(selectedDate),
     queryFn: () => fetchAddonProduction(selectedDate),
     enabled: !!selectedDate,
   })
@@ -786,7 +787,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
           await importRows(result.rows)
           imported = true
           if (result.ignored.length > 0)
-            console.warn('[pdj] fichiers ignorés à l’import', result.ignored)
+            log.warn('pdj', 'fichiers ignorés à l’import', result.ignored)
           // Jour le plus pertinent du lot In-House : aujourd'hui s'il en fait
           // partie, sinon le jour importé le plus récent.
           targetDate = result.dates.includes(today) ? today : result.dates[0]
@@ -831,7 +832,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
         }
       }
 
-      await queryClient.invalidateQueries({ queryKey: ['pdj'] })
+      await queryClient.invalidateQueries({ queryKey: pdjKeys.all })
       if (targetDate) setSelectedDate(targetDate)
 
       if (nonCsv > 0) {
@@ -871,26 +872,24 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
       const currentOffert =
         dayRows?.find((r) => r.room === room)?.breakfasts_offert ?? 0
       const offert = Math.min(currentOffert, n)
-      queryClient.setQueryData<PdjDayRow[]>(
-        ['pdj', 'day', selectedDate],
-        (old) =>
-          old?.map((r) =>
-            r.room === room
-              ? {
-                  ...r,
-                  breakfasts_served: n,
-                  served: n > 0,
-                  breakfasts_offert: offert,
-                }
-              : r,
-          ),
+      queryClient.setQueryData<PdjDayRow[]>(pdjKeys.day(selectedDate), (old) =>
+        old?.map((r) =>
+          r.room === room
+            ? {
+                ...r,
+                breakfasts_served: n,
+                served: n > 0,
+                breakfasts_offert: offert,
+              }
+            : r,
+        ),
       )
       setServed(selectedDate, room, n, offert).catch((err) => {
-        console.error('[pdj] enregistrement de la consommation échoué', err)
+        log.error('pdj', 'enregistrement de la consommation échoué', err)
         // Resynchronise (annule la coche optimiste) ET explique le revert, sinon
         // la case « rebondirait » sans raison visible (rejet RLS silencieux).
         void queryClient.invalidateQueries({
-          queryKey: ['pdj', 'day', selectedDate],
+          queryKey: pdjKeys.day(selectedDate),
         })
         flashAuto(
           'Enregistrement refusé : jour hors fenêtre ou droit insuffisant.',
@@ -910,24 +909,22 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
       if (!dayEditable || !selectedDate) return
       const current = dayRows?.find((r) => r.room === room)
       const served = Math.max(current?.breakfasts_served ?? 0, n)
-      queryClient.setQueryData<PdjDayRow[]>(
-        ['pdj', 'day', selectedDate],
-        (old) =>
-          old?.map((r) =>
-            r.room === room
-              ? {
-                  ...r,
-                  breakfasts_served: served,
-                  served: served > 0,
-                  breakfasts_offert: n,
-                }
-              : r,
-          ),
+      queryClient.setQueryData<PdjDayRow[]>(pdjKeys.day(selectedDate), (old) =>
+        old?.map((r) =>
+          r.room === room
+            ? {
+                ...r,
+                breakfasts_served: served,
+                served: served > 0,
+                breakfasts_offert: n,
+              }
+            : r,
+        ),
       )
       setServed(selectedDate, room, served, n).catch((err) => {
-        console.error('[pdj] marquage « offert » échoué', err)
+        log.error('pdj', 'marquage « offert » échoué', err)
         void queryClient.invalidateQueries({
-          queryKey: ['pdj', 'day', selectedDate],
+          queryKey: pdjKeys.day(selectedDate),
         })
         flashAuto(
           'Enregistrement refusé : jour hors fenêtre ou droit insuffisant.',
@@ -967,7 +964,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
       const delay = i * perStep + Math.random() * perStep
       const id = setTimeout(() => {
         queryClient.setQueryData<PdjDayRow[]>(
-          ['pdj', 'day', selectedDate],
+          pdjKeys.day(selectedDate),
           (old) =>
             old?.map((r) =>
               r.room === t.room
@@ -1003,10 +1000,10 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
     void Promise.all(
       targets.map((t) => setServed(selectedDate, t.room, t.served, 0)),
     ).catch((err) => {
-      console.error('[pdj] automode : écriture échouée', err)
+      log.error('pdj', 'automode : écriture échouée', err)
       clearAutoTimers()
       void queryClient.invalidateQueries({
-        queryKey: ['pdj', 'day', selectedDate],
+        queryKey: pdjKeys.day(selectedDate),
       })
     })
   }, [dayEditable, selectedDate, dayRows, queryClient, clearAutoTimers])
@@ -1030,7 +1027,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
       if (!dayEditable || !selectedDate) return
       const included = kind === 'inclus' ? n : 0
       queryClient.setQueryData<PdjDayRow[]>(
-        ['pdj', 'day', selectedDate],
+        pdjKeys.day(selectedDate),
         (old) => {
           const list = old ?? []
           if (n <= 0) {
@@ -1087,12 +1084,12 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
         },
       )
       setManualServe(selectedDate, room, n, kind).catch((err) => {
-        console.error('[pdj] saisie manuelle échouée', err)
+        log.error('pdj', 'saisie manuelle échouée', err)
         // Resynchronise ET explique le retour arrière (même règle que la
         // coche) : une suppression refusée par la RLS ne lève plus en silence
         // (0 ligne → erreur, cf. setManualServe), la case revient avec un mot.
         void queryClient.invalidateQueries({
-          queryKey: ['pdj', 'day', selectedDate],
+          queryKey: pdjKeys.day(selectedDate),
         })
         // Retrait : « refusée » SEULEMENT si la ligne est toujours là
         // (SaisieNonRetireeError) ; déjà retirée par un collègue = succès côté
@@ -1136,12 +1133,12 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
         () => deleteAddonProductionDay(selectedDate),
       )
       if (resultat.etat === 'aucune') {
-        console.error(resultat.erreur)
+        log.error('pdj', resultat.erreur)
         setError(
           "Suppression impossible : aucune donnée de ce jour n'a été supprimée. Réessayez.",
         )
       } else if (resultat.etat === 'partielle') {
-        console.error(resultat.erreur)
+        log.error('pdj', resultat.erreur)
         setError(
           "Suppression partielle : les données In-House de ce jour sont supprimées, celles d'Addon Production ne le sont pas. Signalez-le à un administrateur.",
         )
@@ -1149,7 +1146,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
     } finally {
       // Toujours relire la base, succès comme échec partiel : l'écran doit refléter
       // ce qui a réellement été supprimé.
-      await queryClient.invalidateQueries({ queryKey: ['pdj'] })
+      await queryClient.invalidateQueries({ queryKey: pdjKeys.all })
       deletingRef.current = false
       setDeleting(false)
     }
