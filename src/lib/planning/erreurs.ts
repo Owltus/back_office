@@ -3,7 +3,16 @@
  * le message brut d'une erreur de la base (tables, contraintes), SAUF pour
  * nos codes propres PL400 / PL409 / PL423, dont le message est écrit en
  * clair par la migration 20261027110000 pour être montré tel quel.
+ *
+ * Le moteur commun est dans `#/lib/errors.ts` ; ce domaine ajoute ses codes
+ * propres, ses messages de doublon et le suffixe des écritures partielles.
  */
+
+import {
+  codeErreurBase,
+  messageErreur as messageErreurCommun,
+  type RegleErreur,
+} from '#/lib/errors.ts'
 
 interface ErreurPostgres {
   code?: string
@@ -13,9 +22,7 @@ interface ErreurPostgres {
 const CODES_EN_CLAIR = new Set(['PL400', 'PL409', 'PL423'])
 
 export function codeErreur(err: unknown): string | undefined {
-  return typeof err === 'object' && err !== null
-    ? (err as ErreurPostgres).code
-    : undefined
+  return codeErreurBase(err)
 }
 
 /** L'indice joint par la base à un refus (`hint`), qui dit ce que l'écran
@@ -37,23 +44,9 @@ export function partielle(err: unknown): unknown {
 const PARTIELLE =
   ' Une partie a pu être enregistrée : votre saisie est gardée, vérifiez puis enregistrez à nouveau.'
 
-export function messageErreur(
-  err: unknown,
-  action = 'Opération impossible',
-): string {
-  const m = messageSimple(err, action)
-  return typeof err === 'object' &&
-    err !== null &&
-    (err as { partielle?: boolean }).partielle
-    ? `${m}${PARTIELLE}`
-    : m
-}
-
-function messageSimple(err: unknown, action: string): string {
+/** Messages propres au Planning, lus après le refus de droits. */
+function parCodePlanning(err: unknown, action: string): string | null {
   const code = codeErreur(err)
-  if (code === '42501') {
-    return `${action} : vos droits sur la page Planning ne le permettent pas.`
-  }
   if (code && CODES_EN_CLAIR.has(code)) {
     const message = (err as ErreurPostgres).message
     if (message) return message
@@ -70,14 +63,25 @@ function messageSimple(err: unknown, action: string): string {
       return `${action} : cette personne a déjà un shift ce jour-là, un seul par jour.`
     return `${action} : cet élément existe déjà.`
   }
-  if (typeof code === 'string' && code !== '') {
-    if (code.startsWith('23') || code.startsWith('22')) {
-      return `${action} : la base a refusé ces données.`
-    }
-    return `${action}. Réessayez dans un instant.`
-  }
-  const detail = err instanceof Error ? err.message : null
-  return detail ? `${action} : ${detail}` : `${action}.`
+  return null
+}
+
+const REGLE_PLANNING: RegleErreur = {
+  droits: (action) =>
+    `${action} : vos droits sur la page Planning ne le permettent pas.`,
+  parCode: parCodePlanning,
+}
+
+export function messageErreur(
+  err: unknown,
+  action = 'Opération impossible',
+): string {
+  const m = messageErreurCommun(err, action, REGLE_PLANNING)
+  return typeof err === 'object' &&
+    err !== null &&
+    (err as { partielle?: boolean }).partielle
+    ? `${m}${PARTIELLE}`
+    : m
 }
 
 /** Refus de la base levé pour une écriture qui n'a touché aucune ligne

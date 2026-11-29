@@ -1,6 +1,40 @@
 import { describe, expect, it } from 'vitest'
 
-import { errorMessage } from '#/lib/errors.ts'
+import { errorMessage, messageErreur } from '#/lib/errors.ts'
+
+describe('messageErreur (moteur commun)', () => {
+  const regle = {
+    droits: (action: string) => `${action} : droits refusés.`,
+  }
+
+  it('applique la phrase de droits du domaine pour un 42501', () => {
+    expect(messageErreur({ code: '42501' }, 'Envoi', regle)).toBe(
+      'Envoi : droits refusés.',
+    )
+  })
+
+  it('une règle de domaine passe avant les familles de codes', () => {
+    const avecCode = {
+      ...regle,
+      parCode: (err: unknown) =>
+        (err as { code?: string }).code === '23505' ? 'Propre.' : null,
+    }
+    expect(messageErreur({ code: '23505' }, 'Envoi', avecCode)).toBe('Propre.')
+    expect(messageErreur({ code: '23514' }, 'Envoi', avecCode)).toBe(
+      'Envoi : la base a refusé ces données.',
+    )
+  })
+
+  it("n'expose jamais le message brut d'une erreur de la base", () => {
+    expect(
+      messageErreur(
+        { code: 'P0001', message: 'table secrète' },
+        'Envoi',
+        regle,
+      ),
+    ).toBe('Envoi. Réessayez dans un instant.')
+  })
+})
 
 describe('errorMessage', () => {
   it("lit le message d'une Error", () => {

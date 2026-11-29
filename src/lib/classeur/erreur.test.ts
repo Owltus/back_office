@@ -28,4 +28,23 @@ describe('messageErreur', () => {
     ).toBe('Export impossible : Failed to fetch')
     expect(messageErreur(null)).toBe('Opération impossible.')
   })
+
+  // Messages figés tels qu'ils sortaient avant le module commun (errors.ts).
+  it('fige les phrases par famille de code', () => {
+    expect(messageErreur({ code: '42501' }, 'Suppression impossible')).toBe(
+      'Modification refusée : vos droits sur la page Classeur ne le permettent pas.',
+    )
+    expect(messageErreur({ code: '23505' }, 'Création impossible')).toBe(
+      'Création impossible : cet élément existe déjà.',
+    )
+    expect(messageErreur({ code: '22P02' }, 'Création impossible')).toBe(
+      'Création impossible : la base a refusé ces données.',
+    )
+    expect(messageErreur({ code: 'PGRST116' }, 'Création impossible')).toBe(
+      'Création impossible. Réessayez dans un instant.',
+    )
+    expect(messageErreur({ code: '' }, 'Création impossible')).toBe(
+      'Création impossible.',
+    )
+  })
 })
