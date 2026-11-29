@@ -10,12 +10,13 @@ import { DENOM_SVG } from '#/assets/euros/index.ts'
 import { Input } from '#/components/ui/input.tsx'
 import { ECART_LABELS, EPSILON } from '#/lib/caisse/constants.ts'
 import type { DENOMINATIONS } from '#/lib/caisse/constants.ts'
+import { fmtEcartBare, fmtEurCent, fmtEurInt } from '#/lib/caisse/format.ts'
 import {
-  fmtEcartBare,
-  fmtEur,
-  fmtEurInt,
-} from '#/lib/caisse/format.ts'
-import { amountText, amountValue, countValue, sanitizeAmount } from '#/lib/caisse/input.ts'
+  amountText,
+  amountValue,
+  countValue,
+  sanitizeAmount,
+} from '#/lib/caisse/input.ts'
 import type { Caution, EcartKey } from '#/lib/caisse/types.ts'
 import { cn } from '#/lib/utils.ts'
 
@@ -100,9 +101,9 @@ export function MoneyInput({
       </span>
       {/* Impression tactile : le rendu papier d'un <input> désactivé est trop
           peu fiable selon le navigateur — texte brut à la place, formaté
-          exactement comme le PDF jsPDF (même fonction fmtEur). */}
+          exactement comme le PDF jsPDF (même fonction fmtEurCent). */}
       <span className="caisse-print-value hidden print:block">
-        {fmtEur(value)}
+        {fmtEurCent(value)}
       </span>
     </div>
   )
@@ -141,9 +142,7 @@ export function CountInput({
         className="h-6 w-4/5 px-1 text-center text-sm tabular-nums print:hidden"
       />
       {/* Impression tactile : même raison que MoneyInput ci-dessus. */}
-      <span className="caisse-print-count hidden print:block">
-        × {value}
-      </span>
+      <span className="caisse-print-count hidden print:block">× {value}</span>
     </>
   )
 }
@@ -255,7 +254,7 @@ export function EcartsRow({
               'px-3 py-1.5 text-right tabular-nums',
               zero ? 'text-emerald-500' : 'text-destructive',
             )}
-            title={`Attendu ${fmtEur(expectedOf(c))}`}
+            title={`Attendu ${fmtEurCent(expectedOf(c))}`}
           >
             {fmtEcartBare(v)}
             <span className="max-sm:hidden"> €</span>
@@ -335,7 +334,7 @@ export function DenomCell({
           )}
         >
           {denom.value < 1
-            ? fmtEur(denom.value * count)
+            ? fmtEurCent(denom.value * count)
             : fmtEurInt(denom.value * count)}
         </span>
       </div>
@@ -405,7 +404,7 @@ export function CautionRow({
       </span>
       <span className="whitespace-nowrap border-l border-border/60 pl-4">
         <span className="inline-flex items-center rounded-md bg-indigo-500/10 px-2 py-0.5 tabular-nums font-semibold text-indigo-600 dark:text-indigo-400">
-          {fmtEur(caution.amount)}
+          {fmtEurCent(caution.amount)}
         </span>
       </span>
       <span className="min-w-0 truncate border-l border-border/60 pl-4 text-sm text-muted-foreground">

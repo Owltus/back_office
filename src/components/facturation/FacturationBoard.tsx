@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@tanstack/react-store'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 import {
   AlertTriangle,
   FileText,
@@ -102,12 +103,6 @@ import { cn } from '#/lib/utils.ts'
  * (TanStack Query) et fusionnés avec la graine client ; l'apprentissage se fait au
  * tamponnage. Les libs lourdes sont chargées par import() dynamique.
  */
-
-function todayIso(): string {
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
 
 /** Indice émetteur pour la détection : reconnaît l'émetteur dans le texte, puis fournit son
  *  PRIOR (uniquement si le modèle est assez MÛR — filtre prudent) et sa DENYLIST (toujours,
@@ -351,7 +346,7 @@ export function FacturationBoard() {
       learned: false,
       comment: '',
       invoiceDate: '',
-      processedDate: todayIso(),
+      processedDate: toIsoDate(new Date()),
       error: null,
     }))
     addInvoices(created)

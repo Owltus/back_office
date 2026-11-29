@@ -20,6 +20,7 @@
 // 80 chambres réparties sur 6 étages (les chambres vides restent affichées).
 // Inventaire remonté dans un module partagé (réutilisé par le Rapprochement).
 import { ALL_ROOMS } from '#/lib/hotel/rooms.ts'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 
 export { ALL_ROOMS }
 
@@ -107,15 +108,6 @@ export function dateFromFilename(filename: string): Date | null {
     Number(s.slice(4, 6)) - 1,
     Number(s.slice(6, 8)),
   )
-}
-
-// 'YYYY-MM-DD' à partir des composantes LOCALES d'une Date (Europe/Paris côté
-// réception) — sert de clé `service_date` et de comparaison RGPD.
-export function localDateStr(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
 }
 
 // '24-04-2026 02:54 PM' → '2026-04-24' (date seule, heure écartée). null sinon.
@@ -396,13 +388,13 @@ export function csvToDbRowsDetail(
       'Date non extractible du nom de fichier : un export « In-House Guests _YYYYMMDD… » est attendu.',
     )
   }
-  const serviceDate = localDateStr(date)
+  const serviceDate = toIsoDate(date)
   // Fenêtre de conservation du nom : aujourd'hui ou la veille.
   const now = new Date()
   const yesterday = new Date(now)
   yesterday.setDate(now.getDate() - 1)
   const keepName =
-    serviceDate === localDateStr(now) || serviceDate === localDateStr(yesterday)
+    serviceDate === toIsoDate(now) || serviceDate === toIsoDate(yesterday)
 
   const { rows, ecartees } = parseGuestRowsDetail(content, serviceDate)
   const dbRows = rows.map((r): DbPdjRow => ({

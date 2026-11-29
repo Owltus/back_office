@@ -97,7 +97,7 @@ import {
   effectiveFundTarget,
   isCautionActiveOn,
 } from '#/lib/caisse/cautions.ts'
-import { fmtEcart, fmtEur, fmtEurInt } from '#/lib/caisse/format.ts'
+import { fmtEcart, fmtEurCent, fmtEurInt } from '#/lib/caisse/format.ts'
 import {
   DENOMINATIONS,
   ECART_LABELS,
@@ -129,11 +129,11 @@ import {
 } from '#/lib/caisse/editability.ts'
 import {
   currentSlot,
-  dateStr,
   resolveDisplaySlot,
   slotKey,
   stepSlot,
 } from '#/lib/caisse/periode.ts'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 import { fetchOldestServiceDate } from '#/lib/pdj/service.ts'
 import { ALL_ROOMS } from '#/lib/hotel/rooms.ts'
 import type {
@@ -619,8 +619,8 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       title: `${ECART_LABELS[c]} : ${fmtEcart(gap)}`,
       detail:
         gap > 0
-          ? `Il manque ${fmtEur(Math.abs(gap))} par rapport au montant attendu.`
-          : `Il y a ${fmtEur(Math.abs(gap))} de trop par rapport au montant attendu.`,
+          ? `Il manque ${fmtEurCent(Math.abs(gap))} par rapport au montant attendu.`
+          : `Il y a ${fmtEurCent(Math.abs(gap))} de trop par rapport au montant attendu.`,
     })
   }
   if (Math.abs(fEcart) >= EPSILON) {
@@ -635,8 +635,8 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       detail: !hasCountedFund(form)
         ? `Le fond n'a pas été compté. Il devrait être à ${targetLabel}.`
         : fEcart > 0
-          ? `Le fond compté dépasse de ${fmtEur(Math.abs(fEcart))} le niveau normal (${targetLabel}).`
-          : `Il manque ${fmtEur(Math.abs(fEcart))} dans le fond (${targetLabel} attendus).`,
+          ? `Le fond compté dépasse de ${fmtEurCent(Math.abs(fEcart))} le niveau normal (${targetLabel}).`
+          : `Il manque ${fmtEurCent(Math.abs(fEcart))} dans le fond (${targetLabel} attendus).`,
     })
   }
   // Un écart sans commentaire est la seule anomalie invisible ailleurs : on invite
@@ -768,12 +768,12 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
     // remboursement, lui, est toujours horodaté à aujourd'hui réel — une
     // caution future violerait la contrainte refunded_date >= taken_date au
     // premier remboursement). Comparaison à la vraie date calendaire du jour
-    // (`dateStr(now)`), PAS à `currentSlot(now).date` : il suit le rattachement de
+    // (`toIsoDate(now)`), PAS à `currentSlot(now).date` : il suit le rattachement de
     // shift (la nuit 02h-12h reste datée la veille) et retarde d'un jour tant
     // qu'on est le matin — même quand le shift affiché a déjà avancé sur
     // aujourd'hui (nuit de la veille déjà clôturée). Comparer à la date du shift
     // rejetait alors à tort une caution prise sur le matin du jour même.
-    if (selectedDate > dateStr(now)) {
+    if (selectedDate > toIsoDate(now)) {
       setError('Impossible de prendre une caution à une date future.')
       return
     }
@@ -793,7 +793,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
     // Vraie date calendaire (comme la garde-fou de création, cf. handleSubmitCaution) :
     // la date du shift retarde d'un jour tant qu'on est le matin et que la nuit de la
     // veille n'est pas close.
-    refundCaution(id, dateStr(now))
+    refundCaution(id, toIsoDate(now))
       .then(invalidateCautions)
       .catch((err) =>
         setError(`Remboursement refusé ou échoué : ${errorMessage(err)}`),
@@ -816,7 +816,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
     // Miroir exact de la RLS (caisse_cautions_delete_ecriture_same_day.sql) :
     // gestion à tout moment, écriture SEULEMENT le jour même de la prise.
     const target = cautions.find((c) => c.id === confirmDeleteCautionId)
-    if (!target || !(isGestion || target.takenDate === dateStr(now))) return
+    if (!target || !(isGestion || target.takenDate === toIsoDate(now))) return
     const id = confirmDeleteCautionId
     setConfirmDeleteCautionId(null)
     deleteCaution(id)
@@ -1239,7 +1239,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
                     : 'text-destructive',
                 )}
               >
-                {fmtEur(total)} ({fmtEcart(fEcart)})
+                {fmtEurCent(total)} ({fmtEcart(fEcart)})
               </span>
             </div>
           </div>
@@ -1287,7 +1287,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
                   // caution plus ancienne « court » déjà sur plusieurs feuilles,
                   // potentiellement closes ; au-delà, seule la gestion supprime.
                   const canDelete =
-                    hasActions && (isGestion || c.takenDate === dateStr(now))
+                    hasActions && (isGestion || c.takenDate === toIsoDate(now))
                   // Descripteurs d'action UNIQUES, rendus ensuite par DEUX menus
                   // distincts (clic droit ET bouton ⋮ visible) : le clic droit
                   // reste le réflexe souris/desktop, le bouton est l'équivalent
@@ -1521,7 +1521,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         title="Rembourser cette caution ?"
         description={
           cautionToRefund
-            ? `Chambre ${cautionToRefund.room} — ${fmtEur(cautionToRefund.amount)}. Le fond de caisse attendu cesse aussitôt d'en tenir compte.`
+            ? `Chambre ${cautionToRefund.room} — ${fmtEurCent(cautionToRefund.amount)}. Le fond de caisse attendu cesse aussitôt d'en tenir compte.`
             : undefined
         }
         confirmLabel="Rembourser"
@@ -1536,7 +1536,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         title="Supprimer cette caution ?"
         description={
           (cautionToDelete
-            ? `Chambre ${cautionToDelete.room} — ${fmtEur(cautionToDelete.amount)}. `
+            ? `Chambre ${cautionToDelete.room} — ${fmtEurCent(cautionToDelete.amount)}. `
             : '') +
           'Réservé à la correction d’une erreur de saisie — pour une caution normalement rendue, utilisez plutôt « Rembourser ».'
         }
@@ -1553,7 +1553,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
         title="Remettre cette caution en cours ?"
         description={
           cautionToReactivate
-            ? `Chambre ${cautionToReactivate.room} — ${fmtEur(cautionToReactivate.amount)}. Annule le remboursement du jour ; le fond de caisse attendu la comptera de nouveau.`
+            ? `Chambre ${cautionToReactivate.room} — ${fmtEurCent(cautionToReactivate.amount)}. Annule le remboursement du jour ; le fond de caisse attendu la comptera de nouveau.`
             : undefined
         }
         confirmLabel="Remettre en cours"

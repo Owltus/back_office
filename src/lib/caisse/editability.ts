@@ -1,7 +1,8 @@
 import { CAISSE_GRACE_DAYS } from '#/lib/permissions/actions.ts'
 import { atLeastLevel } from '#/lib/permissions/levels.ts'
 import type { PageLevel } from '#/lib/permissions/levels.ts'
-import { addDays, dateStr } from '#/lib/caisse/periode.ts'
+import { addDays } from '#/lib/caisse/periode.ts'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 
 /* --------------------------------------------------------------------------
  * Éditabilité d'un jour de caisse (pur : sans React). Même principe que le
@@ -46,5 +47,5 @@ export function canActOnCaisseDay(
  * faisait paraître J-2 modifiable alors que la base refusait chaque sauvegarde.
  */
 export function caisseWindowToday(now: Date): string {
-  return dateStr(now)
+  return toIsoDate(now)
 }

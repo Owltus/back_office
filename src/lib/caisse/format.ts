@@ -12,7 +12,7 @@ const eur = new Intl.NumberFormat('fr-FR', {
 const eur0 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 })
 
 /** Montant en euros, 2 décimales (ex. « 12,50 € »). */
-export const fmtEur = (n: number) => `${eur.format(n)} €`
+export const fmtEurCent = (n: number) => `${eur.format(n)} €`
 /** Montant en euros, entier (ex. « 150 € »). */
 export const fmtEurInt = (n: number) => `${eur0.format(n)} €`
 /** Entier nu, sans symbole (ex. « 12 » — nombre de feuilles). */

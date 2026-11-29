@@ -57,13 +57,9 @@ import { DatePickerButton } from '#/components/form/fields.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { capitalize, cn } from '#/lib/utils.ts'
 import { errorMessage } from '#/lib/errors.ts'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 import { printWithTitle } from '#/lib/print/index.ts'
-import {
-  ALL_ROOMS,
-  localDateStr,
-  mergeCsvFiles,
-  stayKind,
-} from '#/lib/pdj/csv.ts'
+import { ALL_ROOMS, mergeCsvFiles, stayKind } from '#/lib/pdj/csv.ts'
 import type { ManualKind } from '#/lib/pdj/csv.ts'
 import {
   businessDateStr,
@@ -200,7 +196,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // on reste sur la veille, dont le rapport est le dernier disponible. Figé au
   // montage jusqu'au 2026-09-28 : un onglet ouvert la nuit restait sur la veille
   // (fenêtre d'écriture J-3 et purge RGPD décalées d'un jour).
-  const today = useMemo(() => localDateStr(businessNow(now)), [now])
+  const today = useMemo(() => toIsoDate(businessNow(now)), [now])
 
   // Veille (J-1) : borne de conservation RGPD des noms. On garde les noms
   // d'aujourd'hui ET de J-1 (nécessaire au rapprochement parking↔PDJ) ; la purge
@@ -208,7 +204,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   const yesterday = useMemo(() => {
     const d = businessNow(now)
     d.setDate(d.getDate() - 1)
-    return localDateStr(d)
+    return toIsoDate(d)
   }, [now])
 
   // On affiche TOUJOURS le jour courant par défaut (jamais le dernier jour

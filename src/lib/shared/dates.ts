@@ -7,15 +7,36 @@
 
 // Mois avec index vide pour accès direct par numéro (1-12).
 export const MONTHS = [
-  '', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
-  'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
-];
+  '',
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+]
 
 // Mois en majuscules sans index vide (pour les selects 0-11).
 export const MONTHS_LABELS = [
-  'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
-  'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
-];
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
+]
 
 /*
  * Abréviations mensuelles — UNIQUES (ne jamais faire `MONTHS_LABELS[i].slice(0, 3)` :
@@ -25,8 +46,37 @@ export const MONTHS_LABELS = [
  * pour rester distincts.
  */
 export const MONTHS_SHORT = [
-  'Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin',
-  'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc',
-];
+  'Jan',
+  'Fév',
+  'Mar',
+  'Avr',
+  'Mai',
+  'Juin',
+  'Juil',
+  'Aoû',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Déc',
+]
 
-export const DAY_NAMES = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+export const DAY_NAMES = [
+  'dimanche',
+  'lundi',
+  'mardi',
+  'mercredi',
+  'jeudi',
+  'vendredi',
+  'samedi',
+]
+
+/**
+ * Date au format YYYY-MM-DD, à partir des composantes LOCALES de `d` (jamais UTC).
+ * Source unique : facturation, repjour, pdj, caisse et le parseur des paramètres
+ * d'URL ont chacun eu leur copie. Ne pas passer à toLocaleDateString ni Intl.
+ */
+export function toIsoDate(d: Date): string {
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${m}-${day}`
+}

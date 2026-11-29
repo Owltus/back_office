@@ -1,3 +1,5 @@
+import { toIsoDate } from '#/lib/shared/dates.ts'
+
 /*
  * Validation du paramètre `?date=` des routes qui ouvrent un board sur un jour
  * précis (parking, pdj, rapro, caisse).
@@ -14,12 +16,6 @@
  * sur le jour courant. Sur un outil interne, afficher un écran d'erreur parce
  * qu'un lien a été mal copié serait plus pénible qu'utile.
  */
-
-/** Formate une Date en `YYYY-MM-DD` selon le fuseau local. */
-const toIso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate(),
-  ).padStart(2, '0')}`
 
 /*
  * Écrit à la main depuis le 2026-09-21, sans zod.
@@ -48,16 +44,16 @@ export function isValidIsoDate(value: unknown): boolean {
    * la compare à l'entrée — si elles diffèrent, la date n'existait pas.
    */
   const d = new Date(`${value}T00:00:00`)
-  return !Number.isNaN(d.getTime()) && toIso(d) === value
+  return !Number.isNaN(d.getTime()) && toIsoDate(d) === value
 }
 
 /**
  * `validateSearch` des routes à `?date=`. Retourne `{}` — donc le jour courant
  * côté board — dès que la valeur est absente, mal formée ou inexistante.
  */
-export function parseDateSearch(
-  search: Record<string, unknown>,
-): { date?: string } {
+export function parseDateSearch(search: Record<string, unknown>): {
+  date?: string
+} {
   const value = search.date
   return isValidIsoDate(value) ? { date: value as string } : {}
 }

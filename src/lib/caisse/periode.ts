@@ -19,6 +19,7 @@
  */
 
 import type { Shift } from '#/lib/caisse/types.ts'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 
 /** Ordre chronologique des shifts dans une journée. */
 export const SHIFT_ORDER: ReadonlyArray<Shift> = ['matin', 'soir', 'nuit']
@@ -30,24 +31,17 @@ export function slotKey(date: string, shift: Shift): string {
   return `${date}#${SHIFT_ORDER.indexOf(shift)}`
 }
 
-/** Date locale au format 'YYYY-MM-DD'. */
-export function dateStr(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${m}-${day}`
-}
-
 /** 'YYYY-MM-DD' décalé de `delta` jours. */
 export function addDays(date: string, delta: number): string {
   const d = new Date(date + 'T00:00:00')
   d.setDate(d.getDate() + delta)
-  return dateStr(d)
+  return toIsoDate(d)
 }
 
 /** Shift courant + date de rattachement, selon l'heure locale. */
 export function currentSlot(now: Date): { date: string; shift: Shift } {
   const h = now.getHours()
-  const today = dateStr(now)
+  const today = toIsoDate(now)
   if (h >= 12 && h < 21) return { date: today, shift: 'matin' }
   if (h >= 21) return { date: today, shift: 'soir' }
   // 00h–01h59 : soir de la veille (débuté à 21h, il court jusqu'à 02h).

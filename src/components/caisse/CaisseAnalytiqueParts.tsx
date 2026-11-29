@@ -7,7 +7,7 @@ import {
 } from '#/components/analytique/AnalytiqueCards.tsx'
 import { ACCENT } from '#/components/analytique/accents.ts'
 import { Tip } from '#/components/shared/Tip.tsx'
-import { fmtEur, fmtInt } from '#/lib/caisse/format.ts'
+import { fmtEurCent, fmtInt } from '#/lib/caisse/format.ts'
 import type { CaisseSummary } from '#/lib/caisse/analytics.ts'
 import { cn } from '#/lib/utils.ts'
 
@@ -70,20 +70,20 @@ export function CaisseAnalytiqueCards({
         accent={ACCENT.green}
         hint="Somme réellement encaissée, tous moyens de paiement confondus."
         sub={totalSub}
-        value={fmtEur(summary.encaisse)}
+        value={fmtEurCent(summary.encaisse)}
       />
       <StatCard
         label="Espèces"
         accent={ACCENT.cyan}
         hint="Part encaissée en espèces."
-        value={fmtEur(summary.cash)}
+        value={fmtEurCent(summary.cash)}
         sub={shareSub(summary.cash, summary.encaisse)}
       />
       <StatCard
         label="Carte"
         accent={ACCENT.indigo}
         hint="Carte bancaire (TPE) et carte web (Adyen) cumulées."
-        value={fmtEur(carte)}
+        value={fmtEurCent(carte)}
         sub={shareSub(carte, summary.encaisse)}
       />
       <StatCard
@@ -176,20 +176,20 @@ export function CaisseStatCells({
   return (
     <>
       <td className={mode} style={{ color: ACCENT.cyan }}>
-        {fmtEur(stats.cash)}
+        {fmtEurCent(stats.cash)}
       </td>
       <td className={mode} style={{ color: ACCENT.indigo }}>
-        {fmtEur(stats.cb)}
+        {fmtEurCent(stats.cb)}
       </td>
-      <td className={mode}>{fmtEur(stats.cvac)}</td>
+      <td className={mode}>{fmtEurCent(stats.cvac)}</td>
       <td className={mode} style={{ color: ACCENT.indigo }}>
-        {fmtEur(stats.adyen)}
+        {fmtEurCent(stats.adyen)}
       </td>
       <td
         className="whitespace-nowrap px-2 py-2 text-right text-xs font-medium tabular-nums"
         style={{ color: ACCENT.green }}
       >
-        {fmtEur(stats.encaisse)}
+        {fmtEurCent(stats.encaisse)}
       </td>
       <td
         className={cn(

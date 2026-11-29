@@ -14,7 +14,12 @@ import type { jsPDF } from 'jspdf'
 
 import { DENOM_SVG } from '#/assets/euros/index.ts'
 import { openPrintablePdf } from '#/lib/print/openPdf.ts'
-import { computeEcarts, fundEcart, fundTotal, round2 } from '#/lib/caisse/calc.ts'
+import {
+  computeEcarts,
+  fundEcart,
+  fundTotal,
+  round2,
+} from '#/lib/caisse/calc.ts'
 import { fitCommentLines, maxCommentLines } from '#/lib/caisse/commentFit.ts'
 import {
   DENOMINATIONS,
@@ -23,8 +28,13 @@ import {
   SHIFT_LABELS,
   paymentColumns,
 } from '#/lib/caisse/constants.ts'
-import { fmtEcart, fmtEur, fmtEurInt } from '#/lib/caisse/format.ts'
-import type { CaisseSheetInput, Caution, DenomKey, EcartKey } from '#/lib/caisse/types.ts'
+import { fmtEcart, fmtEurCent, fmtEurInt } from '#/lib/caisse/format.ts'
+import type {
+  CaisseSheetInput,
+  Caution,
+  DenomKey,
+  EcartKey,
+} from '#/lib/caisse/types.ts'
 
 /** Couleur DOM d'un écart : vert si équilibré (≈ 0), rouge sinon. */
 function setBalanceColor(pdf: jsPDF, balanced: boolean): void {
@@ -46,7 +56,8 @@ async function loadSvgText(url: string): Promise<string> {
   if (!url.startsWith('data:')) return (await fetch(url)).text()
   const comma = url.indexOf(',')
   const payload = url.slice(comma + 1)
-  if (!url.slice(0, comma).includes(';base64')) return decodeURIComponent(payload)
+  if (!url.slice(0, comma).includes(';base64'))
+    return decodeURIComponent(payload)
   // base64 → octets → texte UTF-8 (robuste si un SVG contient € ou des accents).
   const bytes = Uint8Array.from(atob(payload), (c) => c.charCodeAt(0))
   return new TextDecoder().decode(bytes)
@@ -58,7 +69,9 @@ async function loadSvgText(url: string): Promise<string> {
  * de l'écran (mêmes billets / pièces), pas une reconstitution. Retourne aussi le
  * ratio largeur/hauteur pour préserver les proportions à l'insertion.
  */
-async function rasterizeSvg(url: string): Promise<{ dataUrl: string; ratio: number }> {
+async function rasterizeSvg(
+  url: string,
+): Promise<{ dataUrl: string; ratio: number }> {
   const svgText = await loadSvgText(url)
   const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' })
   const objUrl = URL.createObjectURL(blob)
@@ -107,7 +120,9 @@ function loadDenomImages(): Promise<DenomImages> {
 type JsPdfGState = { GState: new (p: { opacity: number }) => unknown }
 function withOpacity(pdf: jsPDF, opacity: number, draw: () => void): void {
   const set = (o: number) =>
-    pdf.setGState(new (pdf as unknown as JsPdfGState).GState({ opacity: o }) as never)
+    pdf.setGState(
+      new (pdf as unknown as JsPdfGState).GState({ opacity: o }) as never,
+    )
   if (opacity < 1) set(opacity)
   draw()
   if (opacity < 1) set(1)
@@ -163,7 +178,10 @@ export async function buildCaissePdf(
   data: CaissePdfData,
   title: string,
 ): Promise<jsPDF> {
-  const [{ jsPDF }, images] = await Promise.all([import('jspdf'), loadDenomImages()])
+  const [{ jsPDF }, images] = await Promise.all([
+    import('jspdf'),
+    loadDenomImages(),
+  ])
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
   pdf.setProperties({ title })
   renderCaisseDocument(pdf, data, images)
@@ -209,7 +227,13 @@ function sourceAmount(
 
 function renderCaisseDocument(
   pdf: jsPDF,
-  { titleDate, form, operatorInitials, effectiveFundTarget, activeCautions }: CaissePdfData,
+  {
+    titleDate,
+    form,
+    operatorInitials,
+    effectiveFundTarget,
+    activeCautions,
+  }: CaissePdfData,
   images: DenomImages,
 ): void {
   let y = 22
@@ -224,7 +248,9 @@ function renderCaisseDocument(
   pdf.text(titleDate, CENTER, y, { align: 'center' })
   y += 13
   pdf.setFont('helvetica', 'normal').setFontSize(10).setTextColor(90)
-  pdf.text(SHIFT_LABELS[form.shift].toUpperCase(), CENTER, y, { align: 'center' })
+  pdf.text(SHIFT_LABELS[form.shift].toUpperCase(), CENTER, y, {
+    align: 'center',
+  })
   y += 5
   pdf.setDrawColor(51).setLineWidth(0.4).line(LEFT, y, RIGHT, y)
   y += 9
@@ -240,7 +266,10 @@ function renderCaisseDocument(
   pdf.setFont('helvetica', 'bold').setFontSize(7.5).setTextColor(90)
   pdf.text('SOURCE', LEFT, y)
   modes.forEach((m, i) =>
-    pdf.text(ECART_LABELS[m], colCenter(i), y, { align: 'center', maxWidth: colW - 1 }),
+    pdf.text(ECART_LABELS[m], colCenter(i), y, {
+      align: 'center',
+      maxWidth: colW - 1,
+    }),
   )
   y += 2
   pdf.setDrawColor(180).setLineWidth(0.2).line(LEFT, y, RIGHT, y)
@@ -259,13 +288,18 @@ function renderCaisseDocument(
     pdf.setFont('helvetica', 'normal')
     modes.forEach((m, i) => {
       const v = sourceAmount(form, s.key, m)
-      pdf.text(v === null ? '—' : fmtEur(v), colCenter(i), y, { align: 'center' })
+      pdf.text(v === null ? '—' : fmtEurCent(v), colCenter(i), y, {
+        align: 'center',
+      })
     })
     y += 6
   })
 
   // Ligne ÉCARTS (rouge si non nul)
-  pdf.setDrawColor(120).setLineWidth(0.2).line(LEFT, y - 4, RIGHT, y - 4)
+  pdf
+    .setDrawColor(120)
+    .setLineWidth(0.2)
+    .line(LEFT, y - 4, RIGHT, y - 4)
   pdf.setFont('helvetica', 'bold').setTextColor(26)
   pdf.text('ÉCARTS', LEFT, y)
   modes.forEach((m, i) => {
@@ -306,7 +340,16 @@ function renderCaisseDocument(
     const ty = cy + h / 2 + 1.2
     // Colonne 1 : visuel réel de la coupure (PNG rasterisé du SVG écran), borné
     // à la première colonne, centré. Estompé tant que rien n'est compté.
-    drawDenomIcon(pdf, d.key, images, cx + w / 6, cy + h / 2, w / 3 - 2, h - 2, filled)
+    drawDenomIcon(
+      pdf,
+      d.key,
+      images,
+      cx + w / 6,
+      cy + h / 2,
+      w / 3 - 2,
+      h - 2,
+      filled,
+    )
     pdf.setFontSize(8.5)
     // Colonne 2 : le nombre de billets/pièces (mis en avant, indigo si saisi).
     pdf.setFont('helvetica', 'bold')
@@ -315,7 +358,9 @@ function renderCaisseDocument(
     pdf.text(`× ${qty}`, cx + w / 2, ty, { align: 'center' })
     // Colonne 3 : le sous-total.
     pdf.setFont('helvetica', 'normal').setTextColor(filled ? 26 : 150)
-    pdf.text(fmtEur(d.value * qty), cx + (5 * w) / 6, ty, { align: 'center' })
+    pdf.text(fmtEurCent(d.value * qty), cx + (5 * w) / 6, ty, {
+      align: 'center',
+    })
   })
   y += 5 * cellH + 3
 
@@ -333,7 +378,9 @@ function renderCaisseDocument(
   pdf.text(`Fond de caisse ${fmtEurInt(effectiveFundTarget)}`, LEFT, y)
   pdf.setFont('helvetica', 'bold')
   setBalanceColor(pdf, Math.abs(fe) < EPSILON)
-  pdf.text(`${fmtEur(total)} (${fmtEcart(fe)})`, RIGHT, y, { align: 'right' })
+  pdf.text(`${fmtEurCent(total)} (${fmtEcart(fe)})`, RIGHT, y, {
+    align: 'right',
+  })
   pdf.setTextColor(26)
   y += 9
 
@@ -373,7 +420,7 @@ function renderCaisseDocument(
       pdf.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(26)
       pdf.text(`Ch. ${c.room}`, LEFT + colRoomW / 2, textY, { align: 'center' })
       pdf.setFont('helvetica', 'normal').setTextColor(60)
-      pdf.text(fmtEur(c.amount), LEFT + colRoomW + colAmountW / 2, textY, {
+      pdf.text(fmtEurCent(c.amount), LEFT + colRoomW + colAmountW / 2, textY, {
         align: 'center',
       })
       // Commentaire : une seule ligne, quitte à couper un texte trop long
@@ -430,7 +477,9 @@ function renderCaisseDocument(
   pdf.rect(RIGHT - boxW, sigY, boxW, boxH)
   pdf.setFont('helvetica', 'bold').setFontSize(8).setTextColor(90)
   // Nom saisi au modal de clôture, ajouté entre parenthèses au libellé.
-  const signLabel = operatorInitials ? `SIGNATURE (${operatorInitials})` : 'SIGNATURE'
+  const signLabel = operatorInitials
+    ? `SIGNATURE (${operatorInitials})`
+    : 'SIGNATURE'
   pdf.text(signLabel, LEFT + 3, sigY + 5)
   pdf.text('CONTRE-SIGNATURE', RIGHT - boxW + 3, sigY + 5)
 }

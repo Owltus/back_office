@@ -48,6 +48,7 @@ import { DayCrossSummary } from '#/components/repjour/DayCrossSummary.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { businessNow, isManualImportOpen } from '#/lib/businessDay.ts'
 import { cn } from '#/lib/utils.ts'
+import { toIsoDate } from '#/lib/shared/dates.ts'
 import { sendReportViaServer } from '#/lib/repjour/sendServer.ts'
 import type { ServerSendResult } from '#/lib/repjour/sendServer.ts'
 import {
@@ -85,11 +86,6 @@ const ZERO_KPI: KPIBlock = {
   roomRevenue: 0,
 }
 
-/** Date locale au format YYYY-MM-DD (sans décalage UTC). */
-function localDateStr(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /**
  * Veille CIVILE (bascule à minuit). Ne sert PLUS de jour affiché par défaut
  * (voir getImportDayStr) : uniquement de référence pour l'EXCEPTION admin de la
@@ -98,7 +94,7 @@ function localDateStr(d: Date): string {
 function getYesterdayStr(): string {
   const d = new Date()
   d.setDate(d.getDate() - 1)
-  return localDateStr(d)
+  return toIsoDate(d)
 }
 
 /**
@@ -115,7 +111,7 @@ function getYesterdayStr(): string {
 function getImportDayStr(): string {
   const d = businessNow()
   d.setDate(d.getDate() - 1)
-  return localDateStr(d)
+  return toIsoDate(d)
 }
 
 // Date + heure d'envoi du mail (ex. « 8 août 2026 à 14:32 ») — mention discrète.

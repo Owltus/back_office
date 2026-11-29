@@ -20,7 +20,7 @@ import {
 } from '#/components/caisse/CaisseAnalytiqueParts.tsx'
 import { fetchAllCautions, fetchSheets } from '#/lib/caisse/service.ts'
 import { aggregateCaisseDaily, summarize } from '#/lib/caisse/analytics.ts'
-import { fmtEur } from '#/lib/caisse/format.ts'
+import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
 
 /*
@@ -116,7 +116,7 @@ export function CaisseAnalytiqueMoisBoard({
   // 2e info de la carte Total encaissé : moyenne par jour de caisse.
   const totalSub =
     days.length > 0
-      ? subText(`moy. ${fmtEur(summary.encaisse / days.length)} / jour`)
+      ? subText(`moy. ${fmtEurCent(summary.encaisse / days.length)} / jour`)
       : undefined
 
   const navigate = useNavigate()
@@ -202,7 +202,7 @@ export function CaisseAnalytiqueMoisBoard({
           yTickFormatter={(v) =>
             v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)
           }
-          tooltipFormatter={fmtEur}
+          tooltipFormatter={fmtEurCent}
           labelFormatter={dayTooltipLabel}
         />
       </AnalytiqueCharts>

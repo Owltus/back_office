@@ -26,7 +26,7 @@ import {
   summarize,
   yearsFromSheets,
 } from '#/lib/caisse/analytics.ts'
-import { fmtEur } from '#/lib/caisse/format.ts'
+import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { MONTHS_LABELS, MONTHS_SHORT } from '#/lib/repjour/constants.ts'
 
 /*
@@ -106,7 +106,7 @@ export function CaisseAnalytiqueBoard() {
   const activeMonths = months.filter((m) => m.sheets > 0).length
   const totalSub =
     activeMonths > 0
-      ? subText(`moy. ${fmtEur(summary.encaisse / activeMonths)} / mois`)
+      ? subText(`moy. ${fmtEurCent(summary.encaisse / activeMonths)} / mois`)
       : undefined
 
   return (
@@ -215,7 +215,7 @@ export function CaisseAnalytiqueBoard() {
           yTickFormatter={(v) =>
             v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)
           }
-          tooltipFormatter={fmtEur}
+          tooltipFormatter={fmtEurCent}
           labelFormatter={monthTooltipLabel}
         />
       </AnalytiqueCharts>
