@@ -7,7 +7,20 @@ import { PageHeader } from '#/components/shared/PageHeader.tsx'
 import { FormeComptes } from '#/components/shared/skeleton/PageShapes.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
-import { supabase } from '#/lib/supabase.ts'
+import {
+  annulerCompteCree,
+  creerCompteAuth,
+  definirGrade,
+  definirMotDePasse,
+  enregistrerNoms,
+  enregistrerOrdrePages,
+  inscrireProfil,
+  lirePermissionsCompte,
+  listerProfils,
+  poserPermission,
+  retirerPermission,
+  supprimerCompte,
+} from '#/lib/auth/comptes.ts'
 import { isPasswordValid } from '#/lib/repjour/password.ts'
 import type { Profile } from '#/lib/repjour/types.ts'
 import {
@@ -157,22 +170,13 @@ export function ComptesBoard() {
    * Colonnes EXPLICITES : `profiles` porte des données personnelles, et la règle
    * des « lectures sobres » interdit `select('*')` sur une telle table. Ce sont
    * exactement les champs lus par cet écran. */
-  const PROFILE_COLUMNS =
-    'id,email,display_name,first_name,last_name,role,created_at,page_order'
   const {
     data: profiles = [],
     isPending: loadingProfiles,
     isError: profilesError,
   } = useQuery({
     queryKey: ['comptes', 'profiles'],
-    queryFn: async (): Promise<Profile[]> => {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select(PROFILE_COLUMNS)
-        .order('created_at', { ascending: true })
-      if (error) throw error
-      return data
-    },
+    queryFn: listerProfils,
   })
   const [message, setMessage] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -253,17 +257,17 @@ export function ComptesBoard() {
       // Fonctionne alors que l'inscription publique reste DÉSACTIVÉE, et n'est
       // accessible qu'aux admins (contrôle côté serveur). `functions.invoke`
       // transmet automatiquement le JWT de la session de l'admin.
-      const { data, error } = await supabase.functions.invoke<{
-        userId: string
-      }>('create-user', {
-        body: { email: normalizedEmail, password, displayName },
+      const { data, error } = await creerCompteAuth({
+        email: normalizedEmail,
+        password,
+        displayName,
       })
       if (error) throw new Error(await readFunctionError(error))
       if (!data?.userId) throw new Error('Utilisateur non créé')
 
       // Grade à la création (aucune permission par page : l'admin les ouvre
       // ensuite en modifiant le compte).
-      const { error: profileError } = await supabase.from('profiles').insert({
+      const { error: profileError } = await inscrireProfil({
         id: data.userId,
         email: normalizedEmail,
         display_name: displayName,
@@ -276,8 +280,7 @@ export function ComptesBoard() {
         // serveur pour ne pas bloquer un nouvel essai (409). `invoke` ne lève
         // pas sur une erreur HTTP : son `error` est LU (revue du 2026-09-28),
         // sinon on annonçait « annulé » pour un compte resté connectable.
-        const annule = await supabase.functions
-          .invoke('create-user', { body: { rollbackUserId: data.userId } })
+        const annule = await annulerCompteCree(data.userId)
           .then((r) => !r.error)
           .catch(() => false)
         throw new Error(
@@ -314,10 +317,7 @@ export function ComptesBoard() {
     // Droits par page du compte (l'admin les voit via la policy SELECT self-or-admin).
     permsPourRef.current = p.id
     setPermsState('lecture')
-    const { data, error } = await supabase
-      .from('user_page_permissions')
-      .select('page, level')
-      .eq('user_id', p.id)
+    const { data, error } = await lirePermissionsCompte(p.id)
     // Un autre compte a été ouvert entre-temps : cette réponse est périmée.
     if (permsPourRef.current !== p.id) return
     if (error) {
@@ -345,15 +345,8 @@ export function ComptesBoard() {
     setMessage('')
     const { error } =
       next === null
-        ? await supabase.rpc('remove_page_permission', {
-            p_user: editProfile.id,
-            p_page: pageKey,
-          })
-        : await supabase.rpc('set_page_permission', {
-            p_user: editProfile.id,
-            p_page: pageKey,
-            p_level: next,
-          })
+        ? await retirerPermission(editProfile.id, pageKey)
+        : await poserPermission(editProfile.id, pageKey, next)
     if (error) {
       setMessage('Erreur droits : ' + error.message)
     } else {
@@ -392,17 +385,13 @@ export function ComptesBoard() {
     const isSelf = editProfile.id === user?.id
     if (isSelf) applyPageOrder(next)
     setMessage('')
-    void supabase
-      .from('profiles')
-      .update({ page_order: next })
-      .eq('id', editProfile.id)
-      .then(({ error }) => {
-        if (error) {
-          setEditOrder(previous)
-          if (isSelf) applyPageOrder(previous)
-          setMessage('Erreur ordre des pages : ' + error.message)
-        }
-      })
+    void enregistrerOrdrePages(editProfile.id, next).then(({ error }) => {
+      if (error) {
+        setEditOrder(previous)
+        if (isSelf) applyPageOrder(previous)
+        setMessage('Erreur ordre des pages : ' + error.message)
+      }
+    })
   }
 
   const saveEdit = async () => {
@@ -415,14 +404,11 @@ export function ComptesBoard() {
       editProfile.display_name
 
     // 1. Noms (update direct de profiles).
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        first_name: editForm.first_name,
-        last_name: editForm.last_name,
-        display_name: displayName,
-      })
-      .eq('id', editProfile.id)
+    const { error } = await enregistrerNoms(editProfile.id, {
+      first_name: editForm.first_name,
+      last_name: editForm.last_name,
+      display_name: displayName,
+    })
 
     if (error) {
       setMessage('Erreur profil : ' + error.message)
@@ -432,10 +418,10 @@ export function ComptesBoard() {
 
     // 2. Grade (canal serveur gardé) — seulement s'il a changé.
     if (gradeOf(editProfile.role) !== editForm.grade) {
-      const { error: gradeError } = await supabase.rpc('set_user_grade', {
-        p_user: editProfile.id,
-        p_grade: editForm.grade,
-      })
+      const { error: gradeError } = await definirGrade(
+        editProfile.id,
+        editForm.grade,
+      )
       if (gradeError) {
         setMessage('Erreur grade : ' + gradeError.message)
         setSavingEdit(false)
@@ -455,10 +441,10 @@ export function ComptesBoard() {
         setSavingEdit(false)
         return
       }
-      const { error: pwError } = await supabase.rpc('admin_update_password', {
-        target_user_id: editProfile.id,
-        new_password: editPassword,
-      })
+      const { error: pwError } = await definirMotDePasse(
+        editProfile.id,
+        editPassword,
+      )
       if (pwError) {
         setMessage('Erreur mot de passe : ' + pwError.message)
         setSavingEdit(false)
@@ -498,11 +484,7 @@ export function ComptesBoard() {
     // l'utilisateur pourrait toujours se connecter (c'était le bug). Si des
     // données repjour bloquent la suppression dure, elle replie sur un ban et le
     // signale via `warning`.
-    const { data, error } = await supabase.functions.invoke<{
-      warning?: string
-    }>('delete-user', {
-      body: { userId: editProfile.id },
-    })
+    const { data, error } = await supprimerCompte(editProfile.id)
     if (error) {
       setMessage('Erreur suppression : ' + (await readFunctionError(error)))
       setDeleting(false)

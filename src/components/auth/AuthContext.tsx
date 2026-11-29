@@ -19,6 +19,7 @@ import {
 } from '#/lib/backendHealth.ts'
 import { errorMessage } from '#/lib/errors.ts'
 import { parseMyAccess } from '#/lib/auth/access.ts'
+import { lireMonAcces } from '#/lib/auth/profil.ts'
 import {
   deconnexionDurcie,
   fermerSessionInactive,
@@ -111,9 +112,7 @@ const REVALIDATE_MIN_GAP_MS = 60_000
  * seule issue qui éjecte). La RPC lit `auth.uid()` : aucun paramètre.
  */
 async function fetchMyAccess(): Promise<MyAccess> {
-  const { data, error } = await supabase.rpc('get_my_access')
-  if (error) throw error
-  return parseMyAccess(data)
+  return parseMyAccess(await lireMonAcces())
 }
 
 /**

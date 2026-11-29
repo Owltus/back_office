@@ -7,13 +7,16 @@ import { PasswordInput } from '#/components/repjour/PasswordInput.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { movedBy, PageOrderList } from '#/components/comptes/PageOrderList.tsx'
 import { orderedPages } from '#/lib/permissions/navigation.ts'
-import { supabase } from '#/lib/supabase.ts'
+import { enregistrerNoms, enregistrerOrdrePages } from '#/lib/auth/comptes.ts'
+import {
+  changerMonMotDePasse,
+  verifierMonMotDePasse,
+} from '#/lib/auth/profil.ts'
 import { isPasswordValid } from '#/lib/repjour/password.ts'
 import { ROLE_LABELS } from '#/lib/repjour/roles.ts'
 import { Input } from '#/components/ui/input.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { messageMotDePasse } from '#/lib/auth/messages.ts'
-import { verifierMotDePasseActuel } from '#/lib/auth/motDePasseActuel.ts'
 
 /*
  * Profil personnel (tous rôles) — porté de la source ProfilePage.
@@ -83,8 +86,7 @@ export function ProfilBoard() {
       }
       // Mot de passe ACTUEL exigé (poste partagé : une session restée
       // ouverte ne doit pas suffire). Vérifié AVANT toute écriture.
-      const verification = await verifierMotDePasseActuel(
-        supabase.auth,
+      const verification = await verifierMonMotDePasse(
         user.email,
         currentPassword,
       )
@@ -96,14 +98,11 @@ export function ProfilBoard() {
 
     try {
       const displayName = `${firstName} ${lastName}`.trim()
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          first_name: firstName,
-          last_name: lastName,
-          display_name: displayName,
-        })
-        .eq('id', user.id)
+      const { error } = await enregistrerNoms(user.id, {
+        first_name: firstName,
+        last_name: lastName,
+        display_name: displayName,
+      })
 
       if (error) {
         echec('Erreur : profil non enregistré. Réessayez.')
@@ -114,10 +113,10 @@ export function ProfilBoard() {
         // Le mot de passe actuel part AUSSI au serveur (audit du 2026-11-17) :
         // la vérification ci-dessus se contourne depuis la console, celle du
         // serveur non (option « Require current password when updating »).
-        const { error: pwError } = await supabase.auth.updateUser({
-          password: newPassword,
-          current_password: currentPassword,
-        })
+        const { error: pwError } = await changerMonMotDePasse(
+          newPassword,
+          currentPassword,
+        )
         if (pwError) {
           echec(`Nom enregistré. ${messageMotDePasse(pwError)}`)
           return
@@ -159,17 +158,13 @@ export function ProfilBoard() {
     applyPageOrder(next)
     setMessage('')
     setMessageErreur(false)
-    void supabase
-      .from('profiles')
-      .update({ page_order: next })
-      .eq('id', user.id)
-      .then(({ error }) => {
-        if (error) {
-          applyPageOrder(previous)
-          setMessage("Erreur : l'ordre des pages n'a pas pu être enregistré")
-          setMessageErreur(true)
-        }
-      })
+    void enregistrerOrdrePages(user.id, next).then(({ error }) => {
+      if (error) {
+        applyPageOrder(previous)
+        setMessage("Erreur : l'ordre des pages n'a pas pu être enregistré")
+        setMessageErreur(true)
+      }
+    })
   }
 
   const isError = messageErreur
