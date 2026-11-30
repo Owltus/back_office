@@ -31,3 +31,6 @@ $$;
 
 revoke all on function public.planning_usage_motifs() from public, anon;
 grant execute on function public.planning_usage_motifs() to authenticated;
+
+-- Supabase accorde EXECUTE à service_role par défaut : retiré explicitement (non utilisé par l app).
+revoke execute on function public.planning_usage_motifs() from public, anon, service_role;

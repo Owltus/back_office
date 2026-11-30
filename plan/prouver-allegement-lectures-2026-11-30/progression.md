@@ -39,7 +39,7 @@ Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée
 - [x] `20261130100000` : test individuel (reset, grants vérifiés : authenticated SELECT seul, anon aucun ; idempotente par create or replace)
 - [x] `20261130103000` : test individuel et équivalence de `repjour_dashboard` (diff des corps : seule la liste du mois change ; client : lit seulement day_of_month et pm_room_revenue, jours <= date affichée ; base locale, 3 dates : 0 jour au-delà, 2 clés seulement)
 - [x] `20261130110000` : test individuel (années RPC = années de la vue, anon sans exécution, authenticated oui, search_path vide)
-- [ ] `20261130120000` : test individuel, retirer `service_role` si inutile
+- [x] `20261130120000` : test individuel (motifs 2 = 2, jours 136 = 136 ; authenticated oui, anon non, service_role retiré)
 - [x] Migration de grants : retirer les droits d'écriture de `parking_arrivals_agg` pour `authenticated` (vérifié : SELECT seul)
 - [ ] `supabase/tests/06_perf_audit_2026_11_30.test.sql` vert (`pnpm test:db`)
 
