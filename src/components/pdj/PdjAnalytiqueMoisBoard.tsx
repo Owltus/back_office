@@ -22,14 +22,11 @@ import {
   fetchRevenusAddon,
   fetchDailyAgg,
   fetchExternalsRange,
+  fetchPdjPrixParJour,
+  fetchPdjRupture,
 } from '#/lib/pdj/service.ts'
-import {
-  aggregatePdjDaily,
-  aggregatePdjLoadPoints,
-  computeRuptureThreshold,
-} from '#/lib/pdj/analytics.ts'
+import { aggregatePdjDaily } from '#/lib/pdj/analytics.ts'
 import { computeAggDailyTotals } from '#/lib/pdj/amounts.ts'
-import { cardPricesByDate } from '#/lib/pdj/pricing.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
 import { fmtInt } from '#/lib/format/index.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
@@ -47,6 +44,9 @@ import { pdjKeys } from '#/lib/pdj/keys.ts'
  * écriture Supabase — uniquement des `select`.
  */
 
+/** Stable : évite de recréer la valeur vide à chaque rendu (dépendances de memo). */
+const VIDE_PRIX: Record<string, Record<string, number>> = {}
+
 export function PdjAnalytiqueMoisBoard({
   year,
   month,
@@ -57,19 +57,17 @@ export function PdjAnalytiqueMoisBoard({
   const mm = String(month).padStart(2, '0')
   const lastDay = new Date(year, month, 0).getDate()
 
-  // MÊME clé que la vue annuelle (`['pdj','analytics', year]`) : les lignes de
-  // l'année sont lues une seule fois et partagées entre les deux vues (hit de
-  // cache instantané au passage annuel → mois, et entre mois). L'agrégation par
-  // jour est un calcul client négligeable, dérivé du cache.
+  // Lignes du SEUL mois affiché : la vue ne rend que ce mois.
+  const premier = `${year}-${mm}-01`
+  const dernier = `${year}-${mm}-${String(lastDay).padStart(2, '0')}`
   const { data: rows = [], isPending: loading } = useQuery({
-    queryKey: pdjKeys.analytics(year),
-    queryFn: () => fetchDailyAgg(`${year}-01-01`, `${year}-12-31`),
+    queryKey: pdjKeys.analyticsMonth(year, month),
+    queryFn: () => fetchDailyAgg(premier, dernier),
   })
-  // Externes de l'année (MÊME clé que la vue annuelle → cache partagé). S'additionnent
-  // au PDJ Extra du jour, comptes ET CA.
+  // Externes du mois. S'additionnent au PDJ Extra du jour, comptes ET CA.
   const { data: externalsRows = [] } = useQuery({
-    queryKey: pdjKeys.externals(year),
-    queryFn: () => fetchExternalsRange(`${year}-01-01`, `${year}-12-31`),
+    queryKey: pdjKeys.externals(`${year}-${mm}`),
+    queryFn: () => fetchExternalsRange(premier, dernier),
   })
   const externalsByDate = useMemo(() => {
     const map = new Map<string, number>()
@@ -93,24 +91,13 @@ export function PdjAnalytiqueMoisBoard({
   //
   // Un seul chiffre pour tout le mois (pas un seuil par jour de semaine, essayé
   // puis jugé trop confus à lire) — une ligne nette, unique, facile à retenir.
-  const { data: historyRows = [] } = useQuery({
-    queryKey: pdjKeys.analyticsAllHistory(),
-    queryFn: () => fetchDailyAgg('2000-01-01', '2100-12-31'),
-    /*
-     * ⚠ MÊMES réglages que `BreakfastBoard.tsx`, pour la même raison qu'en
-     * dessous : le `staleTime` est évalué PAR OBSERVATEUR. Les 5 minutes qui
-     * étaient ici périmaient l'heure de fraîcheur que le board PDJ garde — or
-     * cette lecture réagrège TOUTE la table `pdj_breakfasts` (bornes
-     * `2000-01-01`/`2100-12-31` qui ne bornent rien), soit ~330 ms à froid.
-     * Corrigé le 2026-09-23.
-     */
+  // Seuil de rupture : calculé en base sur l'historique (une seule valeur).
+  const { data: rupture = null } = useQuery({
+    queryKey: pdjKeys.rupture(),
+    queryFn: fetchPdjRupture,
     staleTime: 60 * 60_000,
     gcTime: 2 * 60 * 60_000,
   })
-  const rupture = useMemo(
-    () => computeRuptureThreshold(aggregatePdjLoadPoints(historyRows)),
-    [historyRows],
-  )
 
   // Addon Production (tous jours) → prix de la CARTE (`detectTarifs`), qui
   // valorisent les extras et les journées sans facturation reçue. Le total des
@@ -138,39 +125,25 @@ export function PdjAnalytiqueMoisBoard({
     staleTime: 60 * 60_000,
     gcTime: 2 * 60 * 60_000,
   })
+  // Prix de la carte PAR JOUR (le tarif de chaque jour), calculés en base ; seuls
+  // les jours du mois sont demandés.
+  const dates = useMemo(() => rows.map((r) => r.service_date), [rows])
+  const repli = useMemo(() => detectTarifs(addonRows), [addonRows])
+  const { data: prixParJour = VIDE_PRIX } = useQuery({
+    queryKey: pdjKeys.prixParJour(`${year}-${mm}`, JSON.stringify([...repli])),
+    queryFn: () => fetchPdjPrixParJour(dates, repli),
+    enabled: dates.length > 0,
+    staleTime: 60 * 60_000,
+    gcTime: 2 * 60 * 60_000,
+  })
   const dailyCa = useMemo(
     () =>
-      (() => {
-        // La carte se relit dans l'historique complet, déjà chargé pour le
-        // seuil de rupture — plus fiable qu'un seul mois.
-        const source = historyRows.length > 0 ? historyRows : rows
-        const parJour = cardPricesByDate(
-          source,
-          rows.map((r) => r.service_date),
-          detectTarifs(addonRows),
-        )
-        const vide = new Map<string, number>()
-        return computeAggDailyTotals(
-          rows,
-          /*
-           * Prix de la carte PAR JOUR — décision utilisateur du 2026-09-23.
-           *
-           * ⚠ Avant, un SEUL prix (celui d'aujourd'hui) était appliqué à tout
-           * l'historique, alors que le board PDJ valorisait déjà chaque jour au
-           * tarif qui avait cours ce jour-là (il passe `asOf`). Sur une période
-           * traversant un changement de tarif, les deux écrans n'affichaient donc
-           * pas les mêmes montants.
-           *
-           * `cardPricesByDate` rend exactement ce que `cardPrices(rows, repli,
-           * date)` rendrait pour chaque date — propriété vérifiée sur 400 tirages
-           * (`pricing.property.test.ts`) — mais en une seule passe glissante au
-           * lieu de N appels.
-           */
-          (date) => parJour.get(date) ?? vide,
-          externalsByDate,
-        )
-      })(),
-    [addonRows, rows, historyRows, externalsByDate],
+      computeAggDailyTotals(
+        rows,
+        (date) => new Map(Object.entries(prixParJour[date] ?? {})),
+        externalsByDate,
+      ),
+    [rows, prixParJour, externalsByDate],
   )
 
   // Index par numéro de jour pour peupler un tableau plein mois (1..lastDay),

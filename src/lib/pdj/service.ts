@@ -553,3 +553,46 @@ export async function fetchPdjReperes(
   if (error) throw error
   return data as PdjReperes
 }
+
+/** Seuil de rupture (fonction `pdj_rupture_seuil`) : calculé en base sur tout
+ * l'historique, une seule valeur renvoyée. `null` si pas assez de jours ou pas
+ * d'écart franc. Mêmes règles que `computeRuptureThreshold` (vérifié identique). */
+export async function fetchPdjRupture(): Promise<{
+  threshold: number
+  belowRate: number
+  aboveRate: number
+  sampleSize: number
+} | null> {
+  const { data, error } = await supabase.rpc('pdj_rupture_seuil')
+  if (error) throw error
+  return (data ?? null) as {
+    threshold: number
+    belowRate: number
+    aboveRate: number
+    sampleSize: number
+  } | null
+}
+
+/** Prix de la carte par jour (fonction `pdj_prix_par_jour`) pour les dates demandées,
+ * sous forme `{ date: { code: prix } }` : JSON pur, mis en cache sans surprise. */
+export async function fetchPdjPrixParJour(
+  dates: string[],
+  fallback: Map<string, number>,
+): Promise<Record<string, Record<string, number>>> {
+  if (dates.length === 0) return {}
+  const { data, error } = await supabase.rpc('pdj_prix_par_jour', {
+    p_dates: dates,
+    p_fallback: Object.fromEntries(fallback),
+  })
+  if (error) throw error
+  const out: Record<string, Record<string, number>> = {}
+  for (const r of (data ?? []) as {
+    service_date: string
+    code: string
+    price: number
+  }[]) {
+    if (!out[r.service_date]) out[r.service_date] = {}
+    out[r.service_date][r.code] = r.price
+  }
+  return out
+}

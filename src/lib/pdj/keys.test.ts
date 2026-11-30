@@ -22,10 +22,12 @@ describe('pdjKeys', () => {
       '2026-11-29',
     ])
     expect(pdjKeys.analytics(2026)).toEqual(['pdj', 'analytics', 2026])
-    expect(pdjKeys.analyticsAllHistory()).toEqual([
+    expect(pdjKeys.analyticsMonth(2026, 11)).toEqual([
       'pdj',
       'analytics',
-      'all-history',
+      'month',
+      2026,
+      11,
     ])
     expect(pdjKeys.aggRange('2026-01-01', '2026-11-29')).toEqual([
       'pdj',
