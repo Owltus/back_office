@@ -41,7 +41,8 @@ Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée
 - [x] `20261130110000` : test individuel (années RPC = années de la vue, anon sans exécution, authenticated oui, search_path vide)
 - [x] `20261130120000` : test individuel (motifs 2 = 2, jours 136 = 136 ; authenticated oui, anon non, service_role retiré)
 - [x] Migration de grants : retirer les droits d'écriture de `parking_arrivals_agg` pour `authenticated` (vérifié : SELECT seul)
-- [ ] `supabase/tests/06_perf_audit_2026_11_30.test.sql` vert (`pnpm test:db`)
+- [x] `supabase/tests/06_perf_audit_2026_11_30.test.sql` vert (14/14 ; `pnpm test:db` rendu FAIL à cause de 4 tests hérités, voir la case suivante)
+- [ ] Échecs hérités de `pnpm test:db` : 01_rls_matrice (tests 941 à 944, fixture server_report_recipients) et 02_rpc_privilegiees (test 1, 25 relais au lieu de 28). Aucune migration de l'audit ne touche ces objets : à investiguer séparément, cause non établie
 
 ## Étape 5 — RepJour et PDJ
 
