@@ -24,6 +24,9 @@ export const pdjKeys = {
   /** Vue mensuelle : lignes du seul mois (`month` de 1 à 12). */
   analyticsMonth: (year: number, month: number) =>
     ['pdj', 'analytics', 'month', year, month] as const,
+  /** Repères bornés à une période (fenêtre de la bande RepJour). */
+  reperesWindow: (from: string, to: string, fallback: string) =>
+    ['pdj', 'reperes-window', from, to, fallback] as const,
   /** Seuil de rupture (tout l'historique, une seule valeur). */
   rupture: () => ['pdj', 'rupture'] as const,
   /** Prix de la carte par jour, pour un mois et un repli donnés. */

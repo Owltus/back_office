@@ -9,15 +9,13 @@ import { ACCENT } from '#/components/analytique/accents.ts'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { BlocBandeSquelette } from '#/components/shared/skeleton/PageShapes.tsx'
 import { fmtEur, fmtInt, fmtPctInt } from '#/lib/format/index.ts'
-import { computeAggBenchmarks } from '#/lib/pdj/amounts.ts'
 import {
   fetchRevenusAddon,
-  fetchDailyAgg,
+  fetchPdjReperes,
   fetchDaySynthese,
   fetchExternalsCount,
 } from '#/lib/pdj/service.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
-import { billedRevenueTtc, cardPrices } from '#/lib/pdj/pricing.ts'
 import { pdjDaySummary } from '#/lib/pdj/summary.ts'
 import { fetchParkingDailyOccupation } from '#/lib/parking/service.ts'
 import { fetchOccupancy, fetchRoomsRange } from '#/lib/rapro/service.ts'
@@ -210,39 +208,26 @@ export function DayCrossSummary({
     queryFn: () => fetchExternalsCount(date),
     enabled: litPdj,
   })
-  // Repères PDJ de la fenêtre 30 j, lus depuis la VUE d'agrégation `pdj_daily_agg`
-  // BORNÉE côté serveur à [windowFrom, date] : une poignée de lignes au lieu du
-  // scan complet de la table. La vue porte AUSSI la recette facturée par le PMS
-  // (`revenue_ttc`), qui sert à la fois aux moyennes de la fenêtre et au CA du
-  // jour affiché. Clé de cache versionnée par la fenêtre.
-  const aggWinQ = useQuery({
-    queryKey: pdjKeys.aggRange(windowFrom, date),
-    queryFn: () => fetchDailyAgg(windowFrom, date),
-    enabled: litPdj,
+  // Repères PDJ de la fenêtre 30 j, calculés EN BASE (pdj_reperes, bornée à
+  // [windowFrom, date]) : une seule ligne au lieu des lignes de la fenêtre. Mêmes
+  // nombres que la version TypeScript appliquée à la fenêtre (cardPrices,
+  // computeAggBenchmarks, billedRevenueTtc). Attend le repli de prix (cache partagé).
+  const reperesQ = useQuery({
+    queryKey: pdjKeys.reperesWindow(
+      windowFrom,
+      date,
+      JSON.stringify([...referenceTarifs]),
+    ),
+    queryFn: () => fetchPdjReperes(date, referenceTarifs, windowFrom, date),
+    enabled: litPdj && allAddonQ.isSuccess,
   })
-  // Facturation du JOUR, extraite de la même fenêtre agrégée (elle se termine à
-  // `date`) : aucune requête de plus. Sa somme fait foi pour le total des
-  // inclus, exactement comme sur la page PDJ.
-  const dayAddon = useMemo(
-    () =>
-      (aggWinQ.data ?? [])
-        .filter(
-          (r) => r.service_date === date && r.code && r.revenue_ttc != null,
-        )
-        .map((r) => ({
-          code: r.code as string,
-          revenue_ttc: r.revenue_ttc ?? 0,
-        })),
-    [aggWinQ.data, date],
-  )
-  // Prix de la CARTE du jour affiché : la valeur la plus fréquente du quotient
-  // recette ÷ couverts inclus, lue dans la fenêtre DÉJÀ chargée (aucune requête
-  // de plus) et bornée à `date` — un jour passé se valorise au tarif qui avait
-  // cours alors. Même règle, mêmes chiffres que la page PDJ. Les tarifs de
-  // référence ne servent qu'au code qu'une fenêtre trop pauvre ne dirait pas.
+  // Prix de la carte du jour affiché : ceux de la fenêtre, repli avant la réponse.
   const tarifs = useMemo(
-    () => cardPrices(aggWinQ.data ?? [], referenceTarifs, date),
-    [aggWinQ.data, referenceTarifs, date],
+    () =>
+      reperesQ.data
+        ? new Map(Object.entries(reperesQ.data.tarifs))
+        : referenceTarifs,
+    [reperesQ.data, referenceTarifs],
   )
   const pdj = useMemo(
     () =>
@@ -251,16 +236,18 @@ export function DayCrossSummary({
             pdjDayQ.data,
             tarifs,
             externalsQ.data ?? 0,
-            dayAddon.length > 0 ? billedRevenueTtc(dayAddon) : null,
+            reperesQ.data?.recetteJour ?? null,
           )
         : null,
-    [pdjDayQ.data, tarifs, externalsQ.data, dayAddon],
+    [pdjDayQ.data, tarifs, externalsQ.data, reperesQ.data],
   )
-  const pdjWin = useMemo(() => {
-    if (!aggWinQ.data) return null
-    const { total, captage } = computeAggBenchmarks(aggWinQ.data, tarifs)
-    return { total, captage }
-  }, [aggWinQ.data, tarifs])
+  const pdjWin = useMemo(
+    () =>
+      reperesQ.data
+        ? { total: reperesQ.data.total, captage: reperesQ.data.captage }
+        : null,
+    [reperesQ.data],
+  )
 
   // --- Parking (jour courant + moyennes 30 j glissants) ----------------------
   // Occupation parking par jour sur la fenêtre 30 j, depuis la vue dépliée

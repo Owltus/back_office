@@ -540,15 +540,22 @@ export interface PdjReperes {
   total: { avgTotalHT: number | null; days: number }
   captage: { avgCaptage: number | null; days: number }
   occupancy: { avgRooms: number | null; avgGuests: number | null; days: number }
+  /** Recette facturée du jour `to` (bande), `null` sans recette. */
+  recetteJour?: number | null
 }
 
 export async function fetchPdjReperes(
   asOf: string,
   fallback: Map<string, number>,
+  /** Période bornée (fenêtre de la bande RepJour) ; absente = tout l'historique. */
+  from?: string,
+  to?: string,
 ): Promise<PdjReperes> {
   const { data, error } = await supabase.rpc('pdj_reperes', {
     p_as_of: asOf,
     p_fallback: Object.fromEntries(fallback),
+    p_from: from ?? null,
+    p_to: to ?? null,
   })
   if (error) throw error
   return data as PdjReperes
