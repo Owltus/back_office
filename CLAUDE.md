@@ -257,6 +257,14 @@ tourne dessus) : la prudence reste de mise.
 - `/repjour` est en **`ssr: false`** (recharts/html2canvas client-only).
   `/` redirige vers `/repjour` (pas de page Dashboard pour l'instant).
 
+## Conventions de code
+
+- Journal : `log.error('scope', …)` / `log.warn('scope', …)` de `src/lib/log.ts`, jamais `console.*` ; exemple : `src/components/parking/ParkingBoard.tsx` (`log.error('parking', err)`).
+- Message d'erreur affichable : `messageErreur(err, action, regle)` de `src/lib/errors.ts`, jamais le message brut de la base ; exemple de règle de domaine : `src/lib/planning/erreurs.ts`.
+- Clés TanStack Query : une factory `xKeys` par module, premier élément = nom du module ; exemple : `src/lib/caisse/keys.ts` (`caisseKeys`).
+- Métier pur dans `src/lib/<domaine>/` (sans React ni Tailwind), rendu dans `src/components/<feature>/` ; exemple : `src/lib/repjour/calc/kpi.ts`.
+- Validation d'un e-mail : `emailValide(value)` de `src/lib/shared/email.ts` (rend l'adresse sans espaces en bordure, ou `null`) ; exemple : `src/lib/repjour/services/recipients.ts`.
+
 ## Performance / chargement (bonnes pratiques)
 
 Le temps de chargement perçu vient surtout de l'auth cliente + du mode SPA. Règles :
@@ -443,7 +451,7 @@ service_date from pdj_breakfasts`) coûtait 1 057 ms de moyenne alors que
     visible comme ERREUR dans Cloudflare. Elle a répondu 504 pendant toute la
     panne : elle l'aurait vue. ⚠ Elle ne prouve PAS que Postgres sert : une vraie
     sonde de lecture exigerait `public.ping()` exécutable par `anon`, ce qui
-    contredit `verif_advisor.sql` n° 2 — décision de sécurité, pas de plomberie.
+    contredit `supabase/snippets/verif_advisor.sql` n° 2 — décision de sécurité, pas de plomberie.
 - **Planificateur Cloudflare : le calendrier ACTIF n'est pas celui que le
   dashboard affiche** (constaté le 13/09, puis à nouveau le 24/09 avec preuves).
   Après `deploy` + `triggers deploy` annonçant `*/10 4-22`, l'ancien
@@ -620,7 +628,7 @@ deploy` PUIS `wrangler triggers deploy`, et CONSTATER un déclenchement.
     (`pg_postmaster_start_time()` le confirme). La base inspectée ensuite était
     fraîche — 100 % de cache, zéro verrou — donc inexploitable, et la cause
     première n'a JAMAIS pu être établie. Premier réflexe désormais :
-    `supabase/diagnostic_panne.sql` (lecture seule intégrale). Ces vues sont
+    `supabase/snippets/diagnostic_panne.sql` (lecture seule intégrale). Ces vues sont
     servies depuis la MÉMOIRE : une base qui ne lit plus ses tables a de bonnes
     chances d'y répondre quand même.
   - **UNE SONDE QUI AVALE SES ERREURS N'EST PAS UNE SURVEILLANCE.** La panne
@@ -643,7 +651,7 @@ deploy` PUIS `wrangler triggers deploy`, et CONSTATER un déclenchement.
     jusqu'à 135 s pour une minuterie à 60 s — les invocations se chevauchent et
     la pression AUGMENTE à mesure que la base souffre.
 - Valider toute modif perf : `pnpm build` (vérifier le découpage des chunks) +
-  `npx tsc --noEmit` ; côté base `supabase/verif_perf.sql` (lecture seule).
+  `npx tsc --noEmit` ; côté base `supabase/snippets/verif_perf.sql` (lecture seule).
 
 ## Classeur — portage de Registre (2026-09-25)
 
@@ -1632,7 +1640,7 @@ editionTextarea.ts`) : `execCommand('insertText')` une fois le dialogue
   glisser une ligne vers un autre tableau = la ranger. « Modifier le
   classeur » porte Type et Auteur. ⚠ `classeur_niveau_de(id, uuid, text)` :
   le 3e paramètre, nommé `p_acces_tous`, porte la VISIBILITÉ. Tests :
-  `04_classeur_acces` (1 524), `verif_classeur_acces.sql` (40/40).
+  `04_classeur_acces` (1 524), `supabase/snippets/verif_classeur_acces.sql` (40/40).
 - **ACCÈS PAR CLASSEUR (2026-09-28, remplace le modèle « Affichage » du
   26/09 ; plan `plan/classeur-acces-par-classeur/`)**. Règle validée par
   l'utilisateur : **niveau effectif = le plus petit de (droit sur la PAGE,
@@ -1660,9 +1668,9 @@ editionTextarea.ts`) : `execCommand('insertText')` une fois le dialogue
   un point, supprimer un point. Autorité : `classeur_acces_2026-09-28.sql`
   (JOUÉ) = §8 de `classeur_2026-09-25.sql` (EN DERNIER : il remplace les
   lectures « rang ≥ 1 ») ; les fichiers images et versions sont alignés
-  (ne jamais y remettre « rang ≥ 1 »). Matrice `verif_classeur_acces.sql` :
+  (ne jamais y remettre « rang ≥ 1 »). Matrice `supabase/snippets/verif_classeur_acces.sql` :
   25/25, rejouable, s'annule toute seule (exception finale), 3 mutations
-  vérifiées détectées ; `verif_advisor` 11/11 (13 aides), `verif_complet`
+  vérifiées détectées ; `supabase/snippets/verif_advisor` 11/11 (13 aides), `supabase/snippets/verif_complet`
   20/20. Côté app : `lib/classeur/droits.ts` = miroir exact
   (`niveauEffectif`, `capacites`, propriétés fast-check),
   `useDroitsClasseur` (tout `false` tant que classeur ET `useMesAcces` ne
@@ -1856,7 +1864,7 @@ group-hover:` étaient INVISIBLES mais CLIQUABLES au doigt →
   ↔ `classeur_id`, versions qui suivent un document ou un chapitre déplacé,
   `search_path` vide ; ⚠ `classeur_images_table`, `classeur_points_restauration`
   et `classeur_proprietaire` (2026-09-26) portent « NE PLUS REJOUER » :
-  chacun rouvrirait l'accès, et `verif_classeur_acces.sql` (33 contrôles)
+  chacun rouvrirait l'accès, et `supabase/snippets/verif_classeur_acces.sql` (33 contrôles)
   échoue désormais s'ils ont été rejoués. Client : `messageErreur` ne montre
   plus JAMAIS le message brut d'une erreur de la base (tables, contraintes),
   image Markdown externe remplacée par un encart (la CSP la bloquait déjà),
@@ -2057,7 +2065,7 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   Opérations multi-lignes en RPC `security invoker`. Erreurs PL400/409/423 écrites
   en clair pour être montrées telles quelles (`lib/planning/erreurs.ts`). Tests
   pgTAP `05_planning` (35) ; les aides `private.planning_*` sont listées dans
-  `00_socle` et `verif_advisor` (n° 9).
+  `00_socle` et `supabase/snippets/verif_advisor` (n° 9).
 - **Données** : les VRAIS NOMS ne vont jamais dans le dépôt (seed = hôtel fictif de
   `demo.py` ; tests = pseudonymes). L'import du prototype (`planning_importer`,
   scripts d'export, « Importer le prototype ») est RETIRÉ le 2026-11-01 : la
@@ -3342,7 +3350,7 @@ poussé. Règles qui en sortent :
   (`p_grade not in (…)` : grade NULL, garde « dernier admin » sautée).
   Scripts `admin_update_password_garde_null_2026-09-28.sql` et
   `set_user_grade_garde_null_2026-09-28.sql`, autorité
-  `private_rpc_relais.sql` alignée. `verif_advisor.sql` compte désormais les
+  `private_rpc_relais.sql` alignée. `supabase/snippets/verif_advisor.sql` compte désormais les
   gardes `<>`/`!=` sur 'gestion'/'admin' (attendu 0).
 - **supabase-js ne lève JAMAIS : lire `{ error }`, et un `update`/`delete`
   refusé par la RLS rend 0 ligne SANS erreur.** Trouvé à nouveau sur :
@@ -3367,7 +3375,7 @@ poussé. Règles qui en sortent :
   `private_rpc_relais.sql` (section 2) doit être suivi de
   `facturation_garde_null_2026-09-05.sql` puis des deux scripts du
   2026-09-28 ; la section (4) de `private_schema_aides.sql` ne se rejoue
-  JAMAIS. Les `verif_securite*.sql` ne plantent plus sur `email_recipients`.
+  JAMAIS. Les `supabase/snippets/verif_securite*.sql` ne plantent plus sur `email_recipients`.
 - Feuilles clôturées (caisse, rapprochement) figées EN BASE par
   `feuilles_cloturees_figees_2026-09-28.sql` (compatible avec la clôture et
   la réouverture, lire son en-tête) ; fenêtre caisse sur la date CALENDAIRE
@@ -3393,15 +3401,15 @@ poussé. Règles qui en sortent :
 - Resend : seul un 409 `concurrent_idempotent_requests` est ambigu (même
   clé en cours) ; les autres 409 restent un échec visible (un doublon vaut
   mieux qu'une journée marquée envoyée sans e-mail).
-- Vérifié en prod (lecture seule) : `verif_advisor.sql` n'a qu'un KO, la
+- Vérifié en prod (lecture seule) : `supabase/snippets/verif_advisor.sql` n'a qu'un KO, la
   garde `<> 'admin'` de `private.admin_update_password` (donc bien en
   production) ; 0 compte sans profil aujourd'hui (faille non exploitable à
   l'instant, elle le redevient à chaque suppression de compte) ;
-  `verif_securite.sql` OK ; `verif_classeur_acces.sql` 28/33 en attendant
+  `supabase/snippets/verif_securite.sql` OK ; `supabase/snippets/verif_classeur_acces.sql` 28/33 en attendant
   `classeur_securite`.
 - ✅ **Les 7 scripts ci-dessous ont été JOUÉS en prod le 2026-09-29 vers 9 h**
-  (par l'assistant, à la demande explicite de l'utilisateur) : `verif_advisor`
-  12/12 « TOUT EST EN PLACE », `verif_classeur_acces` 33/33, attaque
+  (par l'assistant, à la demande explicite de l'utilisateur) : `supabase/snippets/verif_advisor`
+  12/12 « TOUT EST EN PLACE », `supabase/snippets/verif_classeur_acces` 33/33, attaque
   `admin_update_password` sans profil refusée. Diagnostic des privilèges
   par défaut relu avant application (défaut Supabase standard confirmé).
 - Scripts (historique : écrits le 2026-09-28, application = utilisateur) :
@@ -3527,14 +3535,14 @@ son index). Ce qui est en place :
   Cache persisté passé en v4 (forme des prévisions changée). `toTTC` n'existe
   plus ; `fromTTC` ne sert qu'aux prix de carte TTC du PDJ. Ne réintroduire
   aucune conversion dans le rapport journalier.
-- **Durcissement sécurité vérifié le 2026-07-27** (dashboard `supabase/verif_securite.sql`,
+- **Durcissement sécurité vérifié le 2026-07-27** (dashboard `supabase/snippets/verif_securite.sql`,
   8/8 OK) : lectures **par page** (un compte sans permission sur une page lit 0 ligne
   de ses tables, PII incluse) ; `anon` **ne peut plus exécuter** `admin_update_password`
   / `set_user_grade` / `set_page_permission` / `remove_page_permission` ;
   `admin_update_password` a une garde admin + `search_path` figé ; anti-escalade
   `profiles` (policy self-update figeant `role` + trigger `protect_role_escalation`) ;
   contrainte de format sur `email_recipients`. Objets désormais **versionnés** :
-  `supabase/{profiles,security_core,page_permissions_rls_lectures,verif_securite}.sql`.
+  `supabase/{profiles,security_core,page_permissions_rls_lectures}.sql` et `supabase/snippets/verif_securite.sql`.
 - **Pentest red team + remédiation le 2026-08-04** (rapport `doc/pentest-2026-08-04.md`,
   plan `plan/securite-remediation-2026-08-04/`, contrôle `supabase/verif_securite_2026-08-04.sql`
   OK) : correction du seul XSS stocké (branche arête du tooltip `GalaxyChart`,
@@ -3564,7 +3572,7 @@ son index). Ce qui est en place :
   sans changement) et `dismiss_send_reminder` (invoker, policy identique).
   Fichiers d'autorité : `private_schema_aides.sql`, `rpc_invoker_2026-09.sql`,
   `private_rpc_relais.sql`, `facturation_garde_null_2026-09-05.sql` ; contrôle
-  `verif_advisor.sql` (11 contrôles) + `verif_complet.sql`. Les anciens fichiers
+  `supabase/snippets/verif_advisor.sql` (11 contrôles) + `supabase/snippets/verif_complet.sql`. Les anciens fichiers
   de fonctions portent « REMPLACÉ — NE PLUS REJOUER ». Règles : une nouvelle
   RPC privilégiée = fonction dans `private` + relais invoker dans `public` ;
   une garde de niveau s'écrit `is distinct from 'gestion'` ou
