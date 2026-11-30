@@ -132,7 +132,10 @@ select is(
                             -- aide du trigger d'estampille de l'Affichage (2026-11-16)
                             'affiche_peut_etre_auteur',
                             -- jour hôtelier des policies PDJ et Rapprochement (2026-11-18)
-                            'jour_hotelier')
+                            'jour_hotelier',
+                            -- aides SQL des repères PDJ (2026-11-30) : appelées par les relais
+                            -- pdj_reperes / pdj_prix_par_jour, jamais exposées comme RPC
+                            'pdj_arrondi2','pdj_prix_au')
       and not exists (select 1 from pg_proc p
                        where p.pronamespace = 'public'::regnamespace and p.proname = q.proname
                          and not p.prosecdef

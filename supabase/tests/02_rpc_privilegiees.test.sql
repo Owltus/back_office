@@ -173,8 +173,13 @@ select plan(
   4 + (select count(*)::int from t_cas m cross join t_compte c
         where coalesce(m.attendu ->> c.compte, m.attendu ->> '*') <> 'skip'));
 
-select is((select count(*)::int from t_cas where nom like 'facturation\_%— garde'), 28,
-          '28 relais facturation couverts');
+-- Chaque fonction facturation_* (hors triggers) a son cas de garde : relation, pas
+-- un nombre écrit en dur (le compte a varié avec les surcharges retirées).
+select is((select count(*)::int from t_cas where nom like 'facturation\_%— garde'),
+          (select count(*)::int from pg_proc p
+            where p.pronamespace = 'public'::regnamespace and p.proname like 'facturation\_%'
+              and p.prorettype <> 'pg_catalog.trigger'::regtype),
+          'chaque fonction facturation a son cas de garde');
 select is((select string_agg(compte || '=' || uid, ',' order by ordre) from t_compte where compte in ('admin','gestion','lecture')),
           'admin=a0000000-0000-4000-8000-000000000001,gestion=a0000000-0000-4000-8000-000000000002,lecture=a0000000-0000-4000-8000-000000000004',
           'identifiants fixes du seed (utilisés en dur, pour que anon ne lise pas profiles)');

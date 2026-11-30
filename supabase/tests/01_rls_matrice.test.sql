@@ -344,7 +344,7 @@ insert into t_cas (tbl, page, op, cas, regle, sql, prep) values
 ('pms_daily_metrics','repjour','insert','-','r2', $q$insert into public.pms_daily_metrics (report_date, line_no, section) values (date '2099-01-01', 2, 'T')$q$, null),
 ('pms_daily_metrics','repjour','update','-','r2', $q$update public.pms_daily_metrics set today = 1 where id = 'f0000000-0000-4000-8000-000000000022'$q$, null),
 ('pms_daily_metrics','repjour','delete','-','r2', $q$delete from public.pms_daily_metrics where id = 'f0000000-0000-4000-8000-000000000022'$q$, null),
-('server_report_recipients','repjour','select','fixture','r1', $q$select count(*) from public.server_report_recipients where email = 'fixture@exemple.test'$q$, null),
+('server_report_recipients','repjour','select','fixture','g', $q$select count(*) from public.server_report_recipients where email = 'fixture@exemple.test'$q$, null),
 ('server_report_recipients','repjour','insert','-','g', $q$insert into public.server_report_recipients (email) values ('nouveau@exemple.test')$q$, null),
 ('server_report_recipients','repjour','update','-','g', $q$update public.server_report_recipients set name = 'x' where email = 'fixture@exemple.test'$q$, null),
 ('server_report_recipients','repjour','delete','-','g', $q$delete from public.server_report_recipients where email = 'fixture@exemple.test'$q$, null),
