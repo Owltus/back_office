@@ -57,8 +57,18 @@ function row(partial: Partial<PdjDayRow>): PdjDayRow {
 describe('pdjDaySummary', () => {
   it('agrège volumes, captage et montants HT', () => {
     const rows: PdjDayRow[] = [
-      row({ room: 101, guests: 2, breakfasts_included: 2, breakfasts_served: 2 }),
-      row({ room: 102, guests: 3, breakfasts_included: 2, breakfasts_served: 3 }),
+      row({
+        room: 101,
+        guests: 2,
+        breakfasts_included: 2,
+        breakfasts_served: 2,
+      }),
+      row({
+        room: 102,
+        guests: 3,
+        breakfasts_included: 2,
+        breakfasts_served: 3,
+      }),
     ]
     const s = pdjDaySummary(rows, TARIFS)
 
@@ -112,7 +122,12 @@ describe('pdjDaySummary', () => {
     // 16 inclus facturés 296 € TTC (remise du 2026-09-12) : 269,09 HT, et non
     // 16 × 17,27 = 276,32 comme le donnerait le prix de référence.
     const rows: PdjDayRow[] = [
-      row({ room: 101, guests: 16, breakfasts_included: 16, breakfasts_served: 16 }),
+      row({
+        room: 101,
+        guests: 16,
+        breakfasts_included: 16,
+        breakfasts_served: 16,
+      }),
     ]
     const s = pdjDaySummary(rows, TARIFS, 0, 296)
     expect(s.includedHT).toBe(269.09)
@@ -121,8 +136,64 @@ describe('pdjDaySummary', () => {
 
   it('sans recette transmise, reconstitue au prix de référence', () => {
     const rows: PdjDayRow[] = [
-      row({ room: 101, guests: 16, breakfasts_included: 16, breakfasts_served: 16 }),
+      row({
+        room: 101,
+        guests: 16,
+        breakfasts_included: 16,
+        breakfasts_served: 16,
+      }),
     ]
-    expect(pdjDaySummary(rows, TARIFS, 0, null).includedHT).toBeCloseTo(276.32, 2)
+    expect(pdjDaySummary(rows, TARIFS, 0, null).includedHT).toBeCloseTo(
+      276.32,
+      2,
+    )
+  })
+})
+
+describe('bande RepJour : lignes réduites donnent la même synthèse', () => {
+  it('lignes complètes ou réduites aux colonnes du calcul : résultat identique', () => {
+    const rows = [
+      row({ room: 101 }),
+      row({ room: 102, breakfasts_served: 3, breakfasts_offert: 1 }),
+      row({
+        room: 103,
+        rate_plan: 'TARIF STAFF – 1 PDJ',
+        breakfasts_included: 0,
+        breakfasts_served: 1,
+      }),
+      row({
+        room: 104,
+        addons: null,
+        manual_kind: 'inclus',
+        breakfasts_included: 1,
+        breakfasts_served: 1,
+        guests: 1,
+      }),
+      row({ room: 105, addons: 'PDJBB', breakfasts_served: 0, guests: 1 }),
+      row({
+        room: 106,
+        manual_kind: 'offert',
+        addons: 'PDJ',
+        breakfasts_included: 0,
+        breakfasts_served: 2,
+      }),
+    ]
+    // Projection sur les SEULES colonnes lues par pdjDaySummary → computePdjCA.
+    const reduites = rows.map((r) => ({
+      guests: r.guests,
+      addons: r.addons,
+      rate_plan: r.rate_plan,
+      manual_kind: r.manual_kind,
+      breakfasts_included: r.breakfasts_included,
+      breakfasts_served: r.breakfasts_served,
+      breakfasts_offert: r.breakfasts_offert,
+    }))
+    for (const billed of [null, 296]) {
+      for (const externes of [0, 2]) {
+        expect(pdjDaySummary(reduites, TARIFS, externes, billed)).toEqual(
+          pdjDaySummary(rows, TARIFS, externes, billed),
+        )
+      }
+    }
   })
 })

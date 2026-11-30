@@ -13,7 +13,7 @@ import { computeAggBenchmarks } from '#/lib/pdj/amounts.ts'
 import {
   fetchRevenusAddon,
   fetchDailyAgg,
-  fetchDay as fetchPdjDay,
+  fetchDaySynthese,
   fetchExternalsCount,
 } from '#/lib/pdj/service.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
@@ -178,9 +178,13 @@ export function DayCrossSummary({
   const windowFrom = useMemo(() => shiftDate(date, -(WINDOW_DAYS - 1)), [date])
 
   // --- PDJ (In-House + Addon du jour) ----------------------------------------
+  // Lignes du jour RÉDUITES aux seules colonnes du calcul (`PDJ_SYNTHESE_COLUMNS`) :
+  // la bande n'affiche que des chiffres, pas les noms des clients. Clé distincte
+  // de `pdjKeys.day` (page PDJ) : partager la clé ferait lire à la page PDJ des
+  // lignes sans ses colonnes nominatives.
   const pdjDayQ = useQuery({
-    queryKey: pdjKeys.day(date),
-    queryFn: () => fetchPdjDay(date),
+    queryKey: pdjKeys.daySynthese(date),
+    queryFn: () => fetchDaySynthese(date),
     enabled: litPdj,
   })
   // Prix de la CARTE, retrouvés dans l'historique de facturation (cf. tarif.ts).

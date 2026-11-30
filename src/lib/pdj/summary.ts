@@ -17,7 +17,7 @@
  * ------------------------------------------------------------------------ */
 
 import { computePdjCA } from '#/lib/pdj/breakdown.ts'
-import type { PdjDayRow } from '#/lib/pdj/service.ts'
+import type { PdjSyntheseRow } from '#/lib/pdj/service.ts'
 
 /** Synthèse condensée du PDJ d'un jour. */
 export interface PdjDaySummary {
@@ -49,7 +49,7 @@ export interface PdjDaySummary {
  * couvert est vendu. Le TOTAL des inclus, lui, vaut la recette facturée.
  */
 export function pdjDaySummary(
-  rows: PdjDayRow[],
+  rows: PdjSyntheseRow[],
   tarifs: Map<string, number>,
   /** Externes du jour (clients non logés) : comptés en extras, au prix fort. */
   externalsCount = 0,

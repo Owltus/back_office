@@ -11,6 +11,9 @@ export const pdjKeys = {
   dates: () => ['pdj', 'dates'] as const,
   dayAll: () => ['pdj', 'day'] as const,
   day: (date: string) => ['pdj', 'day', date] as const,
+  /** Lignes du jour RÉDUITES à la bande RepJour (cf. fetchDaySynthese). Clé à part :
+   *  ne jamais la partager avec `day`, qui porte les colonnes nominatives. */
+  daySynthese: (date: string) => ['pdj', 'synthese-day', date] as const,
   externals: (cle: string | number) => ['pdj', 'externals', cle] as const,
   addonAll: () => ['pdj', 'addon-all'] as const,
   addonDay: (date: string) => ['pdj', 'addon-day', date] as const,

@@ -126,6 +126,46 @@ export async function fetchDay(serviceDate: string): Promise<PdjDayRow[]> {
   return data as PdjDayRow[]
 }
 
+/**
+ * Colonnes de la BANDE RepJour : exactement celles que `pdjDaySummary` →
+ * `computePdjCA` lisent (grep du 2026-11-30 : `addons` et `rate_plan` pour le code
+ * et la nuit STAFF, `manual_kind` (inclus manuel, offert en bloc), `guests`,
+ * `breakfasts_included`, `breakfasts_served`, `breakfasts_offert` pour `offertUnits`).
+ * Ni nom (`guest_name`, `company`), ni chambre, ni statut, ni `payment_type`, `adr`,
+ * `adults`, `children` : la bande n'affiche que des chiffres.
+ * La liste est figée par `PdjSyntheseRow` (test de correspondance dans service.test.ts).
+ */
+export const PDJ_SYNTHESE_COLUMNS =
+  'guests,addons,rate_plan,manual_kind,breakfasts_included,breakfasts_served,breakfasts_offert'
+
+/** Ligne réduite à la bande : sous-ensemble strict de `PdjDayRow`. */
+export type PdjSyntheseRow = Pick<
+  PdjDayRow,
+  | 'guests'
+  | 'addons'
+  | 'rate_plan'
+  | 'manual_kind'
+  | 'breakfasts_included'
+  | 'breakfasts_served'
+  | 'breakfasts_offert'
+>
+
+/**
+ * Lignes du jour, réduites aux colonnes de la bande. ⚠ Clé TanStack DISTINCTE de
+ * `pdjKeys.day` : une même clé porterait les deux formes, et la page PDJ recevrait
+ * des lignes sans ses colonnes (noms compris) si la bande les avait lues la première.
+ */
+export async function fetchDaySynthese(
+  serviceDate: string,
+): Promise<PdjSyntheseRow[]> {
+  const { data, error } = await supabase
+    .from(PDJ_TABLE)
+    .select(PDJ_SYNTHESE_COLUMNS)
+    .eq('service_date', serviceDate)
+  if (error) throw error
+  return (data ?? []) as PdjSyntheseRow[]
+}
+
 // `fetchRange` (scan paginé de la table par plage) a été RETIRÉ le 2026-09-06 :
 // plus aucun appelant depuis la vue d'agrégation `pdj_daily_agg` (2026-08-13).
 

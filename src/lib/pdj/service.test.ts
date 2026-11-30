@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { PdjAddonRow, PdjDayRow } from '#/lib/pdj/service.ts'
+import type {
+  PdjAddonRow,
+  PdjDayRow,
+  PdjSyntheseRow,
+} from '#/lib/pdj/service.ts'
+import { pdjKeys } from '#/lib/pdj/keys.ts'
 
 /*
  * Accès Supabase du petit-déjeuner contre un client SIMULÉ (la base n'est
@@ -61,9 +66,11 @@ vi.mock('#/lib/supabase.ts', () => {
 const {
   PDJ_ADDON_COLUMNS,
   PDJ_DAY_COLUMNS,
+  PDJ_SYNTHESE_COLUMNS,
   SaisieNonRetireeError,
   fetchAddonProduction,
   fetchDay,
+  fetchDaySynthese,
   purgeOldGuestNames,
   setManualServe,
 } = await import('#/lib/pdj/service.ts')
@@ -183,5 +190,43 @@ describe('colonnes explicites (plus de select *)', () => {
     await fetchAddonProduction('2026-09-28')
     expect(sim.selects).toEqual([PDJ_ADDON_COLUMNS])
     expect(colonnes(PDJ_ADDON_COLUMNS)).toEqual(Object.keys(LIGNE_ADDON).sort())
+  })
+})
+
+/** Ligne réduite à la bande : TypeScript refuse toute clé manquante ou en trop. */
+const LIGNE_SYNTHESE: Record<keyof PdjSyntheseRow, true> = {
+  guests: true,
+  addons: true,
+  rate_plan: true,
+  manual_kind: true,
+  breakfasts_included: true,
+  breakfasts_served: true,
+  breakfasts_offert: true,
+}
+
+describe('bande RepJour : lignes réduites aux colonnes du calcul', () => {
+  it('fetchDaySynthese lit exactement les colonnes du calcul, aucune nominative', async () => {
+    await fetchDaySynthese('2026-09-28')
+    expect(sim.selects).toEqual([PDJ_SYNTHESE_COLUMNS])
+    const lues = colonnes(PDJ_SYNTHESE_COLUMNS)
+    expect(lues).toEqual(Object.keys(LIGNE_SYNTHESE).sort())
+    for (const nominative of [
+      'guest_name',
+      'company',
+      'payment_type',
+      'adr',
+      'adults',
+      'children',
+      'room',
+      'status',
+    ]) {
+      expect(lues).not.toContain(nominative)
+    }
+  })
+
+  it('la clé de la bande est distincte de celle de la page PDJ', () => {
+    expect(pdjKeys.daySynthese('2026-09-28')).not.toEqual(
+      pdjKeys.day('2026-09-28'),
+    )
   })
 })

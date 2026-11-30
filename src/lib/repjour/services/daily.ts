@@ -19,17 +19,6 @@ import type { DailyReport, MonthBudget } from '#/lib/repjour/types.ts'
  * restant tolérant à l'absence de ligne (`maybeSingle`).
  */
 
-export async function fetchLatestReport(): Promise<DailyReport | null> {
-  const { data, error } = await supabase
-    .from('daily_reports')
-    .select('*')
-    .order('date', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data
-}
-
 /**
  * Masque le bandeau « pas encore envoyé » d'un rapport (décision PARTAGÉE, en base).
  * Passe par la RPC `dismiss_send_reminder` (SECURITY DEFINER, gardée niveau écriture
@@ -40,18 +29,6 @@ export async function dismissSendReminder(date: string): Promise<void> {
     p_date: date,
   })
   if (error) throw error
-}
-
-export async function fetchReportByDate(
-  date: string,
-): Promise<DailyReport | null> {
-  const { data, error } = await supabase
-    .from('daily_reports')
-    .select('*')
-    .eq('date', date)
-    .maybeSingle()
-  if (error) throw error
-  return data
 }
 
 /** Dates ayant un rapport, de la plus récente à la plus ancienne. Sert à griser
@@ -74,38 +51,6 @@ export async function fetchAvailableDates(): Promise<string[]> {
     .limit(AVAILABLE_DATES_MAX)
   if (error) throw error
   return data?.map((d: { date: string }) => d.date) ?? []
-}
-
-export async function fetchMonthReports(
-  year: number,
-  month: number,
-): Promise<DailyReport[]> {
-  const { data, error } = await supabase
-    .from('daily_reports')
-    .select('*')
-    .eq('year', year)
-    .eq('month', month)
-    .order('day_of_month', { ascending: true })
-  if (error) throw error
-  return data ?? []
-}
-
-export async function fetchBudget(
-  year: number,
-  month: number,
-): Promise<MonthBudget | null> {
-  // La source utilisait `.single()`, qui lève une erreur (406) quand aucun
-  // budget n'est défini pour le mois. On passe à `.maybeSingle()` : un mois
-  // sans budget renvoie simplement `null` sans erreur, ce que le dashboard
-  // gère déjà (état partiel / vide).
-  const { data, error } = await supabase
-    .from('budget')
-    .select('*')
-    .eq('year', year)
-    .eq('month', month)
-    .maybeSingle()
-  if (error) throw error
-  return data
 }
 
 /** Total des prévisions d'un mois (occupation, CA HT), ou `null` si aucune. */
@@ -150,53 +95,6 @@ export async function fetchForecastFreshness(
 }
 
 /**
- * Dernier rapport importé ANTÉRIEUR à `date`, dans le MÊME mois. Sert à la carte
- * « Pris depuis la veille » : on y soustrait le projeté fin de mois d'un jour à
- * l'autre. La contrainte « même mois » est essentielle — le projeté est un total
- * MENSUEL, donc comparer au 30 du mois précédent soustrairait deux mois
- * différents (résultat aberrant). Au 1er du mois, renvoie donc `null` (rien à
- * comparer). En cas de trou dans la série (jour sans rapport), on remonte au
- * dernier rapport réellement présent au lieu de masquer la carte.
- */
-export async function fetchPreviousReportInMonth(
-  date: string,
-  year: number,
-  month: number,
-): Promise<DailyReport | null> {
-  const { data, error } = await supabase
-    .from('daily_reports')
-    .select('*')
-    .eq('year', year)
-    .eq('month', month)
-    .lt('date', date)
-    .order('date', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data
-}
-
-/**
- * Dernier rapport importé d'un mois. Sert de repli au dashboard : quand le jour
- * affiché n'a pas de rapport, on montre tout de même le MTD du mois en cours.
- */
-export async function fetchLatestReportOfMonth(
-  year: number,
-  month: number,
-): Promise<DailyReport | null> {
-  const { data, error } = await supabase
-    .from('daily_reports')
-    .select('*')
-    .eq('year', year)
-    .eq('month', month)
-    .order('day_of_month', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data
-}
-
-/**
  * Tout le tableau de bord d'un jour, en UN SEUL aller-retour.
  *
  * POURQUOI — mesure du 2026-09-22 puis du 2026-09-23. Les huit lectures
@@ -207,9 +105,8 @@ export async function fetchLatestReportOfMonth(
  * jusqu'à 1,37 s à froid ; huit coûtent donc entre 1,4 s et 11 s de latence
  * pure, pour **13,8 ms de calcul réel** côté base (réponse : 17 ko).
  *
- * Les huit fonctions qu'elle remplace restent EXPORTÉES et fonctionnelles :
- * l'import et l'analytique s'en servent encore, et elles constituent le chemin
- * de repli si la RPC devait être retirée (`drop function`, cf. le script).
+ * Les huit fonctions qu'elle remplace ont été RETIRÉES (2026-11-30, aucun appelant
+ * hors tests) : la RPC est désormais l'unique chemin de cette lecture.
  *
  * ⚠ La RPC est `security invoker` : les RLS de `daily_reports`, `budget` et
  * `forecast_days` s'appliquent à l'appelant EXACTEMENT comme avant. Elle ne
@@ -282,28 +179,6 @@ export interface MonthAnalytics {
   hasOvercapacity: boolean
 }
 
-/** Colonnes lues sur `daily_reports` pour l'agrégation mensuelle. */
-interface AnalyticsReportRow {
-  month: number
-  day_of_month: number
-  days_in_month: number
-  rj_nuitees: number
-  pm_nuitees: number
-  pm_to: number
-  pm_pm: number
-  pm_revpar: number
-  pm_room_revenue: number
-  rmtd_nuitees: number
-  rmtd_room_revenue: number
-}
-
-/** Colonnes lues sur `forecast_days` pour l'agrégation mensuelle. */
-interface AnalyticsForecastRow {
-  month: number
-  occ: number
-  rev_ht: number
-}
-
 /** Années disponibles dans la table budget (pour le sélecteur d'année). */
 export async function fetchBudgetYears(): Promise<number[]> {
   const { data, error } = await supabase
@@ -334,140 +209,6 @@ export async function fetchYearBudget(year: number): Promise<MonthBudget[]> {
     .order('month', { ascending: true })
   if (error) throw error
   return data ?? []
-}
-
-/**
- * Agrège `daily_reports` + `forecast_days` d'une année en une ligne par mois.
- *
- * Priorité de la source par mois :
- *   1. rapports présents et mois complet (day_of_month === days_in_month)
- *      → `realise` (RMTD, réalisé mois entier) ;
- *   2. rapports présents mais mois incomplet → `projete` (PM, projeté fin de
- *      mois du dernier rapport) ;
- *   3. pas de rapport mais forecast présent → `forecast` (somme des prévisions) ;
- *   4. sinon → `vide`.
- */
-export async function fetchYearAnalytics(
-  year: number,
-): Promise<MonthAnalytics[]> {
-  const [reportsRes, forecastsRes] = await Promise.all([
-    supabase
-      .from('daily_reports')
-      .select(
-        'month, day_of_month, days_in_month, rj_nuitees, pm_nuitees, pm_to, pm_pm, pm_revpar, pm_room_revenue, rmtd_nuitees, rmtd_room_revenue',
-      )
-      .eq('year', year)
-      .order('day_of_month', { ascending: false }),
-    supabase
-      .from('forecast_days')
-      .select('month, occ, rev_ht')
-      .eq('year', year),
-  ])
-
-  if (reportsRes.error) throw reportsRes.error
-  if (forecastsRes.error) throw forecastsRes.error
-
-  const reports = (reportsRes.data ?? []) as AnalyticsReportRow[]
-  const forecasts = (forecastsRes.data ?? []) as AnalyticsForecastRow[]
-
-  // Rapports : dernier jour importé par mois (data triée jour décroissant) +
-  // comptage des jours + détection de surcapacité.
-  const lastDayByMonth = new Map<number, AnalyticsReportRow>()
-  const countByMonth = new Map<number, number>()
-  const overcapByMonth = new Set<number>()
-  for (const r of reports) {
-    countByMonth.set(r.month, (countByMonth.get(r.month) ?? 0) + 1)
-    if (!lastDayByMonth.has(r.month)) lastDayByMonth.set(r.month, r)
-    if (r.rj_nuitees > TOTAL_ROOMS) overcapByMonth.add(r.month)
-  }
-
-  // Forecasts : agrégation par mois + détection de surcapacité.
-  const forecastByMonth = new Map<
-    number,
-    { totalOcc: number; totalRev: number; count: number }
-  >()
-  for (const f of forecasts) {
-    const existing = forecastByMonth.get(f.month) ?? {
-      totalOcc: 0,
-      totalRev: 0,
-      count: 0,
-    }
-    existing.totalOcc += f.occ
-    existing.totalRev += f.rev_ht
-    existing.count += 1
-    forecastByMonth.set(f.month, existing)
-    if (f.occ > TOTAL_ROOMS) overcapByMonth.add(f.month)
-  }
-
-  const result: MonthAnalytics[] = []
-  for (let month = 1; month <= 12; month++) {
-    const last = lastDayByMonth.get(month)
-    const count = countByMonth.get(month) ?? 0
-    const fc = forecastByMonth.get(month)
-    const daysInMonth =
-      last?.days_in_month ?? new Date(year, month, 0).getDate()
-
-    if (last && count > 0) {
-      // On a des rapports → réalisé (mois complet) ou projeté (mois en cours).
-      const isComplete = last.day_of_month === last.days_in_month
-      if (isComplete) {
-        const nuitees = last.rmtd_nuitees
-        const revenue = last.rmtd_room_revenue
-        result.push({
-          month,
-          nuitees,
-          revenue,
-          to: (nuitees / (TOTAL_ROOMS * daysInMonth)) * 100,
-          pm: nuitees > 0 ? revenue / nuitees : 0,
-          revpar: revenue / (TOTAL_ROOMS * daysInMonth),
-          daysWithData: count,
-          source: 'realise',
-          hasOvercapacity: overcapByMonth.has(month),
-        })
-      } else {
-        result.push({
-          month,
-          nuitees: last.pm_nuitees,
-          to: last.pm_to,
-          pm: last.pm_pm,
-          revpar: last.pm_revpar,
-          revenue: last.pm_room_revenue,
-          daysWithData: count,
-          source: 'projete',
-          hasOvercapacity: overcapByMonth.has(month),
-        })
-      }
-    } else if (fc && fc.count > 0) {
-      // Pas de rapport mais du forecast → prévisions.
-      const nuitees = fc.totalOcc
-      const revenue = fc.totalRev
-      result.push({
-        month,
-        nuitees,
-        revenue,
-        to: (nuitees / (TOTAL_ROOMS * daysInMonth)) * 100,
-        pm: nuitees > 0 ? revenue / nuitees : 0,
-        revpar: revenue / (TOTAL_ROOMS * daysInMonth),
-        daysWithData: fc.count,
-        source: 'forecast',
-        hasOvercapacity: overcapByMonth.has(month),
-      })
-    } else {
-      result.push({
-        month,
-        nuitees: 0,
-        to: 0,
-        pm: 0,
-        revpar: 0,
-        revenue: 0,
-        daysWithData: 0,
-        source: 'vide',
-        hasOvercapacity: false,
-      })
-    }
-  }
-
-  return result
 }
 
 /**
@@ -502,9 +243,9 @@ export async function fetchYearAnalytics(
  * écart aurait été enshriner un bug pour atteindre un zéro cosmétique.
  *
  * Autorité : `supabase/repjour_analytique_rpc_2026-09-23.sql`.
- * `fetchBudgetYears`, `fetchYearAnalytics` et `fetchYearBudget` restent
- * EXPORTÉES : `BudgetContent.tsx` les appelle hors react-query, et elles sont
- * le chemin de repli si la RPC était retirée.
+ * `fetchBudgetYears` et `fetchYearBudget` restent EXPORTÉES : `BudgetContent.tsx`
+ * les lit sous `useQuery`. `fetchYearAnalytics` a été retirée (2026-11-30) : son
+ * rôle est tenu par la RPC et par `moisDepuisBrut`.
  */
 export interface RepjourAnalytiqueAnnuelle {
   annees: number[]
