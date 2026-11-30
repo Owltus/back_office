@@ -9,7 +9,6 @@ import {
 import type { ReactNode } from 'react'
 import type { User } from '@supabase/supabase-js'
 
-import { supabase } from '#/lib/supabase.ts'
 import { changerDeCompte } from '#/lib/queryPersist.ts'
 import {
   backendHealth,
@@ -21,9 +20,12 @@ import { errorMessage } from '#/lib/errors.ts'
 import { parseMyAccess } from '#/lib/auth/access.ts'
 import { lireMonAcces } from '#/lib/auth/profil.ts'
 import {
-  deconnexionDurcie,
-  fermerSessionInactive,
-} from '#/lib/auth/sessionLocale.ts'
+  connecter,
+  deconnecterDurci,
+  fermerSessionInactiveDurci,
+  lireSession,
+  surveillerAuth,
+} from '#/lib/auth/session.ts'
 import {
   clearCachedPerms,
   readCachedPerms,
@@ -284,7 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           clearProfile()
           // Déconnexion durcie : un signOut() nu qui échoue laisserait la
           // session du compte supprimé sur le poste partagé.
-          await deconnexionDurcie(supabase.auth, () => window.localStorage)
+          await deconnecterDurci()
           return
         }
 
@@ -358,7 +360,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // documenté par Supabase) : la session restait stockée et la page de
       // connexion repartait vers l'accueil, en boucle (production, 2026-10-23).
       window.setTimeout(() => {
-        void fermerSessionInactive(supabase.auth, () => window.localStorage)
+        void fermerSessionInactiveDurci()
       }, 0)
     }
 
@@ -417,7 +419,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
      * Le vrai verrou est cette barrière-là. Le traiter demande de découpler
      * PostgREST de GoTrue (option `accessToken` de `createClient`), pas de
      * poser un minuteur par-dessus. */
-    supabase.auth.getSession().then(({ data: { session }, error }) => {
+    lireSession().then(({ data: { session }, error }) => {
       if (!active) return
       let nextUser = session?.user ?? null
       // Jeton expiré ET backend en panne pendant le rafraîchissement : la
@@ -439,7 +441,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // synchronisation entre onglets) passe par la cadence bornée.
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
+    } = surveillerAuth((event, session) => {
       const nextUser = session?.user ?? null
       const previousId = userIdRef.current
       applyUser(nextUser)
@@ -527,10 +529,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // fermée pour inactivité, déconnexion pas encore aboutie) ferait éjecter le
     // compte dès `SIGNED_IN`, émis avant le retour de `signInWithPassword`.
     clearLastActive()
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    })
+    const { error } = await connecter(email, password)
     if (error) throw error
   }
 
@@ -541,7 +540,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // nous-mêmes, sinon le compte se reconnecte au retour du backend sur un
     // poste partagé. Et comme SIGNED_OUT n'est alors pas émis, le cache du
     // compte est vidé ici explicitement.
-    await deconnexionDurcie(supabase.auth, () => window.localStorage)
+    await deconnecterDurci()
     changerDeCompte(null)
     setUser(null)
     userIdRef.current = null

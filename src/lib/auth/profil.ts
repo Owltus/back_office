@@ -7,7 +7,7 @@ import type { VerificationMotDePasse } from '#/lib/auth/motDePasseActuel.ts'
  * (RPC `get_my_access`, utilisée par AuthContext) et changement de SON mot de
  * passe (ProfilBoard). Extrait tel quel (plan organisation-base, étape 2.4).
  * Les appels `supabase.auth` qui gèrent la session (getSession, signIn,
- * signOut, onAuthStateChange, déconnexion durcie) restent dans AuthContext.
+ * signOut, onAuthStateChange, déconnexion durcie) sont dans `lib/auth/session.ts`.
  */
 
 /** Profil + droits de la session serveur (`auth.uid()`). Lève sur erreur. */
