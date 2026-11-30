@@ -25,8 +25,12 @@ const NEBULAE = [
 ]
 
 export function FacturationGalaxie() {
+  // Seules les quatre lectures que la galaxie affiche (pas le journal, ni les
+  // interdictions, ni la mémoire, ni le dictionnaire des comptes).
   const { serverPool, issuers, issuerCodes, budgetLines, chargement } =
-    useFacturationModel()
+    useFacturationModel({
+      lire: ['pool', 'issuers', 'issuerCodes', 'budgetLines'],
+    })
   /* La galaxie se construit à partir de quatre lectures : tant que l'une
      manque, le graphe est vide POUR UNE AUTRE RAISON que l'absence de
      données apprises. Les distinguer est tout l'objet de ce drapeau. */
@@ -179,8 +183,8 @@ export function FacturationGalaxie() {
             <div className="mt-1 h-4 w-48 animate-pulse rounded bg-white/10" />
           ) : (
             <p className="mt-1 text-xs text-slate-400 tabular-nums">
-              {counts.issuer} émetteurs · {counts.code} postes ·{' '}
-              {counts.word} mots
+              {counts.issuer} émetteurs · {counts.code} postes · {counts.word}{' '}
+              mots
             </p>
           )}
         </div>

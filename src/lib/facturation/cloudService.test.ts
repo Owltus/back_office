@@ -5,6 +5,7 @@ import {
   fetchIssuerCodes,
   fetchIssuerMemory,
   fetchIssuers,
+  fetchHashesConnus,
   fetchJournal,
 } from '#/lib/facturation/cloudService.ts'
 
@@ -16,6 +17,7 @@ import {
  */
 const rows: Record<string, unknown[]> = {}
 const orders: Record<string, string[]> = {}
+const inCalls: Array<{ table: string; col: string; n: number }> = []
 
 vi.mock('#/lib/supabase.ts', () => ({
   supabase: {
@@ -32,6 +34,14 @@ vi.mock('#/lib/supabase.ts', () => ({
             data: (rows[table] ?? []).slice(from, to + 1),
             error: null,
           }),
+        // Filtre `in` : les lignes dont la colonne est dans la liste.
+        in: (col: string, valeurs: string[]) => {
+          inCalls.push({ table, col, n: valeurs.length })
+          const data = (rows[table] ?? []).filter((r) =>
+            valeurs.includes((r as Record<string, string>)[col]),
+          )
+          return Promise.resolve({ data, error: null })
+        },
       }
       return chain
     },
@@ -42,6 +52,7 @@ describe('lectures paginées de la facturation', () => {
   beforeEach(() => {
     for (const k of Object.keys(rows)) delete rows[k]
     for (const k of Object.keys(orders)) delete orders[k]
+    inCalls.length = 0
   })
 
   it('fetchIssuers lit au-delà de 1 000 émetteurs, trié par nom', async () => {
@@ -82,5 +93,51 @@ describe('lectures paginées de la facturation', () => {
     const { entries } = await fetchJournal()
     expect(entries).toHaveLength(1500)
     expect(entries[0]).toMatchObject({ codes: [], deltas: {}, method: 'ocr' })
+  })
+})
+
+describe('détection de doublon : fetchHashesConnus', () => {
+  beforeEach(() => {
+    for (const k of Object.keys(rows)) delete rows[k]
+    inCalls.length = 0
+  })
+
+  it('un fichier déjà appris est signalé, un nouveau ne l’est pas', async () => {
+    rows.facturation_learned_docs = [
+      {
+        hash: 'aaa',
+        issuer: 'x',
+        codes: [],
+        deltas: {},
+        method: 'native',
+        created_at: '2026-01-01',
+      },
+      {
+        hash: 'bbb',
+        issuer: 'y',
+        codes: [],
+        deltas: {},
+        method: 'ocr',
+        created_at: '2026-01-02',
+      },
+    ]
+    const connus = await fetchHashesConnus(['aaa', 'zzz'])
+    expect(connus.has('aaa')).toBe(true)
+    expect(connus.has('zzz')).toBe(false)
+    expect(connus.has('bbb')).toBe(false)
+  })
+
+  it('ne lit que les hashes demandés (filtre in, jamais le journal complet)', async () => {
+    rows.facturation_learned_docs = []
+    await fetchHashesConnus(['aaa', 'aaa', 'bbb'])
+    expect(inCalls).toEqual([
+      { table: 'facturation_learned_docs', col: 'hash', n: 2 },
+    ])
+  })
+
+  it('aucun hash : aucune lecture', async () => {
+    const connus = await fetchHashesConnus([])
+    expect(connus.size).toBe(0)
+    expect(inCalls).toEqual([])
   })
 })

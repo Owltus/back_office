@@ -561,7 +561,7 @@ export function ClasseurDashboard({
         title="Supprimer le classeur"
         description={
           classeur
-            ? `Supprimer le classeur « ${classeur.name} » et tout son contenu (chapitres, documents, fiches de suivi et de signature) ?`
+            ? `Supprimer le classeur ${classeur.name} et tout son contenu (chapitres, documents, fiches de suivi et de signature) ?`
             : undefined
         }
         confirmLabel="Supprimer"

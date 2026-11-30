@@ -157,6 +157,13 @@ export function FicheSalarie({
   partie?: string
 }) {
   const ref = useReferentiel()
+  // Toute la vie du salarié, PAR CHOIX (plan prouver-allegement-lectures,
+  // étape 7, vérifié le 2026-11-30) : les périodes affichées dans la fiche
+  // (`brouillonDe`) en sont dérivées, donc les borner à l'année masquerait
+  // l'historique. Le diff de sauvegarde ne l'exige pas (il ne porte que sur
+  // les jours de `joursInitiaux` et `joursSaisis`), mais l'évolution de contrat
+  // répartit les jours par date sur la base complète. Volume : une ligne par
+  // jour d'absence, quelques centaines au plus.
   const absences = useQuery({
     queryKey: planningKeys.absences(salarieId ?? 0),
     queryFn: () => fetchAbsencesSalarie(salarieId as number),

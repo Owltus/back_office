@@ -133,7 +133,7 @@ export function ComptesManager({
       description: (
         <>
           Retire le nom humain de <b>{compte}</b>. Le compte reste utilisable
-          dans les imputations, mais réapparaîtra « à nommer ». Action sans
+          dans les imputations, mais redeviendra un compte sans nom. Action sans
           effet sur les factures déjà tamponnées.
         </>
       ),

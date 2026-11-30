@@ -193,7 +193,7 @@ export function ImagesDialog({
         onSuccess: (res) => {
           setEnPreparation(null)
           setMessage(
-            `« ${res.image.nom} » ajoutée : ${formaterOctets(res.octetsSource)} → ${formaterOctets(res.image.taille)} pour l'affichage (${String(res.image.largeur)} × ${String(res.image.hauteur)}), original conservé en ${formaterOctets(res.image.original_taille ?? 0)}.`,
+            `Image ${res.image.nom} ajoutée : ${formaterOctets(res.octetsSource)} → ${formaterOctets(res.image.taille)} pour l'affichage (${String(res.image.largeur)} × ${String(res.image.hauteur)}), original conservé en ${formaterOctets(res.image.original_taille ?? 0)}.`,
           )
           setVue('toutes')
         },
@@ -548,8 +548,8 @@ export function ImagesDialog({
                 onImageSupprimee?.(image.chemin)
                 setMessage(
                   res.documentsModifies === 0
-                    ? `« ${image.nom} » supprimée.`
-                    : `« ${image.nom} » supprimée et retirée de ${String(res.documentsModifies)} document${res.documentsModifies > 1 ? 's' : ''}.`,
+                    ? `Image ${image.nom} supprimée.`
+                    : `Image ${image.nom} supprimée et retirée de ${String(res.documentsModifies)} document${res.documentsModifies > 1 ? 's' : ''}.`,
                 )
               },
             },

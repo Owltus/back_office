@@ -89,6 +89,7 @@ import {
 } from '#/lib/planning/service.ts'
 import { couleurHoraire } from '#/lib/planning/cycles.ts'
 import { horairesNormaux, versionsEtoile } from '#/lib/planning/etoile.ts'
+import { planningKeys } from '#/lib/planning/keys.ts'
 import { lireRegles } from '#/lib/planning/reglesEtablissement.ts'
 import { leMoment, momentDe } from '#/lib/planning/moment.ts'
 import type { Moments } from '#/lib/planning/moment.ts'
@@ -215,7 +216,7 @@ export function HorairesPage({ ouvrir: lien, onOuvert }: PropsOuvrir = {}) {
   // Jours d'absence posés, pour l'usage des motifs (clé `planning` : relue
   // après chaque écriture, jamais sur disque).
   const absences = useQuery({
-    queryKey: ['planning', 'absences-par-motif'],
+    queryKey: planningKeys.absencesParMotif(),
     queryFn: compterAbsencesParMotif,
     staleTime: 0,
   })

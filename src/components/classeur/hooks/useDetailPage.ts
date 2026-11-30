@@ -3,9 +3,9 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 
 import {
   useChapter,
-  useChapterContent,
   useClasseur,
   useInvaliderClasseur,
+  useItem,
 } from '#/components/classeur/hooks/useClasseur.ts'
 import { useDroitsClasseur } from '#/components/classeur/hooks/useDroitsClasseur.ts'
 import { updateItem } from '#/lib/classeur/service.ts'
@@ -18,11 +18,7 @@ import {
   DEFAULT_REGISTRY_NAME,
   buildEstablishment,
 } from '#/lib/classeur/naming.ts'
-import type {
-  ChapterContent,
-  ChapterItem,
-  ItemKind,
-} from '#/lib/classeur/types.ts'
+import type { ChapterItem, ItemKind } from '#/lib/classeur/types.ts'
 
 /*
  * Hook partagé par les quatre pages de détail (document, feuille de suivi,
@@ -35,8 +31,8 @@ import type {
  * nombres ; un identifiant invalide donne `NaN`, que les lectures refusent
  * (`enabled`) et que `itemIntrouvable` signale.
  *
- * L'élément est lu dans le cache du CHAPITRE (`classeurKeys.items`), le même
- * que la page chapitre : revenir en arrière ne recharge rien.
+ * L'élément seul est lu (`useItem`, `fetchItem`) : le chapitre entier, corps
+ * de tous ses documents compris, n'est plus chargé pour une page de détail.
  */
 
 type Patch = Partial<DocumentInput & TrackingSheetInput & SignatureSheetInput>
@@ -45,24 +41,6 @@ export type ItemOf<TKind extends ItemKind> = Extract<
   ChapterItem,
   { kind: TKind }
 >['data']
-
-const FAMILLE: Record<ItemKind, keyof ChapterContent> = {
-  document: 'documents',
-  tracking_sheet: 'tracking_sheets',
-  signature_sheet: 'signature_sheets',
-  intercalaire: 'intercalaires',
-}
-
-function trouver<TKind extends ItemKind>(
-  contenu: ChapterContent,
-  kind: TKind,
-  id: number,
-): ItemOf<TKind> | null {
-  const liste = contenu[FAMILLE[kind]] as unknown as ReadonlyArray<
-    ItemOf<TKind>
-  >
-  return liste.find((x) => x.id === id) ?? null
-}
 
 export function useDetailPage<TKind extends ItemKind>(kind: TKind) {
   const params: Record<string, string | undefined> = useParams({
@@ -82,9 +60,11 @@ export function useDetailPage<TKind extends ItemKind>(kind: TKind) {
   }
   const goBack = () => navigate({ to: backTo, params: backParams })
 
-  const contenu = useChapterContent(chapterId)
-  const item = contenu.data ? trouver(contenu.data, kind, id) : null
-  const itemIntrouvable = contenu.isSuccess && item === null
+  // Un seul élément (`fetchItem`), pas le chapitre : la navigation ne dépend
+  // pas des autres éléments (aucun précédent / suivant sur ces pages).
+  const elementQ = useItem(kind, id)
+  const item = (elementQ.data ?? null) as ItemOf<TKind> | null
+  const itemIntrouvable = elementQ.isSuccess && elementQ.data === null
 
   const classeurQ = useClasseur(classeurId)
   const classeur = classeurQ.data ?? null
@@ -112,9 +92,9 @@ export function useDetailPage<TKind extends ItemKind>(kind: TKind) {
     item,
     itemIntrouvable,
     /** Garde de chargement : `isPending`, jamais `isSuccess`. */
-    isPending: contenu.isPending,
-    isError: contenu.isError,
-    error: contenu.error,
+    isPending: elementQ.isPending,
+    isError: elementQ.isError,
+    error: elementQ.error,
     classeur,
     classeurName,
     establishment,

@@ -324,7 +324,19 @@ export function RevueDialog({
     issuerDenylist,
     journal,
     chargement,
-  } = useFacturationModel()
+  } = useFacturationModel({
+    // Dialogue monté par InvoicePanel : rien ne part tant qu'il est fermé, et
+    // seules ses lectures partent (pas le dictionnaire des comptes ni la mémoire).
+    actif: open,
+    lire: [
+      'pool',
+      'issuers',
+      'issuerCodes',
+      'issuerDenylist',
+      'journal',
+      'budgetLines',
+    ],
+  })
   /* ⚠ Cet écran affirmait « Rien d'appris pour cet émetteur — aucune
      imputation à corriger », coche verte à l'appui, avant d'avoir lu la
      moindre table. C'est le pire des faux états vides de la page : il ne dit

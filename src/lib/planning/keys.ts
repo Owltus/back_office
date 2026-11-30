@@ -23,4 +23,6 @@ export const planningKeys = {
   /** Shifts à venir d'une personne (fiche). */
   shiftsSalarie: (salarieId: number) =>
     ['planning', 'shifts-salarie', salarieId] as const,
+  /** Usage des motifs d'absence (semaine type et jours posés, `staleTime` 0). */
+  absencesParMotif: () => ['planning', 'absences-par-motif'] as const,
 }

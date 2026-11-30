@@ -45,6 +45,21 @@ export type LectureModele =
   | 'comptes'
 
 /**
+ * Lectures de l'ÉCRAN PRINCIPAL (atelier) : tout, sauf le journal (le doublon
+ * se vérifie fichier par fichier) et l'historique, qui n'est lu que par son
+ * dialogue. Source unique pour le test de non-régression.
+ */
+export const LECTURES_ATELIER: readonly LectureModele[] = [
+  'pool',
+  'issuers',
+  'issuerCodes',
+  'issuerDenylist',
+  'issuerMemory',
+  'budgetLines',
+  'comptes',
+]
+
+/**
  * `actif` : false = aucune lecture ne part (un dialogue fermé, qui monte
  * pourtant ce hook). `lire` : seules ces lectures partent ; absent = toutes.
  * Une lecture non demandée reste « en attente » (`chargement` vrai) tant

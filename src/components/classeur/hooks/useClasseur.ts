@@ -10,6 +10,7 @@ import {
   fetchClasseur,
   fetchClasseurContent,
   fetchClasseurs,
+  fetchItem,
   fetchPeriodicites,
   fetchStatsClasseurs,
   moveItems,
@@ -23,8 +24,10 @@ import { appliquerOrdre } from '#/lib/classeur/ordre.ts'
 import type { ItemRef } from '#/lib/classeur/ordre.ts'
 import type {
   ChapterContent,
+  ChapterItem,
   DbChapter,
   DbClasseur,
+  ItemKind,
 } from '#/lib/classeur/types.ts'
 
 /*
@@ -94,6 +97,21 @@ export function useChapter(chapterId: number) {
     queryFn: () => fetchChapter(chapterId),
     staleTime: STALE_60S,
     enabled: Number.isInteger(chapterId),
+  })
+}
+
+/**
+ * Un seul élément, par nature et identifiant (pages de détail). `data` est
+ * `null` si absent ou supprimé. Pas de chapitre entier : une page de détail
+ * n'en a pas besoin (plan `prouver-allegement-lectures`, étape 7).
+ */
+export function useItem<TKind extends ItemKind>(kind: TKind, id: number) {
+  return useQuery({
+    queryKey: classeurKeys.item(kind, id),
+    queryFn: () =>
+      fetchItem<Extract<ChapterItem, { kind: TKind }>['data']>(kind, id),
+    staleTime: STALE_60S,
+    enabled: Number.isInteger(id),
   })
 }
 

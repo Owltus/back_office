@@ -209,9 +209,12 @@ export async function deleteCompte(compte: string): Promise<void> {
 export async function reimportComptes(
   rows: { compte: string; libelle: string }[],
 ): Promise<number> {
-  const { data, error } = await supabase.rpc('facturation_ref_comptes_reimport', {
-    p_rows: rows,
-  })
+  const { data, error } = await supabase.rpc(
+    'facturation_ref_comptes_reimport',
+    {
+      p_rows: rows,
+    },
+  )
   if (error) throw error
   return (data as number | null) ?? 0
 }
@@ -487,6 +490,32 @@ export async function fetchJournal(): Promise<{ entries: JournalEntry[] }> {
     learnedAt: r.created_at,
   }))
   return { entries }
+}
+
+/** Taille d'un lot de hashes dans un filtre `in` (longueur d'URL). */
+const LOT_HASHES = 50
+
+/**
+ * Les hashes DÉJÀ au journal parmi ceux donnés (détection de doublon au dépôt).
+ * Une lecture par lot de `LOT_HASHES`, colonne `hash` seule : jamais le journal
+ * complet pour un test de présence. Propage l'erreur : un doublon non vérifié
+ * ne doit pas passer pour un fichier nouveau.
+ */
+export async function fetchHashesConnus(
+  hashes: string[],
+): Promise<Set<string>> {
+  const uniques = [...new Set(hashes)]
+  const connus = new Set<string>()
+  for (let i = 0; i < uniques.length; i += LOT_HASHES) {
+    const lot = uniques.slice(i, i + LOT_HASHES)
+    const { data, error } = await supabase
+      .from(JOURNAL_TABLE)
+      .select('hash')
+      .in('hash', lot)
+    if (error) throw error
+    for (const r of (data ?? []) as Array<{ hash: string }>) connus.add(r.hash)
+  }
+  return connus
 }
 
 /**

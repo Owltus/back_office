@@ -24,6 +24,8 @@ export const classeurKeys = {
   chapter: (chapterId: number) => ['classeur', 'chapter', chapterId] as const,
   /** Les quatre familles d'éléments d'un chapitre. */
   items: (chapterId: number) => ['classeur', 'items', chapterId] as const,
+  /** Un seul élément (page de détail) : `fetchItem`, sans le chapitre. */
+  item: (kind: string, id: number) => ['classeur', 'item', kind, id] as const,
   /** Tous les éléments d'un classeur (tableau de bord, recherche, export). */
   classeurItems: (classeurId: number) =>
     ['classeur', 'classeur-items', classeurId] as const,

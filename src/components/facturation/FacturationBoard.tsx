@@ -29,11 +29,12 @@ import { HistoriqueDialog } from '#/components/facturation/HistoriqueDialog.tsx'
 import { InvoiceNotices } from '#/components/facturation/InvoiceNotices.tsx'
 import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
+import { afficherBaseVide } from '#/lib/facturation/chargement.ts'
+import { fetchHashesConnus } from '#/lib/facturation/cloudService.ts'
 import {
-  afficherBaseVide,
-  depotBloqueParJournal,
-} from '#/lib/facturation/chargement.ts'
-import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
+  LECTURES_ATELIER,
+  useFacturationModel,
+} from '#/components/facturation/useFacturationModel.ts'
 import {
   detect,
   issuerKey,
@@ -151,7 +152,6 @@ async function processInvoice(
   issuerCodes: IssuerCodes,
   issuerDenylist: IssuerDenylist,
   issuerMemory: IssuerMemory,
-  knownHashes: Set<string>,
 ) {
   try {
     // pdf.js (+ Tesseract au besoin) chargés seulement maintenant.
@@ -160,6 +160,10 @@ async function processInvoice(
     // Empreinte du document (natif → texte, OCR → octets) : identifie le PDF pour la détection
     // de doublon (déjà appris ?) et le journal d'apprentissage.
     const hash = await hashDocument(res.method, res.text, record.file)
+    // Doublon : ce document est-il déjà au journal ? Une lecture ciblée sur
+    // cette empreinte (jamais le journal complet). Une erreur de lecture rend
+    // le fichier en erreur : un doublon non vérifié ne passe pas pour nouveau.
+    const connus = await fetchHashesConnus([hash])
     // SIREN lu sur la facture (SIRET/SIREN validé Luhn) : identité émetteur fiable, calculée
     // UNE fois ici puis portée par le record → clé canonique cohérente pour reconnaître,
     // apprendre et curer. undefined si aucun numéro valide (repli nom).
@@ -193,7 +197,7 @@ async function processInvoice(
       ),
       hash,
       siren,
-      duplicate: knownHashes.has(hash),
+      duplicate: connus.has(hash),
       supplierName:
         known?.display ?? (d.supplier ? (d.matchedKeyword ?? '') : ''),
       invoiceDate: d.hints.date ?? '',
@@ -255,28 +259,18 @@ export function FacturationBoard() {
 
   // Lectures Supabase (nuages appris + émetteurs), en cache et dégradation gracieuse
   // (voir useFacturationModel). Le pool de scoring fusionne la graine avec l'appris.
+  // Le journal d'apprentissage N'EST PAS lu ici : le doublon se vérifie fichier
+  // par fichier (`processInvoice`, `fetchHashesConnus`). Lectures de l'écran
+  // principal seulement (plan `prouver-allegement-lectures`, étape 7).
   const {
     serverPool,
     issuers,
     issuerCodes,
     issuerDenylist,
     issuerMemory,
-    journal,
     chargement,
-  } = useFacturationModel()
+  } = useFacturationModel({ lire: LECTURES_ATELIER })
   const pool = useMemo(() => mergePools(seedPool(), serverPool), [serverPool])
-  // Hash déjà présents au journal → détection de doublon au dépôt. Recalculé quand le journal
-  // change ; le Set est passé à processInvoice (fonction hors composant, ne lit pas le cache).
-  const knownHashes = useMemo(
-    () => new Set(journal.entries.map((e) => e.hash)),
-    [journal],
-  )
-  // Dépôt refusé pendant que le journal charge (sinon un doublon passerait : knownHashes
-  // est encore vide). Message court, sans affirmer que la facture est nouvelle.
-  const [avisDepot, setAvisDepot] = useState<string | null>(null)
-  useEffect(() => {
-    if (!chargement.journal) setAvisDepot(null)
-  }, [chargement.journal])
 
   // Maturité du modèle APPRIS (serveur) : quand la base est vide/pauvre, on prévient
   // et on tempère la confiance affichée (les suggestions restent indicatives).
@@ -321,13 +315,6 @@ export function FacturationBoard() {
       (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name),
     )
     if (!pdfs.length) return
-    if (depotBloqueParJournal(chargement.journal)) {
-      setAvisDepot(
-        'Historique en cours de chargement, réessayez dans un instant.',
-      )
-      return
-    }
-    setAvisDepot(null)
     const created: InvoiceRecord[] = pdfs.map((file) => ({
       id: crypto.randomUUID(),
       file,
@@ -362,7 +349,6 @@ export function FacturationBoard() {
             issuerCodes,
             issuerDenylist,
             issuerMemory,
-            knownHashes,
           ),
         ),
     )
@@ -439,11 +425,6 @@ export function FacturationBoard() {
             dragging ? 'border-primary ring-1 ring-primary' : 'border-border',
           )}
         >
-          {avisDepot && (
-            <p role="status" className="text-xs text-muted-foreground">
-              {avisDepot}
-            </p>
-          )}
           {records.length === 0 ? (
             canManage ? (
               <button
