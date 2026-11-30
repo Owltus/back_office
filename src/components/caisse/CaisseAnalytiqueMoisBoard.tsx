@@ -54,10 +54,19 @@ export function CaisseAnalytiqueMoisBoard({
     queryFn: () => fetchSheetsMois(year, month),
     staleTime: 10 * 60_000,
   })
-  // Cautions de l'année (même clé que la vue annuelle pour la même plage).
+  // Cautions utiles au MOIS : `fetchCautionsPeriode` renvoie celles qui étaient
+  // actives à un moment de la période (prises avant sa fin, encore là ou rendues
+  // après son début). Les jours du mois ne voient donc que ce qu'il leur faut.
   const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: caisseKeys.cautions(`${year}-01-01`, `${year}-12-31`),
-    queryFn: () => fetchCautionsPeriode(`${year}-01-01`, `${year}-12-31`),
+    queryKey: caisseKeys.cautions(
+      `${year}-${mm}-01`,
+      `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+    ),
+    queryFn: () =>
+      fetchCautionsPeriode(
+        `${year}-${mm}-01`,
+        `${year}-${mm}-${String(lastDay).padStart(2, '0')}`,
+      ),
   })
   const days = useMemo(
     () => aggregateCaisseDaily(sheets, year, month, cautions),
