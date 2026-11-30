@@ -361,3 +361,25 @@ export async function fetchOfficialOcc(date: string): Promise<number | null> {
  * Rappel : le rapport en donne le NOMBRE, jamais la chambre — un no-show n'ayant
  * jamais occupé de chambre, aucune case de la grille ne peut le porter.
  */
+
+/** Résumé de la fenêtre de la bande RepJour (fonction `rapro_bande_fenetre`) : sommes
+ * des décomptes par statut sur les jours porteurs, et leur nombre. */
+export interface RaproBandeFenetre {
+  jours: number
+  nettoyee: number
+  rattrapage: number
+  bloquee: number
+  refus: number
+}
+
+export async function fetchRaproBandeFenetre(
+  from: string,
+  to: string,
+): Promise<RaproBandeFenetre> {
+  const { data, error } = await supabase.rpc('rapro_bande_fenetre', {
+    p_from: from,
+    p_to: to,
+  })
+  if (error) throw error
+  return data as RaproBandeFenetre
+}

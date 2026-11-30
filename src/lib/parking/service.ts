@@ -307,3 +307,25 @@ export async function fetchPdjNomsJour(
   if (error) throw error
   return (data ?? []) as PdjNameRow[]
 }
+
+/** Résumé de la fenêtre de la bande RepJour (fonction `parking_bande_fenetre`) : sommes
+ * sur les jours bornés, nombre de jours calendaires, valeurs du dernier jour. */
+export interface ParkingBandeFenetre {
+  jours: number
+  occupied: number
+  arrivals: number
+  departures: number
+  jour: { occupied: number; arrivals: number; departures: number }
+}
+
+export async function fetchParkingBandeFenetre(
+  from: string,
+  to: string,
+): Promise<ParkingBandeFenetre> {
+  const { data, error } = await supabase.rpc('parking_bande_fenetre', {
+    p_from: from,
+    p_to: to,
+  })
+  if (error) throw error
+  return data as ParkingBandeFenetre
+}

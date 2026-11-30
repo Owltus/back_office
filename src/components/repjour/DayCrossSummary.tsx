@@ -17,9 +17,12 @@ import {
 } from '#/lib/pdj/service.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
 import { pdjDaySummary } from '#/lib/pdj/summary.ts'
-import { fetchParkingDailyOccupation } from '#/lib/parking/service.ts'
-import { fetchOccupancy, fetchRoomsRange } from '#/lib/rapro/service.ts'
-import { cleaned, fetchRaproDailyAgg, sumCounts } from '#/lib/rapro/monthly.ts'
+import { fetchParkingBandeFenetre } from '#/lib/parking/service.ts'
+import {
+  fetchOccupancy,
+  fetchRaproBandeFenetre,
+  fetchRoomsRange,
+} from '#/lib/rapro/service.ts'
 import { carryOver, carryoverWindow } from '#/lib/rapro/carryover.ts'
 import { groupRowsByDay, toRaproDay } from '#/lib/rapro/dayRows.ts'
 import { CATEGORY_COLOR } from '#/lib/rapro/constants.ts'
@@ -255,43 +258,27 @@ export function DayCrossSummary({
   // les réservations sur la page RepJour.
   const parkingOccQ = useQuery({
     queryKey: ['parking', 'daily-occ-range', windowFrom, date],
-    queryFn: () => fetchParkingDailyOccupation(windowFrom, date),
+    queryFn: () => fetchParkingBandeFenetre(windowFrom, date),
     enabled: litParking,
   })
+  // Moyennes sur les jours CALENDAIRES de la fenêtre (les jours sans ligne comptent 0).
+  // Les sommes viennent de la base (parking_bande_fenetre) ; la division reste ici.
   const parkingAgg = useMemo(() => {
-    const rows = parkingOccQ.data
-    if (!rows) return null
-    // La vue ne renvoie que les jours ACTIFS → on reconstruit TOUS les jours
-    // calendaires de [windowFrom, date] (les jours vides comptent 0 dans les
-    // moyennes). La dernière entrée (date) porte les valeurs DU JOUR.
-    const byDate = new Map(rows.map((r) => [r.date, r]))
-    const winDays: {
-      date: string
-      occupied: number
-      arrivals: number
-      departures: number
-    }[] = []
-    for (let d = windowFrom; d <= date; d = shiftDate(d, 1)) {
-      const r = byDate.get(d)
-      winDays.push({
-        date: d,
-        occupied: r?.occupied ?? 0,
-        arrivals: r?.arrivals ?? 0,
-        departures: r?.departures ?? 0,
-      })
-    }
-    const day = winDays.find((d) => d.date === date)
-    if (!day) return null
-    const n = winDays.length || 1
-    const avg = (sel: (d: (typeof winDays)[number]) => number) =>
-      winDays.reduce((s, d) => s + sel(d), 0) / n
+    const w = parkingOccQ.data
+    if (!w) return null
+    const n = w.jours || 1
     return {
-      day,
-      avgOccupied: avg((d) => d.occupied),
-      avgArrivals: avg((d) => d.arrivals),
-      avgDepartures: avg((d) => d.departures),
+      day: {
+        date,
+        occupied: w.jour.occupied,
+        arrivals: w.jour.arrivals,
+        departures: w.jour.departures,
+      },
+      avgOccupied: w.occupied / n,
+      avgArrivals: w.arrivals / n,
+      avgDepartures: w.departures / n,
     }
-  }, [parkingOccQ.data, windowFrom, date])
+  }, [parkingOccQ.data, date])
   // --- Rapprochement (occupation + statuts + roulement) ----------------------
   const raproOccQ = useQuery({
     queryKey: raproKeys.occupancy(date),
@@ -370,20 +357,18 @@ export function DayCrossSummary({
   // pour cette carte.
   const raproWinQ = useQuery({
     queryKey: raproKeys.dailyAggRange(windowFrom, date),
-    queryFn: () => fetchRaproDailyAgg(windowFrom, date),
+    queryFn: () => fetchRaproBandeFenetre(windowFrom, date),
     enabled: litRapro,
   })
+  // Jours clôturés porteurs de données = dénominateur. Sommes calculées en base.
   const raproAvg = useMemo(() => {
-    const byDay = raproWinQ.data
-    if (!byDay || byDay.size === 0) return null
-    // La vue ne renvoie que les jours clôturés PORTEURS de données → chaque entrée
-    // est un jour actif : `byDay.size` = dénominateur.
-    const totals = sumCounts(byDay)
-    const active = byDay.size
+    const w = raproWinQ.data
+    if (!w || w.jours === 0) return null
+    const active = w.jours
     return {
-      nettoyees: cleaned(totals) / active,
-      refus: totals.refus / active,
-      bloqueesJour: totals.bloquee / active,
+      nettoyees: (w.nettoyee + w.rattrapage) / active,
+      refus: w.refus / active,
+      bloqueesJour: w.bloquee / active,
     }
   }, [raproWinQ.data])
 
