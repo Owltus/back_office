@@ -22,6 +22,10 @@ export const PDJ_ADDON_TABLE = 'pdj_addon_production'
  * là — elle reste sur `fetchDay`. */
 export const PDJ_AGG_VIEW = 'pdj_daily_agg'
 
+/** Colonnes de `PdjAggRow` : seules celles que l'analytique et la bande lisent. */
+export const PDJ_AGG_COLUMNS =
+  'service_date, code, rooms, guests, included, served, extra, no_show, offert, revenue_ttc'
+
 /** Ligne de la vue `pdj_daily_agg` : un (jour de service, code) pré-agrégé.
  * `extra` / `no_show` sont sommés PAR CHAMBRE côté base (greatest avant somme) —
  * on ne peut donc pas les redériver des totaux, ils sont fournis tels quels. */
@@ -141,7 +145,7 @@ export async function fetchDailyAgg(
   for (;;) {
     const { data, error } = await supabase
       .from(PDJ_AGG_VIEW)
-      .select('*')
+      .select(PDJ_AGG_COLUMNS)
       .gte('service_date', from)
       .lte('service_date', to)
       .order('service_date', { ascending: true })
