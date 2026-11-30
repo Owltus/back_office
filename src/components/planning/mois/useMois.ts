@@ -6,10 +6,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   donneesSemaine,
+  invaliderApresEcriture,
   signatureFixes,
   useGenerer,
   useAujourdhui,
@@ -20,8 +21,9 @@ import { messageErreur } from '#/lib/planning/erreurs.ts'
 import { planningKeys } from '#/lib/planning/keys.ts'
 import { analyser, aPoserFixes } from '#/lib/planning/semaine.ts'
 import type { DonneesSemaine, SemaineOut } from '#/lib/planning/semaine.ts'
+import type { Referentiel } from '#/lib/planning/types.ts'
 import { fenetreFeries, premierLundiLu } from '#/lib/planning/feries.ts'
-import { fetchShifts } from '#/lib/planning/service.ts'
+import { fetchReferentiel, fetchShifts } from '#/lib/planning/service.ts'
 import { ajouterJours, lundiDe } from '#/lib/planning/temps.ts'
 import {
   etatSemaine,
@@ -100,6 +102,7 @@ export function usePoserFixesMois(args: {
 }) {
   const { donnees, verrous, ecrire, aujourdhui, pendant, surMessage } = args
   const generer = useGenerer()
+  const qc = useQueryClient()
   const tentees = useRef(new Map<string, string>())
   useEffect(() => {
     if (!ecrire) return
@@ -116,21 +119,38 @@ export function usePoserFixesMois(args: {
     }
     if (!aFaire.length) return
     void pendant(async () => {
-      for (const { lundi, seulement } of aFaire) {
-        try {
-          await generer(lundi, {
-            seulement,
-            sansEffacer: true,
-            titulairesSeulement: true,
-            aujourdhui,
-          })
-        } catch (err) {
-          surMessage(messageErreur(err, 'Horaires fixes non posés'))
-          return
+      // Le référentiel se lit UNE fois pour toute la boucle, et le cache
+      // n'est invalidé qu'une fois à la fin (chaque semaine le faisait avant).
+      // Échec de la lecture : chaque semaine le relit (repli de `generer`,
+      // qui signale l'erreur à sa façon).
+      const referentiel: Referentiel | undefined = await qc
+        .fetchQuery({
+          queryKey: planningKeys.referentiel(),
+          queryFn: () => fetchReferentiel(),
+          staleTime: 0,
+        })
+        .catch(() => undefined)
+      try {
+        for (const { lundi, seulement } of aFaire) {
+          try {
+            await generer(lundi, {
+              seulement,
+              sansEffacer: true,
+              titulairesSeulement: true,
+              aujourdhui,
+              referentiel,
+              sansInvalider: true,
+            })
+          } catch (err) {
+            surMessage(messageErreur(err, 'Horaires fixes non posés'))
+            return
+          }
         }
+      } finally {
+        await invaliderApresEcriture(qc, aFaire[0].lundi)
       }
     })
-  }, [donnees, verrous, ecrire, aujourdhui, generer, pendant, surMessage])
+  }, [donnees, verrous, ecrire, aujourdhui, generer, pendant, surMessage, qc])
   /** Après un effacement (« Effacer les propositions du mois ») : les
    * horaires fixes, posés en proposition, sont partis avec le reste. Oublier
    * la tentative de ces semaines les fait reposer dès la relecture, comme au

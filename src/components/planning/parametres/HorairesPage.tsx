@@ -26,7 +26,7 @@ import {
   compterAbsencesParMotif,
   usageMotif,
 } from '#/components/planning/parametres/reglages/absencesParMotif.ts'
-import type { LigneAbsence } from '#/components/planning/parametres/reglages/absencesParMotif.ts'
+import type { UsageAbsence } from '#/components/planning/parametres/reglages/absencesParMotif.ts'
 import { PastilleCode } from '#/components/planning/parametres/reglages/ListeCompacte.tsx'
 import {
   idCible,
@@ -997,7 +997,7 @@ function CarteMotif({
   enregistre: SaisieMotif
   referentiel: Referentiel
   /** Jours d'absence posés (undefined : pas encore lus, ou lecture en échec). */
-  absences: LigneAbsence[] | undefined
+  absences: UsageAbsence[] | undefined
   modifiable: boolean
   onFin?: () => void
 }) {

@@ -1,37 +1,43 @@
 /*
  * Usage des motifs d'absence (prototype `HorairesPage.tsx`, « Utilisé par N
- * personnes ») : la semaine type ET les jours d'absence posés. Le référentiel
- * ne porte pas les jours posés : une lecture dédiée les compte, colonnes
- * explicites, par pages (une réponse de la base est plafonnée en lignes).
+ * personnes ») : la semaine type ET les jours d'absence posés.
+ *
+ * Le référentiel ne porte pas les jours posés. Ils se comptent dans la base
+ * (RPC `planning_usage_motifs`, migration 20261130120000) : UNE ligne par
+ * motif, au lieu de toute la table `planning_absences` lue par pages. Lecture
+ * seule, rien d'écrit.
  *
  * Exception assumée à la règle « tout passe par `lib/planning/service.ts` »
- * (demande du chantier) : lecture seule, deux colonnes, rien d'écrit.
+ * (demande du chantier) : lecture seule.
  */
 
 import { supabase } from '#/lib/supabase.ts'
 import type { Salarie } from '#/lib/planning/types.ts'
 
-export interface LigneAbsence {
+/** Un motif et ses jours posés (sortie de la RPC `planning_usage_motifs`). */
+export interface UsageAbsence {
   motif_id: number
-  salarie_id: number
+  /** Jours d'absence posés avec ce motif. */
+  jours: number
+  /** Personnes qui ont ce motif sur au moins un jour posé. */
+  salaries_absents: number[]
 }
 
-const PAGE = 1000
-
-/** Toutes les lignes (motif, personne) des jours d'absence posés. */
-export async function compterAbsencesParMotif(): Promise<LigneAbsence[]> {
-  const lignes: LigneAbsence[] = []
-  for (let debut = 0; ; debut += PAGE) {
-    const { data, error } = await supabase
-      .from('planning_absences')
-      .select('motif_id, salarie_id')
-      .order('id')
-      .range(debut, debut + PAGE - 1)
-    if (error) throw error
-    const page = data as LigneAbsence[]
-    lignes.push(...page)
-    if (page.length < PAGE) return lignes
-  }
+/** Usage de chaque motif qui a au moins un jour posé. */
+export async function compterAbsencesParMotif(): Promise<UsageAbsence[]> {
+  const { data, error } = await supabase.rpc('planning_usage_motifs')
+  if (error) throw error
+  return (
+    (data ?? []) as Array<{
+      motif_id: number | string
+      jours: number | string
+      salaries_absents: Array<number | string> | null
+    }>
+  ).map((r) => ({
+    motif_id: Number(r.motif_id),
+    jours: Number(r.jours),
+    salaries_absents: (r.salaries_absents ?? []).map(Number),
+  }))
 }
 
 export interface UsageMotif {
@@ -45,7 +51,7 @@ export interface UsageMotif {
 export function usageMotif(
   motifId: number,
   salaries: Salarie[],
-  absences: LigneAbsence[],
+  absences: UsageAbsence[],
 ): UsageMotif {
   const personnes = new Set<number>()
   for (const s of salaries) {
@@ -55,8 +61,8 @@ export function usageMotif(
   let jours = 0
   for (const a of absences) {
     if (a.motif_id !== motifId) continue
-    jours++
-    personnes.add(a.salarie_id)
+    jours += a.jours
+    for (const id of a.salaries_absents) personnes.add(id)
   }
   return { personnes: personnes.size, jours }
 }

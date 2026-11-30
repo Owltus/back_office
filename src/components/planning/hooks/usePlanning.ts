@@ -230,6 +230,27 @@ export interface BilanGeneration {
 }
 
 /**
+ * Après une génération : relit les lectures du planning SAUF le référentiel
+ * (une génération n'écrit que des shifts et des absences, jamais les règles
+ * ni l'équipe) et la semaine écrite, qui vient d'être posée par
+ * `setQueryData`. Les autres semaines et le mois sont périmés et relus.
+ */
+export function invaliderApresEcriture(
+  qc: ReturnType<typeof useQueryClient>,
+  lundi: string,
+) {
+  return qc.invalidateQueries({
+    queryKey: planningKeys.all,
+    predicate: (q) => {
+      const [, nature, cle] = q.queryKey as unknown[]
+      if (nature === 'referentiel') return false
+      if (nature === 'semaine' && cle === lundi) return false
+      return true
+    },
+  })
+}
+
+/**
  * Générer (« Compléter », « Full auto », horaires fixes) : relit l'état de la
  * base, prépare le problème autour de ce qui reste, le résout dans le worker,
  * puis l'applique en UNE transaction (refusée si le planning a changé entre
@@ -242,11 +263,18 @@ export function useGenerer() {
       lundi: string,
       {
         signal,
+        referentiel: referentielLu,
+        sansInvalider,
         ...options
       }: Omit<OptionsGeneration, 'aujourdhui'> & {
         aujourdhui?: string
         /** Arrêt demandé : vérifié avant le calcul et avant l'écriture. */
         signal?: AbortSignal
+        /** Référentiel déjà lu par l'appelant (une boucle sur plusieurs
+         * semaines ne le relit pas à chaque tour). */
+        referentiel?: Referentiel
+        /** L'appelant invalide le cache lui-même, une fois, à la fin. */
+        sansInvalider?: boolean
       },
     ): Promise<BilanGeneration> => {
       const siArrete = () => {
@@ -255,11 +283,12 @@ export function useGenerer() {
       const debut = performance.now()
       const etat = await fetchEtatSemaine(lundi)
       const [referentiel, shifts] = await Promise.all([
-        qc.fetchQuery({
-          queryKey: planningKeys.referentiel(),
-          queryFn: fetchReferentiel,
-          staleTime: 0,
-        }),
+        referentielLu ??
+          qc.fetchQuery({
+            queryKey: planningKeys.referentiel(),
+            queryFn: fetchReferentiel,
+            staleTime: 0,
+          }),
         fetchSemainePourGeneration(
           lundi,
           fenetreFeries(
@@ -325,8 +354,8 @@ export function useGenerer() {
           apres = await fetchSemaine(lundi, fenetreFeries(referentiel))
         }
       }
-      await qc.invalidateQueries({ queryKey: planningKeys.all })
       qc.setQueryData(planningKeys.semaine(lundi), apres)
+      if (!sansInvalider) await invaliderApresEcriture(qc, lundi)
       return {
         poses,
         dureeMs: Math.round(performance.now() - debut),

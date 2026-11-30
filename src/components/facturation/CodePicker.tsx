@@ -103,7 +103,7 @@ export function CodePicker({
     comptes: compteDict,
     issuerMemory,
     chargement,
-  } = useFacturationModel()
+  } = useFacturationModel({ lire: ['budgetLines', 'comptes', 'issuerMemory'] })
   const [q, setQ] = useState('')
   const [activeSection, setActiveSection] = useState<string | null>(null)
 
@@ -116,9 +116,11 @@ export function CodePicker({
     for (const l of budgetLines) {
       const hit = byCode.get(l.code)
       if (hit) {
-        if (l.compte && !hit.comptes.includes(l.compte)) hit.comptes.push(l.compte)
+        if (l.compte && !hit.comptes.includes(l.compte))
+          hit.comptes.push(l.compte)
         hit.search +=
-          ' ' + normalize(`${l.compte} ${compteLabel(l.compte)} ${l.hint ?? ''}`)
+          ' ' +
+          normalize(`${l.compte} ${compteLabel(l.compte)} ${l.hint ?? ''}`)
         continue
       }
       byCode.set(l.code, {
@@ -145,9 +147,7 @@ export function CodePicker({
   // dérivé du prior famille porté par la détection. Neutre partout au démarrage à froid.
   const familyReady = !!detection?.familyReady && !!detection.familyPrior
   const tierOf = (category: string): FamilyTier =>
-    familyReady
-      ? familyTier(detection!.familyPrior!, category, true)
-      : 'neutre'
+    familyReady ? familyTier(detection!.familyPrior!, category, true) : 'neutre'
 
   // Filtre = section active (si présente) ET tous les mots de la requête présents, regroupé par
   // section. ORIENTATION : les familles plausibles remontent en tête, les improbables sont
@@ -159,13 +159,18 @@ export function CodePicker({
   }
   const groups = useMemo(() => {
     const tokens = normalize(q).split(/\s+/).filter(Boolean)
-    const out: { category: string; entries: CodeEntry[]; tier: FamilyTier }[] = []
+    const out: { category: string; entries: CodeEntry[]; tier: FamilyTier }[] =
+      []
     for (const it of index) {
       if (activeSection && it.line.category !== activeSection) continue
       if (!tokens.every((t) => it.search.includes(t))) continue
       let g = out.find((x) => x.category === it.line.category)
       if (!g) {
-        g = { category: it.line.category, entries: [], tier: tierOf(it.line.category) }
+        g = {
+          category: it.line.category,
+          entries: [],
+          tier: tierOf(it.line.category),
+        }
         out.push(g)
       }
       g.entries.push(it)
@@ -277,144 +282,152 @@ export function CodePicker({
                     <span className="h-px flex-1 bg-primary/20" />
                   </div>
                   {groupByLabel(g.entries).map((poste) => {
-                   // Sous-en-tête « poste » seulement si plusieurs codes partagent le libellé
-                   // (AA4). Sinon wrapper transparent (display:contents) → rendu inchangé.
-                   const multi = poste.entries.length > 1
-                   return (
-                    <div
-                      key={poste.label || poste.entries[0].line.code}
-                      className={multi ? 'flex flex-col gap-1' : 'contents'}
-                    >
-                      {multi && (
-                        <div className="px-2 pt-1 text-xs font-medium text-foreground/90">
-                          {poste.label}
-                        </div>
-                      )}
-                      {poste.entries.map((it) => {
-                    const l = it.line
-                    const on = selected.includes(l.code)
-                    const raw = probaFor(l.code, detection)
-                    const pct = raw === undefined ? null : Math.round(raw * 100)
-                    const tone = confidenceTone(
-                      raw === undefined
-                        ? 0
-                        : immature
-                          ? Math.min(raw, 0.45)
-                          : raw,
-                    )
+                    // Sous-en-tête « poste » seulement si plusieurs codes partagent le libellé
+                    // (AA4). Sinon wrapper transparent (display:contents) → rendu inchangé.
+                    const multi = poste.entries.length > 1
                     return (
-                      <div key={l.code} className="flex flex-col gap-1">
-                        <button
-                          type="button"
-                          onClick={() => toggle(l.code)}
-                          className={cn(
-                            'relative flex w-full flex-col gap-2 rounded-md px-2 py-2 text-left transition-colors',
-                            on ? 'bg-primary/10' : 'hover:bg-secondary/60',
-                          )}
-                        >
-                          {/* Nom, code + compte(s), explication (place réservée à droite pour le %). */}
-                          <span className="flex min-w-0 flex-col gap-1 pr-12">
-                            {!multi && (
-                              <span className="truncate text-sm text-foreground">
-                                {l.label}
-                              </span>
-                            )}
-                            <span className="flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-muted-foreground">
-                              <span>{l.code}</span>
-                              {it.comptes.length === 0 ? (
-                                <span className="font-sans text-muted-foreground/50 italic">
-                                  · pas de compte
-                                </span>
-                              ) : it.comptes.length === 1 ? (
-                                <span className="font-sans text-muted-foreground/70">
-                                  · {compteLabel(it.comptes[0])}
-                                </span>
-                              ) : on ? (
-                                <span
-                                  className={cn(
-                                    'font-sans',
-                                    comptes[l.code]?.trim()
-                                      ? 'text-muted-foreground/70'
-                                      : 'text-amber-500',
-                                  )}
-                                >
-                                  ·{' '}
-                                  {comptes[l.code]?.trim()
-                                    ? compteLabel(comptes[l.code])
-                                    : 'compte à choisir'}
-                                </span>
-                              ) : (
-                                <span className="font-sans text-muted-foreground/70">
-                                  · {it.comptes.length} comptes possibles
-                                </span>
-                              )}
-                            </span>
-                            {l.hint && (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="truncate text-left text-xs text-muted-foreground">
-                                    {l.hint}
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent className="max-w-xs whitespace-normal">
-                                  {l.hint}
-                                </TooltipContent>
-                              </Tooltip>
-                            )}
-                          </span>
-
-                          {/* Barre de progression sur TOUTE la largeur (en bas). */}
-                          <span className="block h-1 w-full overflow-hidden rounded-full bg-secondary">
-                            {pct !== null && (
-                              <span
-                                className={cn(
-                                  'block h-full rounded-full transition-all',
-                                  tone.bar,
-                                )}
-                                style={{ width: `${pct}%` }}
-                              />
-                            )}
-                          </span>
-
-                          {/* % centré verticalement sur toute la hauteur de la card. */}
-                          <span
-                            className={cn(
-                              'absolute top-1/2 right-3 -translate-y-1/2 text-lg leading-none font-semibold tabular-nums',
-                              pct === null ? 'text-muted-foreground' : tone.text,
-                            )}
-                          >
-                            {pct ?? 0}
-                            <span className="text-xs font-normal">%</span>
-                          </span>
-                        </button>
-
-                        {/* Code coché avec plusieurs comptes → choix du compte (précision du couple).
-                            Hors du bouton (un Select interactif ne s'imbrique pas dans un bouton). */}
-                        {on && it.comptes.length > 1 && (
-                          <div className="px-2 pb-1">
-                            <Select
-                              value={comptes[l.code] ?? ''}
-                              onValueChange={(v) => setCompte(l.code, v)}
-                            >
-                              <SelectTrigger size="sm" className="w-full text-xs">
-                                <SelectValue placeholder="Choisir un compte" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {it.comptes.map((c) => (
-                                  <SelectItem key={c} value={c}>
-                                    {compteLabel(c)}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                      <div
+                        key={poste.label || poste.entries[0].line.code}
+                        className={multi ? 'flex flex-col gap-1' : 'contents'}
+                      >
+                        {multi && (
+                          <div className="px-2 pt-1 text-xs font-medium text-foreground/90">
+                            {poste.label}
                           </div>
                         )}
+                        {poste.entries.map((it) => {
+                          const l = it.line
+                          const on = selected.includes(l.code)
+                          const raw = probaFor(l.code, detection)
+                          const pct =
+                            raw === undefined ? null : Math.round(raw * 100)
+                          const tone = confidenceTone(
+                            raw === undefined
+                              ? 0
+                              : immature
+                                ? Math.min(raw, 0.45)
+                                : raw,
+                          )
+                          return (
+                            <div key={l.code} className="flex flex-col gap-1">
+                              <button
+                                type="button"
+                                onClick={() => toggle(l.code)}
+                                className={cn(
+                                  'relative flex w-full flex-col gap-2 rounded-md px-2 py-2 text-left transition-colors',
+                                  on
+                                    ? 'bg-primary/10'
+                                    : 'hover:bg-secondary/60',
+                                )}
+                              >
+                                {/* Nom, code + compte(s), explication (place réservée à droite pour le %). */}
+                                <span className="flex min-w-0 flex-col gap-1 pr-12">
+                                  {!multi && (
+                                    <span className="truncate text-sm text-foreground">
+                                      {l.label}
+                                    </span>
+                                  )}
+                                  <span className="flex flex-wrap items-center gap-x-1.5 font-mono text-[11px] text-muted-foreground">
+                                    <span>{l.code}</span>
+                                    {it.comptes.length === 0 ? (
+                                      <span className="font-sans text-muted-foreground/50 italic">
+                                        · pas de compte
+                                      </span>
+                                    ) : it.comptes.length === 1 ? (
+                                      <span className="font-sans text-muted-foreground/70">
+                                        · {compteLabel(it.comptes[0])}
+                                      </span>
+                                    ) : on ? (
+                                      <span
+                                        className={cn(
+                                          'font-sans',
+                                          comptes[l.code]?.trim()
+                                            ? 'text-muted-foreground/70'
+                                            : 'text-amber-500',
+                                        )}
+                                      >
+                                        ·{' '}
+                                        {comptes[l.code]?.trim()
+                                          ? compteLabel(comptes[l.code])
+                                          : 'compte à choisir'}
+                                      </span>
+                                    ) : (
+                                      <span className="font-sans text-muted-foreground/70">
+                                        · {it.comptes.length} comptes possibles
+                                      </span>
+                                    )}
+                                  </span>
+                                  {l.hint && (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <span className="truncate text-left text-xs text-muted-foreground">
+                                          {l.hint}
+                                        </span>
+                                      </TooltipTrigger>
+                                      <TooltipContent className="max-w-xs whitespace-normal">
+                                        {l.hint}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  )}
+                                </span>
+
+                                {/* Barre de progression sur TOUTE la largeur (en bas). */}
+                                <span className="block h-1 w-full overflow-hidden rounded-full bg-secondary">
+                                  {pct !== null && (
+                                    <span
+                                      className={cn(
+                                        'block h-full rounded-full transition-all',
+                                        tone.bar,
+                                      )}
+                                      style={{ width: `${pct}%` }}
+                                    />
+                                  )}
+                                </span>
+
+                                {/* % centré verticalement sur toute la hauteur de la card. */}
+                                <span
+                                  className={cn(
+                                    'absolute top-1/2 right-3 -translate-y-1/2 text-lg leading-none font-semibold tabular-nums',
+                                    pct === null
+                                      ? 'text-muted-foreground'
+                                      : tone.text,
+                                  )}
+                                >
+                                  {pct ?? 0}
+                                  <span className="text-xs font-normal">%</span>
+                                </span>
+                              </button>
+
+                              {/* Code coché avec plusieurs comptes → choix du compte (précision du couple).
+                            Hors du bouton (un Select interactif ne s'imbrique pas dans un bouton). */}
+                              {on && it.comptes.length > 1 && (
+                                <div className="px-2 pb-1">
+                                  <Select
+                                    value={comptes[l.code] ?? ''}
+                                    onValueChange={(v) => setCompte(l.code, v)}
+                                  >
+                                    <SelectTrigger
+                                      size="sm"
+                                      className="w-full text-xs"
+                                    >
+                                      <SelectValue placeholder="Choisir un compte" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {it.comptes.map((c) => (
+                                        <SelectItem key={c} value={c}>
+                                          {compteLabel(c)}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
                       </div>
                     )
-                      })}
-                    </div>
-                    )
-                   })}
+                  })}
                 </div>
               ))
             )}

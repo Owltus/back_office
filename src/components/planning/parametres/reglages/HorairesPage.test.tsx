@@ -485,11 +485,11 @@ describe('Horaires et absences', () => {
 
   it('motif : usage compté sur la semaine type ET les jours posés, nombre de jours à la suppression', async () => {
     // Maladie (id 3) : absente des semaines types, posée 3 jours sur 2 personnes.
+    // Une ligne par motif (RPC planning_usage_motifs) : jours posés et
+    // personnes distinctes.
     absences.compterAbsencesParMotif.mockResolvedValue([
-      { motif_id: 3, salarie_id: 1 },
-      { motif_id: 3, salarie_id: 1 },
-      { motif_id: 3, salarie_id: 2 },
-      { motif_id: 1, salarie_id: 4 },
+      { motif_id: 3, jours: 3, salaries_absents: [1, 2] },
+      { motif_id: 1, jours: 1, salaries_absents: [4] },
     ])
     service.supprimerMotif.mockResolvedValue(undefined)
     monter(<HorairesPage />)

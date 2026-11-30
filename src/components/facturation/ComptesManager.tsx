@@ -44,7 +44,10 @@ export function ComptesManager({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { budgetLines, comptes, chargement } = useFacturationModel()
+  const { budgetLines, comptes, chargement } = useFacturationModel({
+    actif: open,
+    lire: ['budgetLines', 'comptes'],
+  })
   const { saveCompte, removeCompte } = useComptesCuration()
   const { confirm, confirmDialog } = useConfirm()
 
@@ -129,9 +132,9 @@ export function ComptesManager({
       title: 'Supprimer ce compte du dictionnaire ?',
       description: (
         <>
-          Retire le nom humain de <b>{compte}</b>. Le compte reste utilisable dans
-          les imputations, mais réapparaîtra « à nommer ». Action sans effet sur les
-          factures déjà tamponnées.
+          Retire le nom humain de <b>{compte}</b>. Le compte reste utilisable
+          dans les imputations, mais réapparaîtra « à nommer ». Action sans
+          effet sur les factures déjà tamponnées.
         </>
       ),
       confirmLabel: 'Supprimer',
@@ -156,7 +159,9 @@ export function ComptesManager({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-[38rem] flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b border-border px-4 py-3">
-          <DialogTitle className="text-base">Dictionnaire des comptes</DialogTitle>
+          <DialogTitle className="text-base">
+            Dictionnaire des comptes
+          </DialogTitle>
           <DialogDescription className="text-xs">
             {draft
               ? isNew
@@ -334,7 +339,9 @@ export function ComptesManager({
               <span className="text-sm text-muted-foreground tabular-nums">
                 {rows.length} compte{rows.length > 1 ? 's' : ''}
                 {toName > 0 && (
-                  <span className="ml-2 text-amber-600">· {toName} à nommer</span>
+                  <span className="ml-2 text-amber-600">
+                    · {toName} à nommer
+                  </span>
                 )}
               </span>
               <Button size="sm" onClick={openNew}>

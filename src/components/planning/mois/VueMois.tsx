@@ -31,6 +31,7 @@ import {
 import { FicheSalarie } from '#/components/planning/parametres/FicheSalarie.tsx'
 import {
   donneesSemaine,
+  invaliderApresEcriture,
   useAujourdhui,
   useDroitsPlanning,
   useEcriture,
@@ -59,6 +60,7 @@ import type { SemaineOut, ShiftOut } from '#/lib/planning/semaine.ts'
 import {
   ajouterShift,
   deplacerStatut,
+  fetchReferentiel,
   modifierShift,
   poserAbsences,
   supprimerShift,
@@ -380,6 +382,16 @@ export function VueMois({
     void pendant(async () => {
       const faites = new Map<string, SemaineOut>()
       let proposes = 0
+      // Le référentiel se lit UNE fois pour toutes les semaines ; le cache
+      // n'est invalidé qu'une fois, à la fin (chaque semaine le faisait).
+      // Échec de la lecture : chaque semaine le relit (repli de `generer`).
+      const referentiel = await qc
+        .fetchQuery({
+          queryKey: planningKeys.referentiel(),
+          queryFn: () => fetchReferentiel(),
+          staleTime: 0,
+        })
+        .catch(() => undefined)
       // Dans l'ordre : chaque semaine voit la précédente (repos de 11 h).
       const ok = await avecHistorique(lundis, () =>
         parSemaine(
@@ -396,6 +408,8 @@ export function VueMois({
               horizon: {
                 suivanteRecalculee: visees.includes(ajouterJours(l, 7)),
               },
+              referentiel,
+              sansInvalider: true,
             })
             faites.set(l, r.semaine)
             proposes += r.poses
@@ -418,6 +432,7 @@ export function VueMois({
         arret.current = null
         setEnCompletion(false)
       })
+      await invaliderApresEcriture(qc, visees[0])
       if (!ok) return
       const trous = placesAPourvoir(
         mois,

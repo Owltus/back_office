@@ -73,7 +73,11 @@ export function BudgetLinesManager({
     issuerDenylist,
     journal,
     chargement,
-  } = useFacturationModel()
+  } = useFacturationModel({
+    // Dialogue : rien ne part tant qu'il est fermé (InvoicePanel le monte toujours).
+    actif: open,
+    lire: ['budgetLines', 'pool', 'issuerCodes', 'issuerDenylist', 'journal'],
+  })
   const { saveLine, removeLine } = useBudgetLinesCuration()
   const { confirm, confirmDialog } = useConfirm()
 

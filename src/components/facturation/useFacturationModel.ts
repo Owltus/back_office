@@ -33,7 +33,30 @@ import { facturationKeys } from '#/lib/facturation/keys.ts'
  * n'existe pas / réseau KO. La POLITIQUE d'usage reste à l'appelant (le board fusionne
  * avec la graine, la galaxie garde l'appris brut).
  */
-export function useFacturationModel(): {
+/** Les lectures du modèle, nommées. */
+export type LectureModele =
+  | 'pool'
+  | 'issuers'
+  | 'issuerCodes'
+  | 'issuerDenylist'
+  | 'issuerMemory'
+  | 'journal'
+  | 'budgetLines'
+  | 'comptes'
+
+/**
+ * `actif` : false = aucune lecture ne part (un dialogue fermé, qui monte
+ * pourtant ce hook). `lire` : seules ces lectures partent ; absent = toutes.
+ * Une lecture non demandée reste « en attente » (`chargement` vrai) tant
+ * qu'elle n'a pas été lue : l'affichage n'en montre rien tant que le composant
+ * ne la demande pas. Le registre synchrone (budgetRegistry) n'est réécrit
+ * qu'avec des données lues : un consommateur qui ne demande pas une lecture
+ * n'efface pas celle d'un autre.
+ */
+export function useFacturationModel(options?: {
+  actif?: boolean
+  lire?: readonly LectureModele[]
+}): {
   serverPool: WordPool
   issuers: Issuer[]
   issuerCodes: IssuerCodes
@@ -58,53 +81,64 @@ export function useFacturationModel(): {
     comptes: boolean
   }
 } {
+  const actif = options?.actif ?? true
+  const lire = (nom: LectureModele) =>
+    actif && (options?.lire === undefined || options.lire.includes(nom))
   const poolQ = useQuery({
     queryKey: facturationKeys.clouds(),
     queryFn: fetchClouds,
     retry: false,
+    enabled: lire('pool'),
   })
   const issuersQ = useQuery({
     queryKey: facturationKeys.issuers(),
     queryFn: fetchIssuers,
     retry: false,
+    enabled: lire('issuers'),
   })
   const issuerCodesQ = useQuery({
     queryKey: facturationKeys.issuerCodes(),
     queryFn: fetchIssuerCodes,
     retry: false,
+    enabled: lire('issuerCodes'),
   })
   const issuerDenylistQ = useQuery({
     queryKey: facturationKeys.issuerDenylist(),
     queryFn: fetchIssuerDenylist,
     retry: false,
+    enabled: lire('issuerDenylist'),
   })
   const issuerMemoryQ = useQuery({
     queryKey: facturationKeys.issuerMemory(),
     queryFn: fetchIssuerMemory,
     retry: false,
+    enabled: lire('issuerMemory'),
   })
   const journalQ = useQuery({
     queryKey: facturationKeys.journal(),
     queryFn: fetchJournal,
     retry: false,
+    enabled: lire('journal'),
   })
   const budgetLinesQ = useQuery({
     queryKey: facturationKeys.budgetLines(),
     queryFn: fetchBudgetLines,
     retry: false,
+    enabled: lire('budgetLines'),
   })
   const comptesQ = useQuery({
     queryKey: facturationKeys.comptes(),
     queryFn: fetchComptes,
     retry: false,
+    enabled: lire('comptes'),
   })
   // Peuple le registre synchrone (budgetLabel/budgetHint/budgetTag/compteLabel) AU RENDU —
-  // avant les useMemo enfants (buildGalaxy…) → aucune course. Idempotent, sans état ; repli
-  // code/numéro si vide.
+  // avant les useMemo enfants (buildGalaxy…) → aucune course. Idempotent. Seulement avec
+  // des données lues : un consommateur qui ne demande pas une lecture ne vide pas le registre.
   const budgetLines = budgetLinesQ.data ?? []
   const comptes = comptesQ.data ?? []
-  setBudgetLines(budgetLines)
-  setCompteLabels(comptes)
+  if (budgetLinesQ.data) setBudgetLines(budgetLinesQ.data)
+  if (comptesQ.data) setCompteLabels(comptesQ.data)
   return {
     serverPool: poolQ.data ?? { perCode: {} },
     issuers: issuersQ.data ?? [],

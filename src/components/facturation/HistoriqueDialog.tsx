@@ -32,7 +32,10 @@ export function HistoriqueDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { journal, issuers, chargement } = useFacturationModel()
+  const { journal, issuers, chargement } = useFacturationModel({
+    actif: open,
+    lire: ['journal', 'issuers'],
+  })
 
   // Clé émetteur -> nom lisible (le journal ne stocke que la clé canonique).
   const displayOf = useMemo(() => {
@@ -141,7 +144,9 @@ export function HistoriqueDialog({
                       {e.codes.length > 0 && (
                         <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                           {e.codes
-                            .map((c) => formatImputation(c, e.comptes?.[c] ?? ''))
+                            .map((c) =>
+                              formatImputation(c, e.comptes?.[c] ?? ''),
+                            )
                             .join(', ')}
                         </p>
                       )}
