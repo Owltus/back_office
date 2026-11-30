@@ -17,6 +17,12 @@ Limite : cette mesure n'est pas encore comparée à la version d'avant l'audit (
 
 | /parking | 12 | 26 | Chargement à froid, page précédente silencieuse. Lectures propres à la page : `parking_reservations` (3 appels, fenêtre paginée). Lectures NON attendues sur cette page : toute la bande RepJour (`pdj_daily_agg`, `pdj_breakfasts`, `pdj_externals`, `pdj_addon_revenus_distincts`, `rapro_rooms`, `rapro_daily_agg`, `parking_daily_occupation`), deux appels chacune, alors que la page n'affiche pas la bande. Cause NON identifiée (aucun préchauffage trouvé dans le code, ParkingBoard n'importe pas la bande). `get_my_access` : 3 appels au démarrage. |
 
+| /rapro | 16 | 21 | Chargement à froid, page précédente silencieuse. Lectures propres à la page : `rapro_rooms` (3 appels), `rapro_sheets`, `rapro_daily_agg`, `pdj_service_dates`, `parking_daily_occupation`. Lectures NON attendues : la bande RepJour (`pdj_daily_agg`, `pdj_breakfasts`, `pdj_externals`, `pdj_addon_revenus_distincts`), et une lecture de `parking_reservations`. Même constat que sur Parking : la bande RepJour se charge sur toute page, cause NON identifiée. |
+
+## Constat transversal
+
+Sur les trois pages mesurées à froid (Parking, Rapprochement, PDJ), la bande RepJour part (ses lectures, avec deux appels chacune pour la plupart), alors qu'elle n'est affichée que sur RepJour. C'est l'anomalie la plus importante de la mesure : elle ajoute des lectures à toutes les pages. Cause à trouver en priorité (étape 5, puis un test de chargement dans l'étape 3).
+
 ## À faire
 
 - Mesurer les six autres pages prioritaires (Parking, Rapprochement, Caisse, Classeur, Planning, Facturation).
