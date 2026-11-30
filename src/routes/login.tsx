@@ -6,7 +6,7 @@ import { Loader2 } from 'lucide-react'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import { homeTarget } from '#/lib/auth/homeTarget.ts'
 import { connexionVersAccueil, readLastActive } from '#/lib/auth/inactivity.ts'
-import { supabase } from '#/lib/supabase.ts'
+import { lireSession } from '#/lib/auth/session.ts'
 import { Logo } from '#/components/Logo.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
@@ -24,7 +24,7 @@ export const Route = createFileRoute('/login')({
   // `useEffect` de la page redirige de toute façon dès qu'un `user` existe).
   beforeLoad: async () => {
     const session = await Promise.race([
-      supabase.auth.getSession().then(({ data }) => data.session),
+      lireSession().then(({ data }) => data.session),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), 2_000)),
     ])
     // Une session fermée pour INACTIVITÉ n'en est plus une : sans ce test,
