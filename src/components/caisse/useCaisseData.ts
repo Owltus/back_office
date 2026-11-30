@@ -8,7 +8,7 @@ import {
 } from '#/lib/caisse/cautions.ts'
 import { hasCountedFund } from '#/lib/caisse/calc.ts'
 import {
-  fetchAllCautions,
+  fetchCautionsPeriode,
   fetchOldestSlot,
   fetchPreviousSheet,
   fetchRecentValidatedSlots,
@@ -125,9 +125,11 @@ export function useCaisseData({
   // caisse (feuille précédente) réglé — évite d'éditer avant hydratation. On
   // gate sur le CHARGEMENT (pas la donnée) : une requête « précédente » en échec
   // n'empêche pas la saisie (on repart alors d'un comptage vide).
+  // Cautions utiles au seul jour affiché (fond effectif + liste affichée) :
+  // une période d'un jour, pas la table entière (fetchCautionsPeriode).
   const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: caisseKeys.cautions(),
-    queryFn: fetchAllCautions,
+    queryKey: caisseKeys.cautions(selectedDate, selectedDate),
+    queryFn: () => fetchCautionsPeriode(selectedDate, selectedDate),
   })
   const ready =
     sheet !== undefined &&

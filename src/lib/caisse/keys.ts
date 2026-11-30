@@ -7,8 +7,19 @@
  */
 export const caisseKeys = {
   all: ['caisse'] as const,
-  analytics: () => ['caisse', 'analytics'] as const,
-  cautions: () => ['caisse', 'cautions'] as const,
+  /** Feuilles clôturées d'une année (analytique, annuelle et mensuelle). Sans
+   * argument : clé de la liste des années (jamais de feuilles). */
+  analytics: (year?: number) =>
+    year === undefined
+      ? (['caisse', 'analytics'] as const)
+      : (['caisse', 'analytics', year] as const),
+  /** Années ayant une feuille (une colonne, toutes les lignes). */
+  analyticsYears: () => ['caisse', 'analytics-years'] as const,
+  /** Cautions utiles à une période [from, to] (voir fetchCautionsPeriode). */
+  cautions: (from?: string, to?: string) =>
+    from === undefined || to === undefined
+      ? (['caisse', 'cautions'] as const)
+      : (['caisse', 'cautions', from, to] as const),
   oldest: () => ['caisse', 'oldest'] as const,
   validatedRecent: () => ['caisse', 'validated-recent'] as const,
   /** Feuille d'un jour et d'un shift. */

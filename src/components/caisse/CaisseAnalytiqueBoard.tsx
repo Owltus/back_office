@@ -20,12 +20,12 @@ import {
   CaisseStatCells,
   CaisseStatsHead,
 } from '#/components/caisse/CaisseAnalytiqueParts.tsx'
-import { fetchAllCautions, fetchSheets } from '#/lib/caisse/service.ts'
 import {
-  aggregateCaisseMonthly,
-  summarize,
-  yearsFromSheets,
-} from '#/lib/caisse/analytics.ts'
+  fetchCautionsPeriode,
+  fetchSheetYears,
+  fetchSheetsAnnee,
+} from '#/lib/caisse/service.ts'
+import { aggregateCaisseMonthly, summarize } from '#/lib/caisse/analytics.ts'
 import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { MONTHS_LABELS, MONTHS_SHORT } from '#/lib/repjour/constants.ts'
 import { caisseKeys } from '#/lib/caisse/keys.ts'
@@ -33,8 +33,8 @@ import { caisseKeys } from '#/lib/caisse/keys.ts'
 /*
  * Vue analytique Caisse — gabarit calqué sur pdj/PdjAnalytiqueBoard.
  *
- * Charge en LECTURE toutes les feuilles de caisse (fetchSheets), en dérive les
- * années disponibles puis agrège l'année sélectionnée par mois
+ * Charge en LECTURE les feuilles CLÔTURÉES de l'année sélectionnée (fetchSheetsAnnee)
+ * et la liste des années (fetchSheetYears), puis agrège l'année par mois
  * (aggregateCaisseMonthly). Rend : cartes de synthèse annuelle, tableau mois par
  * mois et un graphique (total encaissé). Aucune écriture Supabase —
  * uniquement des `select`. Ouverte à tous les rôles connectés en lecture (garde
@@ -46,31 +46,37 @@ const currentYear = new Date().getFullYear()
 export function CaisseAnalytiqueBoard() {
   const navigate = useNavigate()
 
-  // Toutes les feuilles (lecture) : dérive les années ET l'agrégation. Une seule
-  // requête mise en cache — le changement d'année filtre côté client.
-  const { data: sheets = [], isPending: loading } = useQuery({
-    queryKey: caisseKeys.analytics(),
-    queryFn: fetchSheets,
-    // Fraîcheur allongée le 2026-09-20. La table entière est lue volontairement
-    // (le filtrage par année se fait en mémoire, ce qui PARTAGE le cache entre
-    // la vue annuelle et la vue mensuelle) ; mesure du jour : 192 lignes, elle
-    // est minuscule. La relire toutes les 60 s n'apportait rien — une feuille
-    // clôturée ne bouge plus.
+  // Années ayant une feuille : une colonne lue, en parallèle des feuilles de
+  // l'année affichée (la liste n'a pas besoin d'attendre les montants).
+  const { data: anneesAvecFeuilles = [] } = useQuery({
+    queryKey: caisseKeys.analyticsYears(),
+    queryFn: fetchSheetYears,
     staleTime: 10 * 60_000,
   })
-  // Cautions (même clé que le board /caisse, cache partagé) : le fond effectif
-  // évalué pour chaque feuille (hasAnomaly) doit refléter la correction
-  // rétroactive voulue (plan/caisse-cautions/00-INDEX.md, D4) — sinon
-  // l'analytique resterait figée sur l'ancien plancher fixe.
-  const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: caisseKeys.cautions(),
-    queryFn: fetchAllCautions,
-  })
-
-  const years = useMemo(() => yearsFromSheets(sheets, currentYear), [sheets])
+  const years = useMemo(
+    () =>
+      [...new Set([...anneesAvecFeuilles, currentYear])].sort((a, b) => a - b),
+    [anneesAvecFeuilles],
+  )
 
   // Année sélectionnée + recalage si absente de la liste (hook partagé).
   const { year, setYear } = useAnnualYear(years, currentYear)
+
+  // Feuilles CLÔTURÉES de l'année affichée seulement (plage de dates). Clé par
+  // année : la vue mensuelle de la même année la partage.
+  const { data: sheets = [], isPending: loading } = useQuery({
+    queryKey: caisseKeys.analytics(year),
+    queryFn: () => fetchSheetsAnnee(year),
+    // Fraîcheur allongée le 2026-09-20 : une feuille clôturée ne bouge plus.
+    staleTime: 10 * 60_000,
+  })
+  // Cautions utiles à l'année (même clé que le board /caisse pour la période
+  // exacte : ici, la plage annuelle) : le fond effectif évalué pour chaque
+  // feuille (hasAnomaly) doit refléter la correction rétroactive (D4).
+  const { data: cautions = [], isPending: cautionsPending } = useQuery({
+    queryKey: caisseKeys.cautions(`${year}-01-01`, `${year}-12-31`),
+    queryFn: () => fetchCautionsPeriode(`${year}-01-01`, `${year}-12-31`),
+  })
   // Navigation d'année, extraite du composant `YearNav` (au lieu de le poser
   // tel quel en `actions`) : `mobileToolbar` a besoin des mêmes goPrev/goNext
   // pour ses propres cellules, comme sur RaproAnalytiqueBoard.

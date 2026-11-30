@@ -27,6 +27,9 @@ export const classeurKeys = {
   /** Tous les éléments d'un classeur (tableau de bord, recherche, export). */
   classeurItems: (classeurId: number) =>
     ['classeur', 'classeur-items', classeurId] as const,
+  /** Documents seuls d'un classeur (suppression d'une image, lecture fraîche). */
+  documentsClasseur: (classeurId: number) =>
+    ['classeur', 'documents-classeur', classeurId] as const,
   /** Référentiel des périodicités (staleTime: Infinity côté appelant). */
   periodicites: () => ['classeur', 'periodicites'] as const,
   /** Historique des fusions d'un classeur. */

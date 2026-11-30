@@ -13,7 +13,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react'
 const service = vi.hoisted(() => ({
   fetchSheet: vi.fn(() => Promise.resolve(null)),
   fetchPreviousSheet: vi.fn(() => Promise.resolve(null)),
-  fetchAllCautions: vi.fn(() => Promise.resolve([])),
+  fetchCautionsPeriode: vi.fn(() => Promise.resolve([])),
   fetchOldestSlot: vi.fn(() => Promise.resolve(null)),
   fetchRecentValidatedSlots: vi.fn(() => Promise.resolve([])),
 }))
@@ -46,7 +46,7 @@ afterEach(() => {
 
 describe('useCaisseData — garde ready', () => {
   it('reste non prête tant que les cautions ne sont pas lues', async () => {
-    service.fetchAllCautions.mockImplementationOnce(
+    service.fetchCautionsPeriode.mockImplementationOnce(
       () => new Promise<never>(() => {}),
     )
     const { result } = renderHook(() => useCaisseData(args), { wrapper })

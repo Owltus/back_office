@@ -1,5 +1,13 @@
-import { computeEcarts, fundEcart, fundTotal, hasCountedFund } from '#/lib/caisse/calc.ts'
-import { activeCautionsTotal, effectiveFundTarget } from '#/lib/caisse/cautions.ts'
+import {
+  computeEcarts,
+  fundEcart,
+  fundTotal,
+  hasCountedFund,
+} from '#/lib/caisse/calc.ts'
+import {
+  activeCautionsTotal,
+  effectiveFundTarget,
+} from '#/lib/caisse/cautions.ts'
 import { ECART_KEYS, EPSILON, FUND_TARGET } from '#/lib/caisse/constants.ts'
 import type { Caution, CaisseSheet } from '#/lib/caisse/types.ts'
 
@@ -9,7 +17,7 @@ import type { Caution, CaisseSheet } from '#/lib/caisse/types.ts'
  * Alimente les deux vues analytique caisse (annuelle et détail mensuel) : à partir
  * des feuilles brutes (une par couple (report_date, shift)), produit des synthèses
  * par mois ou par jour. Aucune écriture ni accès réseau — les feuilles sont lues en
- * amont par `fetchSheets`.
+ * amont par `fetchSheetsAnnee` (une année, feuilles clôturées).
  *
  * PARTI PRIS ANALYTIQUE : on ne remonte que le SIGNAL MÉTIER — l'argent réellement
  * encaissé, ventilé par moyen de paiement (espèces, CB, chèques vacances, Adyen),
@@ -46,7 +54,8 @@ function hasAnomaly(
   const ecarts = computeEcarts(s)
   if (ECART_KEYS.some((c) => Math.abs(ecarts[c]) >= EPSILON)) return true
   return (
-    hasCountedFund(s) && Math.abs(fundEcart(countedTotal, effectiveTarget)) >= EPSILON
+    hasCountedFund(s) &&
+    Math.abs(fundEcart(countedTotal, effectiveTarget)) >= EPSILON
   )
 }
 
@@ -85,7 +94,15 @@ export interface CaisseDayStats extends CaisseSummary {
 
 /** Cumul vierge des métriques de synthèse. */
 function emptySummary(): CaisseSummary {
-  return { sheets: 0, cash: 0, cb: 0, cvac: 0, adyen: 0, encaisse: 0, anomalies: 0 }
+  return {
+    sheets: 0,
+    cash: 0,
+    cb: 0,
+    cvac: 0,
+    adyen: 0,
+    encaisse: 0,
+    anomalies: 0,
+  }
 }
 
 /** Ajoute une feuille clôturée à un cumul de synthèse (mutation en place). */
@@ -99,7 +116,8 @@ function addSheet(t: CaisseSummary, s: CaisseSheet, cautions: Caution[]): void {
   const target = effectiveFundTarget(cautions, s.reportDate, FUND_TARGET)
   // Total COMPTÉ = coupures + cautions actives ce jour-là (enveloppes scellées,
   // jamais recomptées billet par billet) — même règle que CaisseBoard/pdf.ts.
-  const countedTotal = fundTotal(s) + activeCautionsTotal(cautions, s.reportDate)
+  const countedTotal =
+    fundTotal(s) + activeCautionsTotal(cautions, s.reportDate)
   if (hasAnomaly(s, countedTotal, target)) t.anomalies += 1
 }
 

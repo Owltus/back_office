@@ -161,10 +161,15 @@ function exigerUneLigne(data: unknown[] | null, verbe: string): void {
   if (!data || data.length === 0) throw new AfficheNonModifiee(verbe)
 }
 
+/** Colonnes LUES : exactement celles que `toAfficheTemplate` rend (plus
+ * `select *`). `created_at` / `updated_at` ne sont jamais affichées. */
+const COLONNES_MODELE =
+  'id, name, icon, color, title_fr, message_fr, title_en, message_en, date_start, date_end, time_start, time_end, is_auto_size_mode, font_size_icon, font_size_title, font_size_message, font_size_info, gap, sort_order, created_by'
+
 export async function fetchTemplates(): Promise<AfficheTemplate[]> {
   const { data, error } = await supabase
     .from(AFFICHE_TEMPLATES_TABLE)
-    .select('*')
+    .select(COLONNES_MODELE)
     .order('sort_order', { ascending: true })
     .order('name', { ascending: true })
   if (error) throw error

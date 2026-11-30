@@ -18,7 +18,7 @@ import {
   CaisseStatCells,
   CaisseStatsHead,
 } from '#/components/caisse/CaisseAnalytiqueParts.tsx'
-import { fetchAllCautions, fetchSheets } from '#/lib/caisse/service.ts'
+import { fetchCautionsPeriode, fetchSheetsAnnee } from '#/lib/caisse/service.ts'
 import { aggregateCaisseDaily, summarize } from '#/lib/caisse/analytics.ts'
 import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
@@ -26,7 +26,7 @@ import { caisseKeys } from '#/lib/caisse/keys.ts'
 
 /*
  * Détail analytique Caisse d'un MOIS, jour par jour — gabarit calqué sur
- * repjour/AnalytiqueMoisBoard, alimenté par les feuilles de caisse (fetchSheets)
+ * repjour/AnalytiqueMoisBoard, alimenté par les feuilles de caisse de l'année (fetchSheetsAnnee)
  * agrégées par jour (aggregateCaisseDaily). Rend : cartes de synthèse du mois,
  * tableau jour par jour et un graphique (encaissé). Aucune écriture
  * Supabase — uniquement des `select`. `year` / `month` viennent des params de
@@ -45,32 +45,19 @@ export function CaisseAnalytiqueMoisBoard({
   const mm = String(month).padStart(2, '0')
   const lastDay = new Date(year, month, 0).getDate()
 
-  // MÊME clé que la vue annuelle (`['caisse','analytics']`) : les feuilles sont
-  // lues une seule fois et partagées entre les deux vues (hit de cache instantané
-  // au passage annuel → mois, et entre mois). L'agrégation par jour est un calcul
-  // client négligeable, dérivé du cache.
+  // MÊME clé que la vue annuelle de la même année (`['caisse','analytics',year]`) :
+  // les feuilles de l'année sont lues une fois et partagées (passage annuel →
+  // mois, et entre mois de l'année). Seule l'année est lue, jamais toute la table.
   const { data: sheets = [], isPending: loading } = useQuery({
-    queryKey: caisseKeys.analytics(),
-    queryFn: fetchSheets,
-    /*
-     * ⚠ MÊME `staleTime` que la vue annuelle (`CaisseAnalytiqueBoard.tsx`) : en
-     * TanStack Query v5 il est évalué PAR OBSERVATEUR, donc l'absence de
-     * réglage ici ramenait la clé partagée à 60 s et périmait les 10 minutes
-     * que l'annuel garde. Or `fetchSheets` lit TOUTE la table en pagination
-     * séquentielle. Corrigé le 2026-09-23.
-     *
-     * Ces 10 minutes ne protègent de toute façon qu'entre deux actions de
-     * saisie : `CaisseBoard.tsx:644` invalide `['caisse']` en entier à chaque
-     * clôture, en succès comme en échec. C'est VOULU — les chiffres doivent
-     * suivre la saisie — et ce n'est donc pas à corriger.
-     */
+    queryKey: caisseKeys.analytics(year),
+    queryFn: () => fetchSheetsAnnee(year),
+    // Même staleTime que la vue annuelle : évalué par observateur (TanStack v5).
     staleTime: 10 * 60_000,
   })
-  // MÊME clé que le board /caisse et la vue annuelle (cache partagé) — voir
-  // CaisseAnalytiqueBoard.tsx pour la raison (D4, correction rétroactive).
+  // Cautions de l'année (même clé que la vue annuelle pour la même plage).
   const { data: cautions = [], isPending: cautionsPending } = useQuery({
-    queryKey: caisseKeys.cautions(),
-    queryFn: fetchAllCautions,
+    queryKey: caisseKeys.cautions(`${year}-01-01`, `${year}-12-31`),
+    queryFn: () => fetchCautionsPeriode(`${year}-01-01`, `${year}-12-31`),
   })
   const days = useMemo(
     () => aggregateCaisseDaily(sheets, year, month, cautions),

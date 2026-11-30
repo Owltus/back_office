@@ -23,6 +23,19 @@ import type {
 
 export const CAISSE_TABLE = 'caisse_sheets'
 
+/** Colonnes LUES de `caisse_sheets` : toutes celles que `toSheet` rend (plus
+ * jamais `select *`, qui ramènerait aussi toute colonne ajoutée plus tard). */
+// Chaînes LITTÉRALES (et non concaténées) : postgrest-js ne type la réponse
+// qu'à partir d'un littéral. Les coupures lues doivent coïncider avec
+// DENOMINATIONS : figé par `service.test.ts` (« colonnes = dénominations »).
+export const SHEET_COLUMNS =
+  'id, report_date, shift, operator_initials, snt_cash, snt_cb, snt_cvac, snt_cbweb, ls_cash, ls_cb, ls_cvac, caisse_cash, caisse_cb, caisse_cvac, caisse_adyen, cnt_500, cnt_200, cnt_100, cnt_50, cnt_20, cnt_10, cnt_5, cnt_2, cnt_1, cnt_050, cnt_020, cnt_010, cnt_005, cnt_002, cnt_001, fund_origin, comment, status, validated_at, validated_by, countersigned_by, created_by, created_at, updated_at'
+
+/** Colonnes de l'ANALYTIQUE : seulement ce que `aggregateCaisse*` et
+ * `computeEcarts` / `fundTotal` lisent (montants, comptage, statut, date). */
+export const ANALYTIQUE_COLUMNS =
+  'report_date, shift, status, snt_cash, snt_cb, snt_cvac, snt_cbweb, ls_cash, ls_cb, ls_cvac, caisse_cash, caisse_cb, caisse_cvac, caisse_adyen, cnt_500, cnt_200, cnt_100, cnt_50, cnt_20, cnt_10, cnt_5, cnt_2, cnt_1, cnt_050, cnt_020, cnt_010, cnt_005, cnt_002, cnt_001'
+
 const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v ?? 0))
 
 /** DB (snake_case, colonnes plates) → modèle app (camelCase, blocs). */
@@ -94,21 +107,24 @@ export function toDbUpsert(s: CaisseSheetInput): Partial<DbCaisseSheet> {
   }
 }
 
-/** Feuilles existantes, de la plus récente à la plus ancienne.
+/** Feuilles CLÔTURÉES d'UNE année civile (analytique), colonnes légères.
  *
- * PAGINÉ : jusqu'à 3 feuilles/jour (matin/soir/nuit) → au-delà d'une petite
- * année de données on dépasse le plafond de 1000 lignes de l'API. Sans
- * pagination, l'analytique (qui lit TOUTES les feuilles puis filtre par année)
- * perdait silencieusement les années les plus anciennes. Lecture page par page
- * jusqu'à une page incomplète ; tri secondaire par `shift` pour un ordre stable. */
-export async function fetchSheets(): Promise<CaisseSheet[]> {
+ * Plage de dates sur `report_date` : l'analytique n'agrège que `year`, donc
+ * lire toute la table (toutes années) était du poids inutile. PAGINÉ (jusqu'à 3
+ * feuilles/jour, plafond de 1000 lignes de l'API) ; tri stable date + shift.
+ * Le filtre `status = validated` reproduit celui des agrégats : une feuille
+ * brouillon n'y compte jamais, donc inutile de la transférer. */
+export async function fetchSheetsAnnee(year: number): Promise<CaisseSheet[]> {
   const PAGE = 1000
   const all: DbCaisseSheet[] = []
   let offset = 0
   for (;;) {
     const { data, error } = await supabase
       .from(CAISSE_TABLE)
-      .select('*')
+      .select(ANALYTIQUE_COLUMNS)
+      .eq('status', 'validated')
+      .gte('report_date', `${year}-01-01`)
+      .lte('report_date', `${year}-12-31`)
       .order('report_date', { ascending: false })
       .order('shift', { ascending: true })
       .range(offset, offset + PAGE - 1)
@@ -121,6 +137,30 @@ export async function fetchSheets(): Promise<CaisseSheet[]> {
   return all.map(toSheet)
 }
 
+/** Années qui ont au moins une feuille (pour la navigation annuelle).
+ * Une seule colonne, tous les rangs : aucune donnée de montant n'est lue. */
+export async function fetchSheetYears(): Promise<number[]> {
+  const PAGE = 1000
+  const years = new Set<number>()
+  let offset = 0
+  for (;;) {
+    const { data, error } = await supabase
+      .from(CAISSE_TABLE)
+      .select('report_date')
+      .order('report_date', { ascending: true })
+      .range(offset, offset + PAGE - 1)
+    if (error) throw error
+    const rows = (data ?? []) as Array<{ report_date: string }>
+    for (const r of rows) {
+      const y = Number(r.report_date.slice(0, 4))
+      if (Number.isFinite(y)) years.add(y)
+    }
+    if (rows.length < PAGE) break
+    offset += rows.length
+  }
+  return [...years].sort((a, b) => a - b)
+}
+
 /** Feuille d'un couple (date, shift), ou null si aucune. */
 export async function fetchSheet(
   date: string,
@@ -128,7 +168,7 @@ export async function fetchSheet(
 ): Promise<CaisseSheet | null> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
-    .select('*')
+    .select(SHEET_COLUMNS)
     .eq('report_date', date)
     .eq('shift', shift)
     .maybeSingle()
@@ -152,7 +192,7 @@ export async function fetchPreviousSheet(
 ): Promise<CaisseSheet | null> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
-    .select('*')
+    .select(SHEET_COLUMNS)
     .lte('report_date', date)
     .order('report_date', { ascending: false })
     .limit(12)
@@ -225,7 +265,7 @@ export async function upsertSheet(
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .upsert(toDbUpsert(input), { onConflict: 'report_date,shift' })
-    .select()
+    .select(SHEET_COLUMNS)
     .single()
   if (error) throw error
   return toSheet(data as DbCaisseSheet)
@@ -238,27 +278,29 @@ export const RIEN_ENREGISTRE =
 /** Validation : passe la feuille en `validated`. `validated_at` et `validated_by`
  * sont posés CÔTÉ SERVEUR par le trigger `caisse_stamp` (jamais par le client) —
  * c'est ce qui rend le verrou 24 h infalsifiable et la signature fiable. */
-export async function validateSheet(id: string): Promise<void> {
+export async function validateSheet(id: string): Promise<CaisseSheet> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .update({ status: 'validated' })
     .eq('id', id)
-    .select('id')
+    .select(SHEET_COLUMNS)
   if (error) throw error
   if (!data?.length) throw new Error(RIEN_ENREGISTRE)
+  return toSheet(data[0] as unknown as DbCaisseSheet)
 }
 
 /** Déverrouillage : remet la feuille en brouillon. En écriture, la RLS ne laisse
  * passer cet UPDATE que dans la fenêtre J-1 (aujourd'hui et la veille) ; hors fenêtre, seule la gestion peut
  * (voir lib/caisse/editability.ts et la policy caisse). */
-export async function reopenSheet(id: string): Promise<void> {
+export async function reopenSheet(id: string): Promise<CaisseSheet> {
   const { data, error } = await supabase
     .from(CAISSE_TABLE)
     .update({ status: 'draft', validated_at: null, validated_by: null })
     .eq('id', id)
-    .select('id')
+    .select(SHEET_COLUMNS)
   if (error) throw error
   if (!data?.length) throw new Error(RIEN_ENREGISTRE)
+  return toSheet(data[0] as unknown as DbCaisseSheet)
 }
 
 /* --------------------------------------------------------------------------
@@ -296,10 +338,23 @@ function toCaution(r: DbCaution): Caution {
  * borner la lecture à la période consultée, pas de le relever. */
 const CAUTIONS_MAX = 5_000
 
-export async function fetchAllCautions(): Promise<Caution[]> {
+/** Cautions qui PEUVENT compter pour une date de la période [from, to] (ou la
+ * montrer) : prises au plus tard le dernier jour (`taken_date <= to`) et, si
+ * elles sont remboursées, pas avant le premier (`refunded_date >= from`). Ce
+ * filtre est un SURENSEMBLE exact de ce que lisent `isCautionActiveOn` (borne
+ * exclusive, lib/caisse/cautions.ts) et l'affichage : tout jour de la période a
+ * le même fond effectif qu'avec la table entière. Période d'un jour : from = to. */
+export async function fetchCautionsPeriode(
+  from: string,
+  to: string,
+): Promise<Caution[]> {
   const { data, error } = await supabase
     .from(CAISSE_CAUTIONS_TABLE)
-    .select('*')
+    .select(
+      'id, room, amount, comment, taken_date, status, refunded_date, created_by, created_at',
+    )
+    .lte('taken_date', to)
+    .or(`status.eq.active,refunded_date.gte.${from}`)
     .order('taken_date', { ascending: false })
     .limit(CAUTIONS_MAX)
   if (error) throw error

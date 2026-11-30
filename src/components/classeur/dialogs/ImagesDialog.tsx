@@ -39,7 +39,7 @@ import { Input } from '#/components/ui/input.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { messageErreur } from '#/lib/classeur/erreur.ts'
 import { classeurKeys } from '#/lib/classeur/keys.ts'
-import { fetchClasseurContent } from '#/lib/classeur/service.ts'
+import { fetchDocumentsDuClasseur } from '#/lib/classeur/service.ts'
 import {
   formaterOctets,
   imagesReferencees,
@@ -99,7 +99,9 @@ export function ImagesDialog({
 }) {
   const { canWrite } = useDroitsClasseur(classeurId)
   const images = useImages(classeurId, open)
-  const contenu = useClasseurContent(classeurId)
+  // Le Markdown du classeur n'sert qu'aux usages affichés par le dialogue :
+  // lu seulement à son ouverture (le dialogue reste monté quand il est fermé).
+  const contenu = useClasseurContent(classeurId, open)
   const queryClient = useQueryClient()
   const envoi = useTeleverserImage(classeurId)
   const renommage = useRenommerImage(classeurId)
@@ -529,11 +531,11 @@ export function ImagesDialog({
           // indisponible »). Le texte en cours de frappe est traité par
           // `onImageSupprimee`.
           const frais = await queryClient.fetchQuery({
-            queryKey: classeurKeys.classeurItems(classeurId),
-            queryFn: () => fetchClasseurContent(classeurId),
+            queryKey: classeurKeys.documentsClasseur(classeurId),
+            queryFn: () => fetchDocumentsDuClasseur(classeurId),
             staleTime: 0,
           })
-          const documents = frais.content.documents.filter(
+          const documents = frais.filter(
             (d) =>
               d.deleted_at === null &&
               imagesReferencees(d.content).includes(image.chemin.toLowerCase()),

@@ -36,6 +36,8 @@ vi.mock('#/lib/supabase.ts', () => {
       limit: (...a: unknown[]) => (ops.push({ m: 'limit', a }), q),
       eq: (...a: unknown[]) => (ops.push({ m: 'eq', a }), q),
       lte: (...a: unknown[]) => (ops.push({ m: 'lte', a }), q),
+      gte: (...a: unknown[]) => (ops.push({ m: 'gte', a }), q),
+      or: (...a: unknown[]) => (ops.push({ m: 'or', a }), q),
       maybeSingle: (...a: unknown[]) => (ops.push({ m: 'maybeSingle', a }), q),
       single: (...a: unknown[]) => (ops.push({ m: 'single', a }), q),
       upsert: (...a: unknown[]) => (ops.push({ m: 'upsert', a }), q),
@@ -56,7 +58,7 @@ const {
   fetchPreviousSheet,
   fetchRecentValidatedSlots,
   fetchSheet,
-  fetchSheets,
+  fetchSheetsAnnee,
   reactivateCaution,
   refundCaution,
   reopenSheet,
@@ -329,7 +331,7 @@ describe('fetchSheet', () => {
   })
 })
 
-describe('fetchSheets (pagination)', () => {
+describe('fetchSheetsAnnee (pagination)', () => {
   it("lit page par page jusqu'à une page incomplète, dans l'ordre date puis shift", async () => {
     sim.reponse = (appel) => {
       const range = appel.ops.find((o) => o.m === 'range')?.a as [
@@ -347,7 +349,7 @@ describe('fetchSheets (pagination)', () => {
         error: null,
       }
     }
-    const toutes = await fetchSheets()
+    const toutes = await fetchSheetsAnnee(2026)
     expect(toutes).toHaveLength(1003)
     expect(sim.appels).toHaveLength(2)
     const ranges = sim.appels.map((a) => a.ops.find((o) => o.m === 'range')?.a)
@@ -452,7 +454,7 @@ describe('fetchRecentValidatedSlots et fetchOldestSlot', () => {
 describe('écritures avec contrôle du nombre de lignes modifiées', () => {
   const MESSAGE = "Action refusée : la modification n'a pas été enregistrée"
 
-  const cas: Array<{ nom: string; appel: () => Promise<void> }> = [
+  const cas: Array<{ nom: string; appel: () => Promise<unknown> }> = [
     { nom: 'validateSheet', appel: () => validateSheet('id-9') },
     { nom: 'reopenSheet', appel: () => reopenSheet('id-9') },
     {
@@ -476,10 +478,24 @@ describe('écritures avec contrôle du nombre de lignes modifiées', () => {
     it(`${nom} : 1 ligne modifiée réussit et demande la ligne en retour`, async () => {
       sim.appels.length = 0
       sim.reponse = () => ({ data: [{ id: 'id-9' }], error: null })
-      await expect(appel()).resolves.toBeUndefined()
+      await appel()
       const ops = sim.appels[0].ops
       expect(ops.find((o) => o.m === 'update')).toBeDefined()
-      expect(ops.find((o) => o.m === 'select')?.a).toEqual(['id'])
+      expect(String(ops.find((o) => o.m === 'select')?.a?.[0])).toContain('id')
     })
   }
+})
+
+describe('colonnes lues de caisse_sheets', () => {
+  it('couvre chaque dénomination et ne demande que des colonnes connues', async () => {
+    const { DENOMINATIONS } = await import('#/lib/caisse/constants.ts')
+    const { SHEET_COLUMNS, ANALYTIQUE_COLUMNS } =
+      await import('#/lib/caisse/service.ts')
+    for (const d of DENOMINATIONS) {
+      expect(SHEET_COLUMNS.split(', ')).toContain(d.key)
+      expect(ANALYTIQUE_COLUMNS.split(', ')).toContain(d.key)
+    }
+    expect(SHEET_COLUMNS).not.toContain('*')
+    expect(ANALYTIQUE_COLUMNS).not.toContain('comment')
+  })
 })

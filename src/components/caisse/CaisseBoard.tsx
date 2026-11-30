@@ -574,13 +574,32 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: caisseKeys.all })
 
-  async function guard(action: () => Promise<void>) {
+  // Succès d'une action décisive : la LIGNE renvoyée par l'écriture (validation,
+  // réouverture) remplace la feuille en cache, sans relecture. Seules les
+  // lectures que cette action change sont périmées : bornes et liste des
+  // validés (oldest, validatedRecent) et analytique (feuilles clôturées). Le
+  // report de fond (prev) et les cautions ne bougent pas avec le statut d'une
+  // feuille : le board ne les relit pas. Un échec garde la resynchronisation
+  // complète ci-dessous.
+  async function guard(action: () => Promise<CaisseSheet | void>) {
     mutationEpochRef.current += 1 // invalide tout autosave en vol (anti-clobber)
     setBusy(true)
     setError('')
     try {
-      await action()
-      await invalidate()
+      const resultat = await action()
+      if (resultat) {
+        queryClient.setQueryData(
+          caisseKeys.sheet(resultat.reportDate, resultat.shift),
+          resultat,
+        )
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: caisseKeys.validatedRecent(),
+        }),
+        queryClient.invalidateQueries({ queryKey: caisseKeys.oldest() }),
+        queryClient.invalidateQueries({ queryKey: caisseKeys.analytics() }),
+      ])
     } catch (err) {
       // Un refus RLS (ex. feuille verrouillée hors fenêtre) arrive ici : on
       // resynchronise l'état réel plutôt que de présumer le succès. `errorMessage`
@@ -602,7 +621,7 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
       setForm(input)
       lastSavedRef.current = JSON.stringify(input) // avant l'await : coupe l'autosave concurrent
       const saved = await upsertSheet(input)
-      await validateSheet(saved.id)
+      return validateSheet(saved.id)
     })
   }
 

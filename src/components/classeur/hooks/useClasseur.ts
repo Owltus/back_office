@@ -112,12 +112,12 @@ export function useChapterContent(chapterId: number) {
  * bord : compteurs, recherche ; exports). Une lecture des chapitres puis quatre
  * en parallèle, sous le plafond global de six requêtes.
  */
-export function useClasseurContent(classeurId: number) {
+export function useClasseurContent(classeurId: number, actif = true) {
   return useQuery({
     queryKey: classeurKeys.classeurItems(classeurId),
     queryFn: () => fetchClasseurContent(classeurId),
     staleTime: STALE_60S,
-    enabled: Number.isInteger(classeurId),
+    enabled: actif && Number.isInteger(classeurId),
   })
 }
 

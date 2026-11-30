@@ -734,6 +734,24 @@ export async function fetchContentParChapitres(
   return { documents, tracking_sheets, signature_sheets, intercalaires }
 }
 
+/**
+ * LES DOCUMENTS NON SUPPRIMÉS d'un classeur (chapitres non supprimés), seuls.
+ * Pour la suppression d'une image : seul le Markdown des documents dit qui
+ * référence une image (`usagesImages` / `imagesReferencees`). Ne lit ni les
+ * trois autres familles ni le reste du tableau de bord (deux requêtes au lieu
+ * de cinq). Lecture fraîche, jamais mise en cache par l'appelant.
+ */
+export async function fetchDocumentsDuClasseur(
+  classeurId: number,
+): Promise<DbDocument[]> {
+  const chapters = await fetchChapters(classeurId)
+  return fetchParChapitre<DbDocument>(
+    ITEM_TABLE.document,
+    COLS_DOCUMENT,
+    chapters.map((c) => c.id),
+  )
+}
+
 /** Tout le contenu d'un classeur : chapitres + les quatre familles. */
 export async function fetchClasseurContent(classeurId: number): Promise<{
   chapters: DbChapter[]
