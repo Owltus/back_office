@@ -36,7 +36,7 @@ Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée
 
 ## Étape 4 — Migrations
 
-- [ ] `20261130100000` : test individuel (reset, idempotence, grants)
+- [x] `20261130100000` : test individuel (reset, grants vérifiés : authenticated SELECT seul, anon aucun ; idempotente par create or replace)
 - [ ] `20261130103000` : test individuel et équivalence de `repjour_dashboard`
 - [ ] `20261130110000` : test individuel
 - [ ] `20261130120000` : test individuel, retirer `service_role` si inutile
