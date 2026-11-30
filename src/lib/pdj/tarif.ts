@@ -52,9 +52,7 @@ const SUPPORT_TOLERANCE = 0.95
  * donc le plus grand candidat atteignant le score maximal — robuste aux remises.
  */
 export function detectUnitPrice(revenues: number[]): number | null {
-  const cents = revenues
-    .map((r) => Math.round(r * 100))
-    .filter((c) => c > 0)
+  const cents = revenues.map((r) => Math.round(r * 100)).filter((c) => c > 0)
   if (cents.length < 3) return null
 
   // Candidats plausibles (1 € à 50 €) dérivés des revenus eux-mêmes (revenu ÷ k).
@@ -98,7 +96,8 @@ export function detectUnitPrice(revenues: number[]): number | null {
   // par la préférence au plus grand.
   const supportFloor = maxMult * SUPPORT_TOLERANCE
   let best = 0
-  for (const [cand, m] of multOf) if (m >= supportFloor && cand > best) best = cand
+  for (const [cand, m] of multOf)
+    if (m >= supportFloor && cand > best) best = cand
   return best > 0 ? best / 100 : null
 }
 
@@ -121,4 +120,30 @@ export function detectTarifs(
     if (p != null) tarifs.set(code, p)
   }
   return tarifs
+}
+
+/** Une ligne de la vue `pdj_addon_revenus_distincts` : un montant TTC, et le nombre
+ * de jours où il est apparu pour ce code. */
+export interface RevenuDistinctRow {
+  code: string
+  revenue_ttc: number
+  nb: number
+}
+
+/**
+ * Remet les revenus à leur multiplicité : un montant vu `nb` fois donne `nb` lignes.
+ * `detectTarifs` ne compte que les occurrences (jamais l'ordre) : le résultat est
+ * donc IDENTIQUE à celui de la liste complète des jours, pour une fraction des
+ * lignes transférées (quelques dizaines de montants distincts au lieu de milliers).
+ */
+export function developperRevenus(
+  distincts: RevenuDistinctRow[],
+): { code: string; revenue_ttc: number }[] {
+  const out: { code: string; revenue_ttc: number }[] = []
+  for (const r of distincts) {
+    for (let i = 0; i < r.nb; i++) {
+      out.push({ code: r.code, revenue_ttc: r.revenue_ttc })
+    }
+  }
+  return out
 }

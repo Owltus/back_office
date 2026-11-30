@@ -11,7 +11,7 @@ import { BlocBandeSquelette } from '#/components/shared/skeleton/PageShapes.tsx'
 import { fmtEur, fmtInt, fmtPctInt } from '#/lib/format/index.ts'
 import { computeAggBenchmarks } from '#/lib/pdj/amounts.ts'
 import {
-  fetchAllAddonProduction,
+  fetchRevenusAddon,
   fetchDailyAgg,
   fetchDay as fetchPdjDay,
   fetchExternalsCount,
@@ -194,7 +194,7 @@ export function DayCrossSummary({
   // chaque visite.
   const allAddonQ = useQuery({
     queryKey: pdjKeys.addonAll(),
-    queryFn: fetchAllAddonProduction,
+    queryFn: fetchRevenusAddon,
     enabled: litPdj,
     staleTime: 60 * 60_000,
     gcTime: 2 * 60 * 60_000,

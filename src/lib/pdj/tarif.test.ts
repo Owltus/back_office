@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { detectTarifs, detectUnitPrice } from '#/lib/pdj/tarif.ts'
+import {
+  detectTarifs,
+  detectUnitPrice,
+  developperRevenus,
+} from '#/lib/pdj/tarif.ts'
 
 /*
  * Détection du tarif : valeurs RÉELLES tirées de doc/Addon Production _….csv.
@@ -9,11 +13,20 @@ import { detectTarifs, detectUnitPrice } from '#/lib/pdj/tarif.ts'
  */
 
 // Revenus PDJ réels (extrait) : tous multiples de 19.
-const PDJ = [380, 418, 456, 570, 190, 171, 209, 38, 152, 114, 95, 342, 323, 475, 494, 266, 532, 247, 76, 57, 133, 19]
+const PDJ = [
+  380, 418, 456, 570, 190, 171, 209, 38, 152, 114, 95, 342, 323, 475, 494, 266,
+  532, 247, 76, 57, 133, 19,
+]
 // Revenus PDJBB réels (extrait) : base 10, avec des remises non rondes.
-const PDJBB = [300, 140, 250, 170, 60, 220, 160, 260, 120, 184.99, 227.53, 280, 190, 240, 500, 370, 30, 270.54]
+const PDJBB = [
+  300, 140, 250, 170, 60, 220, 160, 260, 120, 184.99, 227.53, 280, 190, 240,
+  500, 370, 30, 270.54,
+]
 // Revenus PDJGROUP10 réels (extrait) : base 10, avec 0 et négatifs (avoirs).
-const GROUP = [200, 80, 10, 20, 240, 260, 180, 330, 770, 90, 100, 0, -540, -20.02, 610, 550, 130]
+const GROUP = [
+  200, 80, 10, 20, 240, 260, 180, 330, 770, 90, 100, 0, -540, -20.02, 610, 550,
+  130,
+]
 
 describe('detectUnitPrice', () => {
   it('PDJ : détecte 19 € (revenus tous multiples de 19)', () => {
@@ -91,5 +104,34 @@ describe('detectUnitPrice — robustesse à une journée atypique', () => {
   it('renonce encore quand les revenus sont vraiment dispersés', () => {
     // Le garde-fou SUPPORT_MIN reste actif : pas de tarif inventé sur du bruit.
     expect(detectUnitPrice([101.37, 203.11, 307.53, 409.99, 511.23])).toBeNull()
+  })
+})
+
+describe('developperRevenus : la vue distincte donne le même tarif que la liste complète', () => {
+  // Les montants distincts, avec leur nombre d'occurrences, doivent redonner la même
+  // liste (à l'ordre près, que detectTarifs ignore) : le tarif ne change pas.
+  it('PDJ à 19 € avec un intrus à 1 € : même tarif par les deux chemins', () => {
+    const jours = [
+      ...Array(120).fill({ code: 'PDJ', revenue_ttc: 19 }),
+      ...Array(40).fill({ code: 'PDJ', revenue_ttc: 38 }),
+      { code: 'PDJ', revenue_ttc: 1 },
+      ...Array(20).fill({ code: 'PDJBB', revenue_ttc: 10 }),
+    ]
+    const distincts = [
+      { code: 'PDJ', revenue_ttc: 19, nb: 120 },
+      { code: 'PDJ', revenue_ttc: 38, nb: 40 },
+      { code: 'PDJ', revenue_ttc: 1, nb: 1 },
+      { code: 'PDJBB', revenue_ttc: 10, nb: 20 },
+    ]
+    const complet = detectTarifs(jours)
+    const depuisVue = detectTarifs(developperRevenus(distincts))
+    expect(depuisVue).toEqual(complet)
+    expect(depuisVue.get('PDJ')).toBe(19)
+  })
+
+  it('une ligne à nb = 0 n’ajoute rien', () => {
+    expect(developperRevenus([{ code: 'X', revenue_ttc: 5, nb: 0 }])).toEqual(
+      [],
+    )
   })
 })

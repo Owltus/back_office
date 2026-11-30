@@ -1,5 +1,6 @@
 import { supabase } from '#/lib/supabase.ts'
 import type { DbPdjRow, ManualKind } from '#/lib/pdj/csv.ts'
+import { developperRevenus, type RevenuDistinctRow } from '#/lib/pdj/tarif.ts'
 
 /*
  * Service d'accès Supabase pour les petits-déjeuners (table `pdj_breakfasts`).
@@ -414,22 +415,26 @@ export async function importAddonProduction(
   }
 }
 
-/** Toutes les lignes Addon, tous jours confondus (paginé). Sert au repère
- * « moyenne par jour ». */
-export async function fetchAllAddonProduction(): Promise<PdjAddonRow[]> {
-  const PAGE = 1000
-  const out: PdjAddonRow[] = []
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase
-      .from(PDJ_ADDON_TABLE)
-      .select(PDJ_ADDON_COLUMNS)
-      .range(from, from + PAGE - 1)
-    if (error) throw error
-    const rows = (data ?? []) as PdjAddonRow[]
-    out.push(...rows)
-    if (rows.length < PAGE) break
-  }
-  return out
+/** Vue des montants TTC distincts par code (cf. migration
+ * `20261130100000_pdj_addon_revenus_distincts`). */
+export const PDJ_REVENUS_VIEW = 'pdj_addon_revenus_distincts'
+
+/**
+ * Revenus TTC de l'Addon, un par jour de service, pour retrouver les tarifs de la
+ * carte (`detectTarifs`). Lit les montants DISTINCTS par code depuis la vue, puis
+ * les remet à leur multiplicité : même résultat que la liste complète des jours,
+ * sans transférer la table (~220 jours → 53 montants distincts aujourd'hui).
+ * Borne de sécurité à 5 000 lignes : une vue agrégée ne peut en produire plus.
+ */
+export async function fetchRevenusAddon(): Promise<
+  { code: string; revenue_ttc: number }[]
+> {
+  const { data, error } = await supabase
+    .from(PDJ_REVENUS_VIEW)
+    .select('code, revenue_ttc, nb')
+    .limit(5000)
+  if (error) throw error
+  return developperRevenus((data ?? []) as RevenuDistinctRow[])
 }
 
 /* --------------------------------------------------------------------------

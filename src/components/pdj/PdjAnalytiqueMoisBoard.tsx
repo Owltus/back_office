@@ -19,7 +19,7 @@ import {
   PdjStatsHead,
 } from '#/components/pdj/PdjAnalytiqueParts.tsx'
 import {
-  fetchAllAddonProduction,
+  fetchRevenusAddon,
   fetchDailyAgg,
   fetchExternalsRange,
 } from '#/lib/pdj/service.ts'
@@ -118,7 +118,7 @@ export function PdjAnalytiqueMoisBoard({
   // `revenue_ttc` de la vue), remises comprises.
   const { data: addonRows = [] } = useQuery({
     queryKey: pdjKeys.addonAll(),
-    queryFn: fetchAllAddonProduction,
+    queryFn: fetchRevenusAddon,
     /*
      * ⚠ MÊMES réglages que `BreakfastBoard.tsx` et `DayCrossSummary.tsx`, et ce
      * n'est pas une duplication décorative : en TanStack Query v5 le

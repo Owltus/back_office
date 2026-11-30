@@ -23,7 +23,6 @@ export const CAS_CONNUS: readonly string[] = [
   'src/lib/parking/service.ts|parking_arrivals_agg|sans-borne',
   'src/lib/parking/service.ts|parking_arrivals_agg|select-etoile',
   'src/lib/parking/service.ts|parking_daily_occupation|select-etoile',
-  'src/lib/pdj/service.ts|pdj_addon_production|sans-borne',
   'src/lib/pdj/service.ts|pdj_daily_agg|select-etoile',
   'src/lib/pdj/service.ts|pdj_service_dates|sans-borne',
   'src/lib/planning/service.ts|planning_besoins|sans-borne',

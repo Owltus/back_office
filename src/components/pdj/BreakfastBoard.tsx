@@ -72,7 +72,7 @@ import {
   deleteAddonProductionDay,
   deleteDay,
   fetchAddonProduction,
-  fetchAllAddonProduction,
+  fetchRevenusAddon,
   fetchDailyAgg,
   fetchDay,
   fetchExternalsCount,
@@ -480,7 +480,7 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // cf. tarif.ts). Chargé une fois, mis en cache (partagé avec la fiche financière).
   const { data: allAddon } = useQuery({
     queryKey: pdjKeys.addonAll(),
-    queryFn: fetchAllAddonProduction,
+    queryFn: fetchRevenusAddon,
     // MÊMES réglages que `DayCrossSummary.tsx` pour la MÊME clé. Sans ça, la
     // fraîcheur la plus courte l'emportait : ouvrir /pdj ramenait la clé à
     // 60 s et périmait le cache que la bande RepJour gardait une heure — deux
