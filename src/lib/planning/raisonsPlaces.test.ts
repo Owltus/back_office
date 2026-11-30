@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { describe, expect, it } from 'vitest'
 
 import {
@@ -14,6 +11,7 @@ import {
   REGLES_BLOCAGE,
 } from '#/lib/planning/raisonsPlaces.ts'
 import type { Mention } from '#/lib/planning/raisonsPlaces.ts'
+import { REGLES_VERIFICATEUR } from '#/lib/planning/verificateur.ts'
 import {
   analyser,
   idPlaceAccueil,
@@ -29,8 +27,8 @@ import type { Referentiel } from '#/lib/planning/types.ts'
 /*
  * Étape 8 : chaque raison d'une place vide a une phrase, et un lien vers le
  * réglage OU une mention (limite légale, au-delà de son contrat…). Oracles
- * écrits à la main, et la liste des règles relue dans le SOURCE du
- * vérificateur : une règle ajoutée là sans phrase ici fait rougir le test.
+ * écrits à la main, et la liste exportée par le vérificateur
+ * (`REGLES_VERIFICATEUR`) : une règle ajoutée là sans phrase ici fait rougir le test.
  */
 
 const MENTIONS: readonly Mention[] = [
@@ -126,28 +124,10 @@ const MESSAGES: Record<(typeof REGLES_BLOCAGE)[number], string[]> = {
   EXTRA: ['extra disponible : à appeler et poser à la main'],
 }
 
-/** Les règles écrites dans `violationsSalarie` et `raisonsBlocage`. */
-function reglesDuVerificateur(): Set<string> {
-  const src = readFileSync(join(import.meta.dirname, 'verificateur.ts'), 'utf8')
-  const debut = src.indexOf('export function violationsSalarie')
-  const fin = src.indexOf('export function reposHebdoTrouve')
-  const blocage = src.slice(src.indexOf('export function raisonsBlocage'))
-  const corps = src.slice(debut, fin) + blocage
-  const r = new Set<string>()
-  for (const m of corps.matchAll(/ajoute\(\s*'([A-Z0-9-]+)'/g)) r.add(m[1])
-  for (const m of corps.matchAll(/regle: '([A-Z0-9-]+)'/g)) r.add(m[1])
-  for (const m of corps.matchAll(/\? '([A-Z0-9-]+)'\s*: '([A-Z0-9-]+)'/g)) {
-    r.add(m[1])
-    r.add(m[2])
-  }
-  return r
-}
-
 describe('raisons des places à pourvoir', () => {
   it('la liste couvre exactement les règles du vérificateur', () => {
-    const lues = reglesDuVerificateur()
-    expect(lues.size).toBeGreaterThan(10)
-    expect([...lues].sort()).toEqual([...REGLES_BLOCAGE].sort())
+    expect(REGLES_VERIFICATEUR.length).toBeGreaterThan(10)
+    expect([...REGLES_VERIFICATEUR].sort()).toEqual([...REGLES_BLOCAGE].sort())
   })
 
   it('exhaustif : chaque raison a une phrase, et un lien ou une mention', () => {
