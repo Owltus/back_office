@@ -9,7 +9,7 @@
  * autres champs (synchro temps réel).
  * ------------------------------------------------------------------------ */
 
-import type { CotAssignment } from '#/lib/baby-cots/types.ts'
+import type { CotAssignment } from '#/lib/lits-bebe/types.ts'
 
 /** Patch limité aux champs modifiables d'une assignation (tout sauf l'id). */
 export type CotAssignmentPatch = Partial<Omit<CotAssignment, 'id'>>

@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 
 import { invert } from '#/lib/literie/history.ts'
 import type { CotAssignmentPatch, CotCommand } from '#/lib/literie/history.ts'
-import type { CotAssignment } from '#/lib/baby-cots/types.ts'
+import type { CotAssignment } from '#/lib/lits-bebe/types.ts'
 
 /* --------------------------------------------------------------------------
  * Piles undo/redo du planning lits bébé. Réplique EXACTE de

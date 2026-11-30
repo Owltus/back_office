@@ -54,8 +54,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '#/components/ui/tooltip.tsx'
-import { hasOverlapWithAny } from '#/lib/baby-cots/model.ts'
-import type { CotAssignment } from '#/lib/baby-cots/types.ts'
+import { hasOverlapWithAny } from '#/lib/lits-bebe/model.ts'
+import type { CotAssignment } from '#/lib/lits-bebe/types.ts'
 import { restoreDeleted, restorePatch } from '#/lib/literie/history.ts'
 import type { CotAssignmentPatch } from '#/lib/literie/history.ts'
 import {
@@ -65,7 +65,7 @@ import {
   fetchCots,
   toCotAssignment,
   updateAssignment,
-} from '#/lib/baby-cots/service.ts'
+} from '#/lib/lits-bebe/service.ts'
 import {
   canCreateAssignment,
   canEditAssignment,

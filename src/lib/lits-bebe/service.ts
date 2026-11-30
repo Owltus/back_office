@@ -1,5 +1,9 @@
 import { supabase } from '#/lib/supabase.ts'
-import type { BabyCot, CotAssignment, DbCotAssignment } from '#/lib/baby-cots/types.ts'
+import type {
+  BabyCot,
+  CotAssignment,
+  DbCotAssignment,
+} from '#/lib/lits-bebe/types.ts'
 
 /* --------------------------------------------------------------------------
  * Accès Supabase au planning lits bébé (tables `baby_cots` et

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { hasOverlap, hasOverlapWithAny } from '#/lib/baby-cots/model.ts'
-import type { CotAssignment } from '#/lib/baby-cots/types.ts'
+import { hasOverlap, hasOverlapWithAny } from '#/lib/lits-bebe/model.ts'
+import type { CotAssignment } from '#/lib/lits-bebe/types.ts'
 
 describe('hasOverlap — chevauchement de deux périodes calendaires', () => {
   it('périodes identiques → chevauchement', () => {
@@ -48,11 +48,17 @@ describe('hasOverlap — chevauchement de deux périodes calendaires', () => {
     expect(hasOverlap(b, a)).toBe(false)
   })
 
-  it('assignations d\'une seule nuit : même nuit → chevauchement, nuits voisines → non', () => {
+  it("assignations d'une seule nuit : même nuit → chevauchement, nuits voisines → non", () => {
     const night = { startDate: '2026-08-10', endDate: '2026-08-11' }
-    expect(hasOverlap(night, { startDate: '2026-08-10', endDate: '2026-08-11' })).toBe(true)
-    expect(hasOverlap(night, { startDate: '2026-08-09', endDate: '2026-08-10' })).toBe(false)
-    expect(hasOverlap(night, { startDate: '2026-08-11', endDate: '2026-08-12' })).toBe(false)
+    expect(
+      hasOverlap(night, { startDate: '2026-08-10', endDate: '2026-08-11' }),
+    ).toBe(true)
+    expect(
+      hasOverlap(night, { startDate: '2026-08-09', endDate: '2026-08-10' }),
+    ).toBe(false)
+    expect(
+      hasOverlap(night, { startDate: '2026-08-11', endDate: '2026-08-12' }),
+    ).toBe(false)
   })
 })
 
@@ -68,28 +74,65 @@ describe('hasOverlapWithAny — chevauchement contre une liste, même lit seulem
   })
 
   it('chevauchement sur le même lit → true', () => {
-    const list = [mk({ id: 'a1', cotId: 'cot-1', startDate: '2026-08-11', endDate: '2026-08-13' })]
+    const list = [
+      mk({
+        id: 'a1',
+        cotId: 'cot-1',
+        startDate: '2026-08-11',
+        endDate: '2026-08-13',
+      }),
+    ]
     expect(
-      hasOverlapWithAny(list, 'cot-1', { startDate: '2026-08-10', endDate: '2026-08-12' }),
+      hasOverlapWithAny(list, 'cot-1', {
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
     ).toBe(true)
   })
 
   it('même période mais lit différent → false (les lits sont indépendants)', () => {
-    const list = [mk({ id: 'a1', cotId: 'cot-2', startDate: '2026-08-10', endDate: '2026-08-12' })]
+    const list = [
+      mk({
+        id: 'a1',
+        cotId: 'cot-2',
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
+    ]
     expect(
-      hasOverlapWithAny(list, 'cot-1', { startDate: '2026-08-10', endDate: '2026-08-12' }),
+      hasOverlapWithAny(list, 'cot-1', {
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
     ).toBe(false)
   })
 
   it('periodes disjointes, même lit → false', () => {
-    const list = [mk({ id: 'a1', cotId: 'cot-1', startDate: '2026-09-01', endDate: '2026-09-05' })]
+    const list = [
+      mk({
+        id: 'a1',
+        cotId: 'cot-1',
+        startDate: '2026-09-01',
+        endDate: '2026-09-05',
+      }),
+    ]
     expect(
-      hasOverlapWithAny(list, 'cot-1', { startDate: '2026-08-10', endDate: '2026-08-12' }),
+      hasOverlapWithAny(list, 'cot-1', {
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
     ).toBe(false)
   })
 
   it('excludeId ignore sa propre assignation (déplacement/redimensionnement)', () => {
-    const list = [mk({ id: 'a1', cotId: 'cot-1', startDate: '2026-08-10', endDate: '2026-08-12' })]
+    const list = [
+      mk({
+        id: 'a1',
+        cotId: 'cot-1',
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
+    ]
     expect(
       hasOverlapWithAny(
         list,
@@ -102,8 +145,18 @@ describe('hasOverlapWithAny — chevauchement contre une liste, même lit seulem
 
   it('excludeId ne masque pas le chevauchement avec une AUTRE assignation', () => {
     const list = [
-      mk({ id: 'a1', cotId: 'cot-1', startDate: '2026-08-10', endDate: '2026-08-12' }),
-      mk({ id: 'a2', cotId: 'cot-1', startDate: '2026-08-20', endDate: '2026-08-22' }),
+      mk({
+        id: 'a1',
+        cotId: 'cot-1',
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
+      mk({
+        id: 'a2',
+        cotId: 'cot-1',
+        startDate: '2026-08-20',
+        endDate: '2026-08-22',
+      }),
     ]
     expect(
       hasOverlapWithAny(
@@ -117,7 +170,10 @@ describe('hasOverlapWithAny — chevauchement contre une liste, même lit seulem
 
   it('liste vide → false', () => {
     expect(
-      hasOverlapWithAny([], 'cot-1', { startDate: '2026-08-10', endDate: '2026-08-12' }),
+      hasOverlapWithAny([], 'cot-1', {
+        startDate: '2026-08-10',
+        endDate: '2026-08-12',
+      }),
     ).toBe(false)
   })
 })

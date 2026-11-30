@@ -10,7 +10,7 @@
  * comme un `[start, end)` classique.
  * ------------------------------------------------------------------------ */
 
-import type { CotAssignment } from '#/lib/baby-cots/types.ts'
+import type { CotAssignment } from '#/lib/lits-bebe/types.ts'
 
 /** Période de nuitées, `startDate` incluse, `endDate` (jour de départ) EXCLUE. */
 export interface DatePeriod {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { invert, restoreDeleted, restorePatch } from '#/lib/literie/history.ts'
 import type { CotCommand } from '#/lib/literie/history.ts'
-import type { CotAssignment } from '#/lib/baby-cots/types.ts'
+import type { CotAssignment } from '#/lib/lits-bebe/types.ts'
 
 const A: CotAssignment = {
   id: 'a1',

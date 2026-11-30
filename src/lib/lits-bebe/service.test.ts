@@ -57,7 +57,7 @@ vi.mock('#/lib/supabase.ts', () => {
 })
 
 const { deleteAssignment, fetchAssignments, updateAssignment } =
-  await import('#/lib/baby-cots/service.ts')
+  await import('#/lib/lits-bebe/service.ts')
 
 beforeEach(() => {
   sim.lignes = 1
