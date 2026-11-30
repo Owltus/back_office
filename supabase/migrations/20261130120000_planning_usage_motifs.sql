@@ -30,4 +30,4 @@ as $$
 $$;
 
 revoke all on function public.planning_usage_motifs() from public, anon;
-grant execute on function public.planning_usage_motifs() to authenticated, service_role;
+grant execute on function public.planning_usage_motifs() to authenticated;

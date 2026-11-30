@@ -1,0 +1,85 @@
+# Suivi d'exécution — prouver l'allègement des lectures
+
+Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée, la faire, vérifier son critère, cocher, commiter (sans pousser), puis passer à la suivante.
+
+## Décisions prises par défaut (recommandations du plan, révisables)
+
+- Feuille de caisse : commentaire et initiales exclus du cache disque (`PREFIXES_SENSIBLES`).
+- Planning : relecture au retour d'onglet seulement si la donnée a plus de 60 s.
+- Classeur : contenu chargé à la première frappe dans la recherche.
+- Rapprochement : une seule lecture de plage pour le roulement.
+- Caisse analytique mensuelle : clé de cache propre au mois.
+- Bande RepJour : colonnes réduites d'abord ; moyenne en base seulement si l'équivalence est exacte au centime.
+- Livraison en production : jamais sans accord écrit de l'utilisateur.
+
+## Étape 1 — Mesure de référence (avant)
+
+- [ ] Créer le worktree de référence (commit juste avant le premier commit de l'audit)
+- [ ] Mesurer chaque page du tableau de l'index, à froid, sur les deux versions
+- [ ] Écrire le tableau dans `mesure-avant.md`
+
+## Étape 2 — Garde-fou
+
+- [ ] Clés avec numéro d'occurrence (test d'abord)
+- [ ] Constantes et paramètres non résolus signalés (commentaire de dérogation)
+- [ ] Extraction jusqu'au point-virgule, commentaires et chaînes ignorés
+- [ ] Détection des RPC, `select(CONSTANTE)`, `supabase/functions`
+- [ ] Plages de dates de plus de 10 ans signalées
+- [ ] Trancher les six `select-etoile` (grep des appelants, suppression ou réduction)
+- [ ] Régénérer `connus.ts`
+
+## Étape 3 — Tests de comptage
+
+- [ ] Utilitaire `compteur.ts` et son test
+- [ ] Test de `/repjour`
+- [ ] Un test par autre page prioritaire
+
+## Étape 4 — Migrations
+
+- [ ] `20261130100000` : test individuel (reset, idempotence, grants)
+- [ ] `20261130103000` : test individuel et équivalence de `repjour_dashboard`
+- [ ] `20261130110000` : test individuel
+- [ ] `20261130120000` : test individuel, retirer `service_role` si inutile
+- [x] Migration de grants : retirer les droits d'écriture de `parking_arrivals_agg` pour `authenticated` (vérifié : SELECT seul)
+- [ ] `supabase/tests/06_perf_audit_2026_11_30.test.sql` vert (`pnpm test:db`)
+
+## Étape 5 — RepJour et PDJ
+
+- [ ] Vérifier la divergence `fetchBudget` par grep
+- [ ] Colonnes réduites de la bande (sans noms)
+- [ ] Seuil de rupture de `/pdj/analytique/$y/$m` calculé en base
+- [ ] Moyennes PDJ en base (si équivalence exacte)
+- [ ] Moyennes de la bande (si équivalence exacte)
+
+## Étape 6 — Rapprochement, caisse, Parking
+
+- [ ] Roulement du Rapprochement en une lecture de plage
+- [ ] Parking : colonnes de l'impression
+- [ ] Caisse : `caisse_annees()` (migration et pgTAP)
+- [ ] Caisse analytique mensuelle : lecture du mois
+
+## Étape 7 — Classeur, planning, facturation
+
+- [ ] Détails de classeur : `fetchItem`
+- [ ] Tableau de bord du classeur sans corps
+- [ ] Planning : relecture au retour d'onglet après 60 s, `auRetour.test.tsx` mis à jour
+- [ ] Fiche salarié : absences bornées (après vérification du diff)
+- [ ] Facturation : journal remplacé par la liste des hashes (test de doublon)
+- [ ] Facturation : lectures à la demande, galaxie réduite
+
+## Étape 8 — Conformité
+
+- [ ] Suppressions avec contrôle (caution et trois suppressions RepJour)
+- [ ] Clés en factory (planning, parking)
+- [ ] Feuille de caisse exclue du cache disque
+- [ ] « à nommer » retiré de `ComptesManager.tsx`
+- [ ] CLAUDE.md et commentaires corrigés
+- [ ] Code mort retiré
+
+## Étape 9 — Validation finale
+
+- [ ] Mesure après, même tableau que l'étape 1
+- [ ] Checklist des logs remplie
+- [ ] `tsc`, `vitest`, `test:db`, `build` verts
+- [ ] Bilan pour l'utilisateur
+- [ ] Livraison : seulement avec accord écrit
