@@ -23,6 +23,10 @@ Limite : cette mesure n'est pas encore comparée à la version d'avant l'audit (
 
 Sur les trois pages mesurées à froid (Parking, Rapprochement, PDJ), la bande RepJour part (ses lectures, avec deux appels chacune pour la plupart), alors qu'elle n'est affichée que sur RepJour. C'est l'anomalie la plus importante de la mesure : elle ajoute des lectures à toutes les pages. Cause à trouver en priorité (étape 5, puis un test de chargement dans l'étape 3).
 
+## Vérification de l'attribution (statistiques remises à zéro, base locale)
+
+Après `pg_stat_statements_reset()` sur la base locale, un chargement à froid de `/parking` enregistre à nouveau les lectures de la bande RepJour (pdj_daily_agg, pdj_breakfasts ×2, pdj_externals, rapro_rooms, rapro_daily_agg, rapro_occupancy, parking_daily_occupation) avec `parking_reservations`. L'attribution par pg_stat_statements est donc juste : le phénomène est réel. Un agent d'analyse n'a trouvé aucun montage de la bande hors de `/repjour` dans le code (DashboardBoard n'est importé que par la route /repjour). Cause toujours non identifiée. Piste à tenter : un intercepteur de fetch avec pile d'appel, inséré avant le démarrage de l'app.
+
 ## À faire
 
 - Mesurer les six autres pages prioritaires (Parking, Rapprochement, Caisse, Classeur, Planning, Facturation).
