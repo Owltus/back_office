@@ -2,6 +2,8 @@ import { addDays, differenceInCalendarDays, format } from 'date-fns'
 
 import { supabase } from '#/lib/supabase.ts'
 import type { Reservation, Status } from '#/lib/parking/model.ts'
+import type { PdjNameRow } from '#/lib/parking/pdjMatch.ts'
+import { PDJ_TABLE } from '#/lib/pdj/service.ts'
 
 /* --------------------------------------------------------------------------
  * Accès Supabase au planning parking (table `parking_reservations`).
@@ -282,4 +284,26 @@ export async function deleteReservation(id: string): Promise<void> {
     .maybeSingle()
   if (relecture) throw relecture
   if (encore) throw new Error(RIEN_SUPPRIME)
+}
+
+/* --------------------------------------------------------------------------
+ * Rapprochement d'impression parking ↔ PDJ (lecture seule).
+ *
+ * `printParkingSheets` ne rend qu'un numéro de chambre, trouvé par NOM
+ * (`matchRoom`, lib/parking/pdjMatch.ts). Il ne lit donc de la ligne PDJ que la
+ * chambre et le nom : tout le reste (statut, dates, forfaits, prix…) était lu
+ * pour rien. Lignes sans nom écartées ici (`matchRoom` les ignore de toute façon).
+ * ------------------------------------------------------------------------ */
+export const PDJ_NOMS_COLUMNS = 'room,guest_name'
+
+export async function fetchPdjNomsJour(
+  serviceDate: string,
+): Promise<PdjNameRow[]> {
+  const { data, error } = await supabase
+    .from(PDJ_TABLE)
+    .select(PDJ_NOMS_COLUMNS)
+    .eq('service_date', serviceDate)
+    .not('guest_name', 'is', null)
+  if (error) throw error
+  return (data ?? []) as PdjNameRow[]
 }

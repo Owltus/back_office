@@ -80,12 +80,14 @@ import {
   hasOverlap,
   snapRangeToMonths,
 } from '#/lib/parking/model.ts'
+import { parkingKeys } from '#/lib/parking/keys.ts'
 import type { Mode, Reservation, Status } from '#/lib/parking/model.ts'
 import { backendHealth } from '#/lib/backendHealth.ts'
 import { supabase } from '#/lib/supabase.ts'
 import {
   createReservation,
   deleteReservation,
+  fetchPdjNomsJour,
   fetchReservations,
   startDayToDate,
   toReservation,
@@ -105,7 +107,6 @@ import { printParkingSheets } from '#/lib/parking/pdf.ts'
 import type { ParkingSheetPdfData } from '#/lib/parking/pdf.ts'
 import { fmtPctInt } from '#/lib/format/index.ts'
 import { matchRoom } from '#/lib/parking/pdjMatch.ts'
-import { fetchDay as fetchPdjDay } from '#/lib/pdj/service.ts'
 import { log } from '#/lib/log.ts'
 
 /* --------------------------------------------------------------------------
@@ -165,7 +166,7 @@ type LoadRange = { from: string; to: string }
 /** Clé de cache de la fenêtre — SOURCE UNIQUE, partagée par `useQuery` et par le
  * miroir Realtime (`setQueryData`) : les deux doivent viser la même entrée. */
 function reservationsKey(range: LoadRange | null) {
-  return ['parking', 'reservations', range?.from, range?.to] as const
+  return parkingKeys.reservations(range?.from, range?.to)
 }
 
 /** Fenêtre demandée → fenêtre chargée, arrondie aux bornes de mois (cf.
@@ -857,7 +858,9 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
     const dates = offsets.map((o) => addDays(ref, o))
     // Lignes PDJ des 4 jours (tolérant : un échec/jour vide → pas de matching).
     const pdjByDay = await Promise.all(
-      dates.map((d) => fetchPdjDay(format(d, 'yyyy-MM-dd')).catch(() => [])),
+      dates.map((d) =>
+        fetchPdjNomsJour(format(d, 'yyyy-MM-dd')).catch(() => []),
+      ),
     )
     const sheetDays = dates.map((date, i) => {
       const pdjRows = pdjByDay[i]

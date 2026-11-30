@@ -141,7 +141,7 @@ import type {
   PayKey,
   Shift,
 } from '#/lib/caisse/types.ts'
-import { caisseKeys } from '#/lib/caisse/keys.ts'
+import { caisseKeys, clesApresDecision } from '#/lib/caisse/keys.ts'
 
 /* --------------------------------------------------------------------------
  * Caisse — feuille de caisse numérique (table caisse_sheets), persistée par
@@ -576,11 +576,10 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
 
   // Succès d'une action décisive : la LIGNE renvoyée par l'écriture (validation,
   // réouverture) remplace la feuille en cache, sans relecture. Seules les
-  // lectures que cette action change sont périmées : bornes et liste des
-  // validés (oldest, validatedRecent) et analytique (feuilles clôturées). Le
-  // report de fond (prev) et les cautions ne bougent pas avec le statut d'une
-  // feuille : le board ne les relit pas. Un échec garde la resynchronisation
-  // complète ci-dessous.
+  // lectures que le STATUT change sont périmées (`clesApresDecision` : liste des
+  // validés et analytique de l'année de la feuille). Bornes, report de fond et
+  // cautions ne bougent pas : le board ne les relit pas. Un échec garde la
+  // resynchronisation complète ci-dessous.
   async function guard(action: () => Promise<CaisseSheet | void>) {
     mutationEpochRef.current += 1 // invalide tout autosave en vol (anti-clobber)
     setBusy(true)
@@ -593,13 +592,13 @@ export function CaisseBoard({ initialDate }: { initialDate?: string }) {
           resultat,
         )
       }
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: caisseKeys.validatedRecent(),
-        }),
-        queryClient.invalidateQueries({ queryKey: caisseKeys.oldest() }),
-        queryClient.invalidateQueries({ queryKey: caisseKeys.analytics() }),
-      ])
+      // Sans ligne renvoyée (type `void`), on périme l'analytique entière.
+      const cles = resultat
+        ? clesApresDecision(resultat.reportDate)
+        : [caisseKeys.validatedRecent(), caisseKeys.analytics()]
+      await Promise.all(
+        cles.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      )
     } catch (err) {
       // Un refus RLS (ex. feuille verrouillée hors fenêtre) arrive ici : on
       // resynchronise l'état réel plutôt que de présumer le succès. `errorMessage`

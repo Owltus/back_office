@@ -115,6 +115,29 @@ export function toDbUpsert(s: CaisseSheetInput): Partial<DbCaisseSheet> {
  * Le filtre `status = validated` reproduit celui des agrégats : une feuille
  * brouillon n'y compte jamais, donc inutile de la transférer. */
 export async function fetchSheetsAnnee(year: number): Promise<CaisseSheet[]> {
+  return fetchSheetsClotureesEntre(`${year}-01-01`, `${year}-12-31`)
+}
+
+/** Feuilles CLÔTURÉES d'UN mois (analytique mensuelle) : même lecture que
+ * l'année, bornée au mois. Le mois a 31 jours au plus, donc au plus 3 feuilles
+ * par jour : une seule page suffit en pratique, la boucle reste par sûreté. */
+export async function fetchSheetsMois(
+  year: number,
+  month: number,
+): Promise<CaisseSheet[]> {
+  const mm = String(month).padStart(2, '0')
+  const dernier = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return fetchSheetsClotureesEntre(
+    `${year}-${mm}-01`,
+    `${year}-${mm}-${String(dernier).padStart(2, '0')}`,
+  )
+}
+
+/** Lecture commune : feuilles validées, bornes de date incluses, paginée. */
+async function fetchSheetsClotureesEntre(
+  from: string,
+  to: string,
+): Promise<CaisseSheet[]> {
   const PAGE = 1000
   const all: DbCaisseSheet[] = []
   let offset = 0
@@ -123,8 +146,8 @@ export async function fetchSheetsAnnee(year: number): Promise<CaisseSheet[]> {
       .from(CAISSE_TABLE)
       .select(ANALYTIQUE_COLUMNS)
       .eq('status', 'validated')
-      .gte('report_date', `${year}-01-01`)
-      .lte('report_date', `${year}-12-31`)
+      .gte('report_date', from)
+      .lte('report_date', to)
       .order('report_date', { ascending: false })
       .order('shift', { ascending: true })
       .range(offset, offset + PAGE - 1)
@@ -138,27 +161,16 @@ export async function fetchSheetsAnnee(year: number): Promise<CaisseSheet[]> {
 }
 
 /** Années qui ont au moins une feuille (pour la navigation annuelle).
- * Une seule colonne, tous les rangs : aucune donnée de montant n'est lue. */
+ * Lue par la RPC `caisse_annees` (migration 20261130210000) : la base renvoie
+ * une ligne par année, aucune date ni montant ne transite. */
 export async function fetchSheetYears(): Promise<number[]> {
-  const PAGE = 1000
-  const years = new Set<number>()
-  let offset = 0
-  for (;;) {
-    const { data, error } = await supabase
-      .from(CAISSE_TABLE)
-      .select('report_date')
-      .order('report_date', { ascending: true })
-      .range(offset, offset + PAGE - 1)
-    if (error) throw error
-    const rows = (data ?? []) as Array<{ report_date: string }>
-    for (const r of rows) {
-      const y = Number(r.report_date.slice(0, 4))
-      if (Number.isFinite(y)) years.add(y)
-    }
-    if (rows.length < PAGE) break
-    offset += rows.length
-  }
-  return [...years].sort((a, b) => a - b)
+  const { data, error } = await supabase.rpc('caisse_annees')
+  if (error) throw error
+  const annees = (data ?? []) as Array<{ annee: number }>
+  return annees
+    .map((r) => Number(r.annee))
+    .filter((y) => Number.isFinite(y))
+    .sort((a, b) => a - b)
 }
 
 /** Feuille d'un couple (date, shift), ou null si aucune. */
@@ -432,9 +444,18 @@ export async function reactivateCaution(id: string): Promise<void> {
  * supabase/caisse_cautions_delete_ecriture_same_day.sql) — jamais le chemin
  * normal de fin de vie d'une caution (cf. « Rembourser »). */
 export async function deleteCaution(id: string): Promise<void> {
-  const { error } = await supabase
+  // Une suppression refusée par la RLS ne lève PAS d'erreur (0 ligne) : on
+  // demande la ligne supprimée et on échoue si rien n'est parti, comme
+  // deleteYearBudget (lib/repjour/services/daily.ts).
+  const { data, error } = await supabase
     .from(CAISSE_CAUTIONS_TABLE)
     .delete()
     .eq('id', id)
+    .select('id')
   if (error) throw error
+  if (!data?.length) throw new Error(RIEN_SUPPRIME_CAUTION)
 }
+
+/** Message d'une suppression de caution refusée sans erreur (RLS). */
+export const RIEN_SUPPRIME_CAUTION =
+  "Rien n'a été supprimé : droit insuffisant ou caution déjà retirée."

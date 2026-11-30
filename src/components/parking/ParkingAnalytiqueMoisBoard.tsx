@@ -21,6 +21,7 @@ import {
   fetchParkingDailyOccupation,
 } from '#/lib/parking/service.ts'
 import { aggregateParkingDaily } from '#/lib/parking/analytics.ts'
+import { parkingKeys } from '#/lib/parking/keys.ts'
 import { fmtEur, fmtInt, fmtPct, fmtPctInt } from '#/lib/format/index.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
 import { ACCENT } from '#/components/analytique/accents.ts'
@@ -52,14 +53,14 @@ export function ParkingAnalytiqueMoisBoard({
   // `parking_daily_occupation` BORNÉE au mois côté serveur (l'expansion des
   // séjours est faite en base, plus aucun scan de tout l'historique).
   const { data: occRows = [], isPending: loadingOcc } = useQuery({
-    queryKey: ['parking', 'daily-occ', year, month],
+    queryKey: parkingKeys.dailyOcc(year, month),
     queryFn: () => fetchParkingDailyOccupation(monthStart, monthEnd),
   })
 
   // Gratuité et CA du mois, plus le CA jour par jour : seules les arrivées du MOIS
   // affiché sont lues (même bornes que `monthStart` / `monthEnd`).
   const { data: arrivalRows = [] } = useQuery({
-    queryKey: ['parking', 'arrivals', monthStart, monthEnd],
+    queryKey: parkingKeys.arrivalsRange(monthStart, monthEnd),
     queryFn: () => fetchParkingArrivals(monthStart, monthEnd),
     staleTime: 10 * 60_000,
   })

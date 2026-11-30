@@ -22,6 +22,7 @@ import {
   fetchParkingArrivals,
   fetchParkingYears,
 } from '#/lib/parking/service.ts'
+import { parkingKeys } from '#/lib/parking/keys.ts'
 import {
   aggregateParkingMonthly,
   yearsFromParkingDates,
@@ -49,7 +50,7 @@ export function ParkingAnalytiqueBoard() {
   // Années disponibles : une ligne par année (RPC), plus l'année courante, comme
   // avant. Plus de lecture de tout l'historique pour en extraire la liste.
   const { data: anneesDonnees, isPending: loadingAnnees } = useQuery({
-    queryKey: ['parking', 'years'],
+    queryKey: parkingKeys.years(),
     queryFn: fetchParkingYears,
     staleTime: 10 * 60_000,
   })
@@ -69,7 +70,7 @@ export function ParkingAnalytiqueBoard() {
   // une ligne par jour). Une lecture par année, mise en cache : revenir sur une
   // année déjà vue est instantané.
   const { data: arrivals = [], isPending: loadingRes } = useQuery({
-    queryKey: ['parking', 'arrivals', year],
+    queryKey: parkingKeys.arrivals(year),
     queryFn: () => fetchParkingArrivals(`${year}-01-01`, `${year}-12-31`),
     staleTime: 10 * 60_000,
   })

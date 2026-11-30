@@ -18,7 +18,7 @@ import {
   CaisseStatCells,
   CaisseStatsHead,
 } from '#/components/caisse/CaisseAnalytiqueParts.tsx'
-import { fetchCautionsPeriode, fetchSheetsAnnee } from '#/lib/caisse/service.ts'
+import { fetchCautionsPeriode, fetchSheetsMois } from '#/lib/caisse/service.ts'
 import { aggregateCaisseDaily, summarize } from '#/lib/caisse/analytics.ts'
 import { fmtEurCent } from '#/lib/caisse/format.ts'
 import { DAY_NAMES, MONTHS_LABELS } from '#/lib/repjour/constants.ts'
@@ -26,7 +26,7 @@ import { caisseKeys } from '#/lib/caisse/keys.ts'
 
 /*
  * Détail analytique Caisse d'un MOIS, jour par jour — gabarit calqué sur
- * repjour/AnalytiqueMoisBoard, alimenté par les feuilles de caisse de l'année (fetchSheetsAnnee)
+ * repjour/AnalytiqueMoisBoard, alimenté par les feuilles de caisse du mois (fetchSheetsMois)
  * agrégées par jour (aggregateCaisseDaily). Rend : cartes de synthèse du mois,
  * tableau jour par jour et un graphique (encaissé). Aucune écriture
  * Supabase — uniquement des `select`. `year` / `month` viennent des params de
@@ -45,13 +45,13 @@ export function CaisseAnalytiqueMoisBoard({
   const mm = String(month).padStart(2, '0')
   const lastDay = new Date(year, month, 0).getDate()
 
-  // MÊME clé que la vue annuelle de la même année (`['caisse','analytics',year]`) :
-  // les feuilles de l'année sont lues une fois et partagées (passage annuel →
-  // mois, et entre mois de l'année). Seule l'année est lue, jamais toute la table.
+  // Clé PROPRE AU MOIS : seules les feuilles de ce mois sont lues (la vue
+  // mensuelle n'agrège que lui). Sous le préfixe `analytics(year)`, donc une
+  // invalidation de l'année la périme aussi. Le total annuel garde sa clé.
+  // Même staleTime que la vue annuelle : évalué par observateur (TanStack v5).
   const { data: sheets = [], isPending: loading } = useQuery({
-    queryKey: caisseKeys.analytics(year),
-    queryFn: () => fetchSheetsAnnee(year),
-    // Même staleTime que la vue annuelle : évalué par observateur (TanStack v5).
+    queryKey: caisseKeys.analyticsMonth(year, month),
+    queryFn: () => fetchSheetsMois(year, month),
     staleTime: 10 * 60_000,
   })
   // Cautions de l'année (même clé que la vue annuelle pour la même plage).

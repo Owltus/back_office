@@ -15,12 +15,18 @@ import type {
  * (camelCase, blocs), et les écritures de validation / réouverture.
  */
 
+const CAISSE_TABLE_NOM = 'caisse_sheets'
+
 const sim = vi.hoisted(() => ({
   appels: [] as Array<{
     table: string
     ops: Array<{ m: string; a: unknown[] }>
   }>,
   reponse: (_appel: {
+    table: string
+    ops: Array<{ m: string; a: unknown[] }>
+  }) => ({ data: [], error: null }) as { data: unknown; error: unknown },
+  reponseRpc: (_appel: {
     table: string
     ops: Array<{ m: string; a: unknown[] }>
   }) => ({ data: [], error: null }) as { data: unknown; error: unknown },
@@ -42,6 +48,7 @@ vi.mock('#/lib/supabase.ts', () => {
       single: (...a: unknown[]) => (ops.push({ m: 'single', a }), q),
       upsert: (...a: unknown[]) => (ops.push({ m: 'upsert', a }), q),
       update: (...a: unknown[]) => (ops.push({ m: 'update', a }), q),
+      delete: (...a: unknown[]) => (ops.push({ m: 'delete', a }), q),
       then(resolve: (r: { data: unknown; error: unknown }) => void) {
         const appel = { table, ops }
         sim.appels.push(appel)
@@ -50,7 +57,12 @@ vi.mock('#/lib/supabase.ts', () => {
     }
     return q
   }
-  return { supabase: { from } }
+  const rpc = (nom: string, args: unknown) => {
+    const appel = { table: `rpc:${nom}`, ops: [{ m: 'rpc', a: [nom, args] }] }
+    sim.appels.push(appel)
+    return Promise.resolve(sim.reponseRpc(appel))
+  }
+  return { supabase: { from, rpc } }
 })
 
 const {
@@ -59,6 +71,9 @@ const {
   fetchRecentValidatedSlots,
   fetchSheet,
   fetchSheetsAnnee,
+  fetchSheetsMois,
+  fetchSheetYears,
+  deleteCaution,
   reactivateCaution,
   refundCaution,
   reopenSheet,
@@ -367,6 +382,74 @@ describe('fetchSheetsAnnee (pagination)', () => {
   })
 })
 
+describe('fetchSheetYears (RPC caisse_annees)', () => {
+  it('appelle la RPC caisse_annees et rend les années triées', async () => {
+    sim.appels.length = 0
+    sim.reponseRpc = () => ({
+      data: [{ annee: 2025 }, { annee: 2026 }],
+      error: null,
+    })
+    expect(await fetchSheetYears()).toEqual([2025, 2026])
+    expect(sim.appels).toHaveLength(1)
+    expect(sim.appels[0].table).toBe('rpc:caisse_annees')
+  })
+
+  it('ne lit plus la table : aucune requête from(caisse_sheets)', async () => {
+    sim.appels.length = 0
+    sim.reponseRpc = () => ({ data: [{ annee: 2026 }], error: null })
+    await fetchSheetYears()
+    expect(sim.appels.some((a) => a.table === CAISSE_TABLE_NOM)).toBe(false)
+  })
+
+  it('erreur de la RPC : propagée', async () => {
+    sim.reponseRpc = () => ({ data: null, error: { message: 'rpc' } })
+    await expect(fetchSheetYears()).rejects.toEqual({ message: 'rpc' })
+  })
+})
+
+describe('fetchSheetsMois (lecture bornée au mois)', () => {
+  it('lit les feuilles validées du mois seul, bornes incluses (fin de mois exacte)', async () => {
+    sim.appels.length = 0
+    sim.reponse = () => ({ data: [], error: null })
+    await fetchSheetsMois(2026, 2)
+    const ops = sim.appels[0].ops
+    expect(ops.find((o) => o.m === 'gte')?.a).toEqual([
+      'report_date',
+      '2026-02-01',
+    ])
+    expect(ops.find((o) => o.m === 'lte')?.a).toEqual([
+      'report_date',
+      '2026-02-28',
+    ])
+    expect(ops.find((o) => o.m === 'eq')?.a).toEqual(['status', 'validated'])
+  })
+
+  it('un mois de 31 jours finit le 31 (et décembre ne déborde pas)', async () => {
+    sim.appels.length = 0
+    sim.reponse = () => ({ data: [], error: null })
+    await fetchSheetsMois(2026, 12)
+    expect(sim.appels[0].ops.find((o) => o.m === 'lte')?.a).toEqual([
+      'report_date',
+      '2026-12-31',
+    ])
+  })
+
+  it("fetchSheetsAnnee reste sur l'année entière", async () => {
+    sim.appels.length = 0
+    sim.reponse = () => ({ data: [], error: null })
+    await fetchSheetsAnnee(2026)
+    const ops = sim.appels[0].ops
+    expect(ops.find((o) => o.m === 'gte')?.a).toEqual([
+      'report_date',
+      '2026-01-01',
+    ])
+    expect(ops.find((o) => o.m === 'lte')?.a).toEqual([
+      'report_date',
+      '2026-12-31',
+    ])
+  })
+})
+
 describe('fetchPreviousSheet (report de fond)', () => {
   const fond = { cnt_100: 1, cnt_50: 1 }
 
@@ -468,6 +551,26 @@ describe('écritures avec contrôle du nombre de lignes modifiées', () => {
     },
     { nom: 'reactivateCaution', appel: () => reactivateCaution('id-9') },
   ]
+  // deleteCaution : même contrôle, mais une suppression n'a pas d'update.
+  it('deleteCaution : 0 ligne supprimée (refus RLS) lève une erreur explicite', async () => {
+    sim.reponse = () => ({ data: [], error: null })
+    await expect(deleteCaution('id-9')).rejects.toThrow("Rien n'a été supprimé")
+  })
+
+  it('deleteCaution : 1 ligne supprimée réussit, avec la clause select(id)', async () => {
+    sim.appels.length = 0
+    sim.reponse = () => ({ data: [{ id: 'id-9' }], error: null })
+    await deleteCaution('id-9')
+    const ops = sim.appels[0].ops
+    expect(ops.find((o) => o.m === 'delete')).toBeDefined()
+    expect(ops.find((o) => o.m === 'select')?.a).toEqual(['id'])
+    expect(ops.find((o) => o.m === 'eq')?.a).toEqual(['id', 'id-9'])
+  })
+
+  it('deleteCaution : erreur Supabase propagée', async () => {
+    sim.reponse = () => ({ data: null, error: { message: 'boom' } })
+    await expect(deleteCaution('id-9')).rejects.toEqual({ message: 'boom' })
+  })
 
   for (const { nom, appel } of cas) {
     it(`${nom} : 0 ligne modifiée (refus RLS) lève une erreur explicite`, async () => {
