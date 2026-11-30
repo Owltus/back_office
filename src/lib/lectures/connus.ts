@@ -4,7 +4,6 @@
 export const CAS_CONNUS: readonly string[] = [
   'src/lib/affiche/service.ts|affiche_templates|sans-borne',
   'src/lib/auth/comptes.ts|profiles|sans-borne',
-  'src/lib/caisse/service.ts|caisse_sheets|sans-borne',
   'src/lib/classeur/service.ts|classeur_periodicites|sans-borne',
   'src/lib/easter-eggs/service.ts|easter_eggs|sans-borne',
   'src/lib/facturation/cloudService.ts|facturation_issuer_codes|sans-borne',
@@ -32,8 +31,6 @@ export const CAS_CONNUS: readonly string[] = [
   'src/lib/repjour/import/orchestrator.ts|daily_reports|select-etoile',
   'src/lib/repjour/import/orchestrator.ts|forecast_days|select-etoile',
   'src/lib/repjour/services/daily.ts|budget|sans-borne',
-  'src/lib/repjour/services/daily.ts|budget|select-etoile',
-  'src/lib/repjour/services/daily.ts|daily_reports|select-etoile',
   'src/lib/repjour/services/recipients.ts|table|sans-borne',
   'src/lib/repjour/services/recipients.ts|table|select-etoile',
 ]
