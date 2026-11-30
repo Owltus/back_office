@@ -15,7 +15,9 @@ Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée
 ## Étape 1 — Mesure de référence (avant)
 
 - [x] Créer le worktree de référence : `../back_office-avant` sur `fd8bc0ba` (juste avant le premier changement de lecture, 1f788e6c). Dépendances à installer dans ce worktree avant de mesurer.
+- [ ] Mise en place faite : dépendances installées dans le worktree, `.env.development.local` copié (local uniquement), serveur de référence sur le port 3001 (répond 200). À faire : serveur courant sur 3000 et mesure des pages.
 - [ ] Mesurer chaque page du tableau de l'index, à froid, sur les deux versions
+- [ ] Point à signaler : le `.env` de la racine ne pointe pas sur `127.0.0.1` ; le développement utilise `.env.development.local`, qui le remplace. Ne jamais lancer une commande qui lit `.env` seul.
 - [ ] Écrire le tableau dans `mesure-avant.md`
 
 ## Étape 2 — Garde-fou
