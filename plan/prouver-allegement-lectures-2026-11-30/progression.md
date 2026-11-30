@@ -37,7 +37,7 @@ Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée
 ## Étape 4 — Migrations
 
 - [x] `20261130100000` : test individuel (reset, grants vérifiés : authenticated SELECT seul, anon aucun ; idempotente par create or replace)
-- [ ] `20261130103000` : test individuel et équivalence de `repjour_dashboard`
+- [x] `20261130103000` : test individuel et équivalence de `repjour_dashboard` (diff des corps : seule la liste du mois change ; client : lit seulement day_of_month et pm_room_revenue, jours <= date affichée ; base locale, 3 dates : 0 jour au-delà, 2 clés seulement)
 - [ ] `20261130110000` : test individuel
 - [ ] `20261130120000` : test individuel, retirer `service_role` si inutile
 - [x] Migration de grants : retirer les droits d'écriture de `parking_arrivals_agg` pour `authenticated` (vérifié : SELECT seul)
