@@ -14,7 +14,7 @@ Ce fichier pilote la boucle. Chaque tour : prendre la première case non cochée
 
 ## Étape 1 — Mesure de référence (avant)
 
-- [ ] Créer le worktree de référence (commit juste avant le premier commit de l'audit)
+- [x] Créer le worktree de référence : `../back_office-avant` sur `fd8bc0ba` (juste avant le premier changement de lecture, 1f788e6c). Dépendances à installer dans ce worktree avant de mesurer.
 - [ ] Mesurer chaque page du tableau de l'index, à froid, sur les deux versions
 - [ ] Écrire le tableau dans `mesure-avant.md`
 
