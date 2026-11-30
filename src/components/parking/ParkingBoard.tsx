@@ -78,7 +78,7 @@ import {
   SPOTS,
   SPOTS_LIST,
   hasOverlap,
-  snapRangeToMonths,
+  snapRangeToWeeks,
 } from '#/lib/parking/model.ts'
 import { parkingKeys } from '#/lib/parking/keys.ts'
 import type { Mode, Reservation, Status } from '#/lib/parking/model.ts'
@@ -148,10 +148,13 @@ const STEP = 3 // pas de navigation (jours)
  * réinitialise au montage. `STAY_LOOKBACK` = marge amont pour capter les séjours
  * démarrés juste avant la fenêtre mais qui débordent dedans (bornage par
  * start_date, la date de fin n'étant pas indexée). */
-const LOAD_PAST_DAYS = 90 // passé chargé au départ
-const LOAD_FUTURE_DAYS = 180 // futur chargé au départ
-const LOAD_EXPAND_DAYS = 120 // taille d'un agrandissement
-const LOAD_EDGE_GUARD = 21 // on étend quand la vue arrive à ≤ N jours d'un bord
+// Fenêtre chargée = la vue + une marge, pas plusieurs mois. Le passé ne sert
+// qu'à capter les séjours qui ont commencé avant la vue (STAY_LOOKBACK_DAYS) ;
+// le futur est ce qu'il faut pour la navigation immédiate. La vue s'élargit
+// elle-même quand elle approche d'un bord.
+const LOAD_FUTURE_DAYS = 21 // futur chargé au départ
+const LOAD_EXPAND_DAYS = 14 // taille d'un agrandissement
+const LOAD_EDGE_GUARD = 7 // on étend quand la vue arrive à ≤ N jours d'un bord
 const STAY_LOOKBACK_DAYS = 45 // marge amont pour les séjours débordant dans la vue
 /* Rechargement de rattrapage (retour d'onglet, focus, réseau revenu, canal
  * temps réel reconnecté) : ces événements arrivent en RAFALE (un réveil de
@@ -169,11 +172,11 @@ function reservationsKey(range: LoadRange | null) {
   return parkingKeys.reservations(range?.from, range?.to)
 }
 
-/** Fenêtre demandée → fenêtre chargée, arrondie aux bornes de mois (cf.
- * `snapRangeToMonths`) et formatée pour la requête. Passage OBLIGÉ de toute
+/** Fenêtre demandée → fenêtre chargée, arrondie aux bornes de semaine (cf.
+ * `snapRangeToWeeks`) et formatée pour la requête. Passage OBLIGÉ de toute
  * fenêtre (initiale comme agrandie) : c'est l'arrondi qui rend la clé stable. */
 function toLoadRange(from: Date, to: Date): LoadRange {
-  const snapped = snapRangeToMonths(from, to)
+  const snapped = snapRangeToWeeks(from, to)
   return {
     from: format(snapped.from, 'yyyy-MM-dd'),
     to: format(snapped.to, 'yyyy-MM-dd'),
@@ -346,15 +349,14 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
   }, [])
 
   // Fenêtre de données initiale (autour d'aujourd'hui), posée une fois côté client
-  // — même précaution d'hydratation que le lundi de référence. Arrondie au mois
-  // (`toLoadRange`) : la clé de cache est ainsi la même d'un jour à l'autre, un
-  // retour sur le planning le lendemain retrouve l'entrée de la veille.
+  // — même précaution d'hydratation que le lundi de référence. Arrondie à la
+  // semaine (`toLoadRange`) : la clé de cache reste la même pendant la semaine.
   useEffect(() => {
     if (range) return
     const today = new Date()
     setRange(
       toLoadRange(
-        addDays(today, -(LOAD_PAST_DAYS + STAY_LOOKBACK_DAYS)),
+        addDays(today, -(STAY_LOOKBACK_DAYS + LOAD_EDGE_GUARD)),
         addDays(today, LOAD_FUTURE_DAYS),
       ),
     )
@@ -704,7 +706,7 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
   // ?date=…) : on prend la borne la plus large entre « +1 palier » et « couvrir la
   // vue ». Le lookback amont capte les séjours débordant dans la vue.
   //
-  // La fenêtre résultante repasse par `toLoadRange` (arrondi au mois), comme la
+  // La fenêtre résultante repasse par `toLoadRange` (arrondi à la semaine), comme la
   // fenêtre initiale : `range` est donc TOUJOURS arrondie, et l'arrondi étant
   // idempotent, un passage sans agrandissement redonne exactement `range` → pas
   // de `setRange`, pas de boucle. Une borne agrandie ne peut que reculer d'au

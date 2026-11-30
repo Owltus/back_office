@@ -48,30 +48,43 @@ export interface Reservation {
 export type Mode = 'move' | 'resize-left' | 'resize-right'
 
 /**
- * Arrondit une fenêtre de dates aux bornes de MOIS civils (1er du mois de
- * `from` → dernier jour du mois de `to`).
+ * Arrondit une fenêtre de dates aux bornes de SEMAINES civiles (lundi de la
+ * semaine de `from` → dimanche de la semaine de `to`).
  *
  * Pourquoi : la fenêtre chargée par le planning était calculée sur `new Date()`,
  * donc sa clé de cache (from, to) changeait chaque jour civil → cache froid tous
- * les matins, fenêtre complète repayée. Arrondie au mois, la clé ne bouge qu'au
- * changement de mois. La fenêtre ne peut que s'ÉLARGIR par rapport à la demande
- * (jamais rétrécir) et la fonction est IDEMPOTENTE (une fenêtre déjà arrondie
- * ressort identique) : indispensable, car elle est appliquée à la fois à la
- * fenêtre initiale et à chaque agrandissement — sans idempotence, l'effet
- * d'agrandissement bouclerait.
+ * les matins. Arrondie à la semaine, la clé ne bouge qu'au changement de semaine.
+ * L'arrondi au MOIS, utilisé avant, ajoutait jusqu'à un mois de réservations de
+ * chaque côté de la période consultée : on ne charge plus que la semaine
+ * entourant la vue, avec la marge nécessaire.
+ *
+ * La fenêtre ne peut que s'ÉLARGIR par rapport à la demande (jamais rétrécir) et
+ * la fonction est IDEMPOTENTE (une fenêtre déjà arrondie ressort identique) :
+ * indispensable, car elle est appliquée à la fois à la fenêtre initiale et à
+ * chaque agrandissement — sans idempotence, l'effet d'agrandissement bouclerait.
  *
  * Dates LOCALES à minuit (même repère que `'YYYY-MM-DD' + 'T00:00:00'` utilisé
  * partout dans le planning) ; l'heure des bornes reçues est ignorée.
  */
-export function snapRangeToMonths(
+export function snapRangeToWeeks(
   from: Date,
   to: Date,
 ): { from: Date; to: Date } {
+  // Lundi = 0 … dimanche = 6 (`getDay` compte dimanche = 0).
+  const toMonday = (d: Date) => (d.getDay() + 6) % 7
+  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+  const end = new Date(to.getFullYear(), to.getMonth(), to.getDate())
   return {
-    from: new Date(from.getFullYear(), from.getMonth(), 1),
-    // Jour 0 du mois suivant = dernier jour du mois de `to` (28/29/30/31 gérés
-    // par le constructeur Date, décembre → janvier de l'année suivante compris).
-    to: new Date(to.getFullYear(), to.getMonth() + 1, 0),
+    from: new Date(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate() - toMonday(start),
+    ),
+    to: new Date(
+      end.getFullYear(),
+      end.getMonth(),
+      end.getDate() + (6 - toMonday(end)),
+    ),
   }
 }
 
