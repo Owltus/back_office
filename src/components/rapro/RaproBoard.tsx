@@ -748,8 +748,14 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
    * ça se lit sans connaître les règles de filtrage, et ça ne touche pas à une
    * clé consommée ailleurs.
    */
-  const invalidateAnalytique = () => {
-    queryClient.invalidateQueries({ queryKey: raproKeys.dailyAggAll() })
+  // Une clôture ou une réouverture ne change que l'agrégat de SON année (la vue
+  // ne porte que les jours clôturés) : on n'invalide que cette année, et non
+  // toutes les années déjà en cache. Les plages glissantes (bande RepJour) peuvent
+  // contenir le jour : elles restent invalidées en entier.
+  const invalidateAnalytique = (jour: string) => {
+    queryClient.invalidateQueries({
+      queryKey: raproKeys.dailyAgg(Number(jour.slice(0, 4))),
+    })
     queryClient.invalidateQueries({ queryKey: raproKeys.dailyAggRangeAll() })
   }
   // Ouvre le modal de clôture, en pré-remplissant le nom déjà posé (cas d'une
@@ -784,7 +790,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
           queryClient.invalidateQueries({
             queryKey: raproKeys.day(selectedDate),
           }),
-          invalidateAnalytique(),
+          invalidateAnalytique(selectedDate),
         ]),
       )
   }
@@ -816,7 +822,7 @@ export function RaproBoard({ initialDate }: { initialDate?: string }) {
           queryClient.invalidateQueries({
             queryKey: raproKeys.day(selectedDate),
           }),
-          invalidateAnalytique(),
+          invalidateAnalytique(selectedDate),
         ]),
       )
   }

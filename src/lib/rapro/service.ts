@@ -10,8 +10,8 @@
  */
 
 import { supabase } from '#/lib/supabase.ts'
-import { toRaproDay } from '#/lib/rapro/dayRows.ts'
-import type { DatedRaproRoomRow, RaproRoomRow } from '#/lib/rapro/dayRows.ts'
+import { groupRowsByDay } from '#/lib/rapro/dayRows.ts'
+import type { DatedRaproRoomRow } from '#/lib/rapro/dayRows.ts'
 import type {
   DbRaproSheet,
   RaproDay,
@@ -34,16 +34,48 @@ export const RAPRO_AGG_VIEW = 'rapro_daily_agg'
  * éviter le lint Supabase « security_definer_view ». */
 export const RAPRO_OCCUPANCY_FN = 'rapro_occupancy'
 
+/* Lecture GROUPÉE d'un jour. Les `fetchDay` appelés dans le même tour de boucle
+ * (la fenêtre de roulement du board : jusqu'à sept jours, plus le jour affiché)
+ * partent en UNE requête de plage au lieu d'une par jour. Chaque appelant reçoit
+ * exactement l'état de son jour (`groupRowsByDay`, même conversion que `toRaproDay`),
+ * donc le résultat est identique ; seul le nombre de requêtes change. */
+interface AttenteJour {
+  jour: string
+  ok: (d: RaproDay) => void
+  ko: (e: unknown) => void
+}
+let attenteJours: AttenteJour[] = []
+let lotPlanifie = false
+
+async function viderLotJours(): Promise<void> {
+  const lot = attenteJours
+  attenteJours = []
+  lotPlanifie = false
+  const jours = [...new Set(lot.map((a) => a.jour))].sort()
+  try {
+    const rows = await fetchRoomsRange(jours[0], jours[jours.length - 1])
+    const parJour = new Map(
+      groupRowsByDay(jours, rows).map((d) => [d.reportDate, d]),
+    )
+    for (const a of lot) a.ok(parJour.get(a.jour) as RaproDay)
+  } catch (err) {
+    for (const a of lot) a.ko(err)
+  }
+}
+
 /** État d'un jour : Map chambre→statut (défaut nettoyee = absence de ligne).
- * TOLÉRANT : une valeur non reconnue est ramenée à 'refus' (hors charge) — la
- * conversion vit dans `dayRows.ts` (pure), partagée avec la lecture en plage. */
-export async function fetchDay(reportDate: string): Promise<RaproDay> {
-  const { data, error } = await supabase
-    .from(RAPRO_TABLE)
-    .select('room, status, carried_manual, materialized')
-    .eq('report_date', reportDate)
-  if (error) throw error
-  return toRaproDay(reportDate, (data ?? []) as RaproRoomRow[])
+ * TOLÉRANT : une valeur non reconnue est ramenée à 'refus' (hors charge). Les appels
+ * faits dans le même tour de boucle sont lus ensemble (voir `viderLotJours`). */
+export function fetchDay(reportDate: string): Promise<RaproDay> {
+  return new Promise<RaproDay>((ok, ko) => {
+    attenteJours.push({ jour: reportDate, ok, ko })
+    if (!lotPlanifie) {
+      lotPlanifie = true
+      queueMicrotask(() => {
+        void viderLotJours()
+      })
+    }
+  })
 }
 
 /**
@@ -329,4 +361,3 @@ export async function fetchOfficialOcc(date: string): Promise<number | null> {
  * Rappel : le rapport en donne le NOMBRE, jamais la chambre — un no-show n'ayant
  * jamais occupé de chambre, aucune case de la grille ne peut le porter.
  */
-

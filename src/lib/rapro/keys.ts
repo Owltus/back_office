@@ -9,6 +9,9 @@ export const raproKeys = {
   oldest: () => ['rapro', 'oldest'] as const,
   dailyAggAll: () => ['rapro', 'daily-agg'] as const,
   dailyAgg: (year: number) => ['rapro', 'daily-agg', year] as const,
+  // Un mois : sous le préfixe `dailyAgg(year)`, donc invalidée avec son année.
+  dailyAggMonth: (year: number, month: number) =>
+    ['rapro', 'daily-agg', year, 'mois', month] as const,
   dailyAggRangeAll: () => ['rapro', 'daily-agg-range'] as const,
   dailyAggRange: (from: string, to: string) =>
     ['rapro', 'daily-agg-range', from, to] as const,

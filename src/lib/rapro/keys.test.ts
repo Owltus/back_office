@@ -10,6 +10,13 @@ describe('raproKeys', () => {
     expect(raproKeys.dailyAggAll()).toEqual(['rapro', 'daily-agg'])
     expect(raproKeys.dailyAgg(2026)).toEqual(['rapro', 'daily-agg', 2026])
     expect(raproKeys.dailyAggRangeAll()).toEqual(['rapro', 'daily-agg-range'])
+    expect(raproKeys.dailyAggMonth(2026, 11)).toEqual([
+      'rapro',
+      'daily-agg',
+      2026,
+      'mois',
+      11,
+    ])
     expect(raproKeys.dailyAggRange('2026-01-01', '2026-11-29')).toEqual([
       'rapro',
       'daily-agg-range',

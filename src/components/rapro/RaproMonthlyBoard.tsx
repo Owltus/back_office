@@ -25,6 +25,7 @@ import { capitalize } from '#/lib/utils.ts'
 import {
   cleaned,
   fetchRaproDailyAgg,
+  monthBounds,
   monthlyRows,
 } from '#/lib/rapro/monthly.ts'
 import { fetchOldestDay } from '#/lib/rapro/service.ts'
@@ -45,14 +46,14 @@ export function RaproMonthlyBoard({
   year: number
   month: number
 }) {
-  // MÊME clé que la vue annuelle (`['rapro','daily-agg', year]`) : la Map de
-  // l'année est lue une seule fois et partagée (retour instantané annuel ↔ mois).
-  // `monthlyRows` ne lit que les jours du mois demandé dans cette Map.
-  const { data: yearMap, isPending: loading } = useQuery({
-    queryKey: raproKeys.dailyAgg(year),
-    queryFn: () => fetchRaproDailyAgg(`${year}-01-01`, `${year}-12-31`),
+  // Seuls les jours du MOIS affiché sont lus (une plage, pas l'année entière).
+  // Clé sous `raproKeys.dailyAgg(year)` : une clôture de l'année l'invalide aussi.
+  const bornes = monthBounds(year, month)
+  const { data: monthMap, isPending: loading } = useQuery({
+    queryKey: raproKeys.dailyAggMonth(year, month),
+    queryFn: () => fetchRaproDailyAgg(bornes.from, bornes.to),
   })
-  const { rows, totals } = monthlyRows(year, month, yearMap ?? new Map())
+  const { rows, totals } = monthlyRows(year, month, monthMap ?? new Map())
   // Moyenne de MÉNAGES FACTURÉS (nettoyées + rattrapages) par jour ACTIF (au moins
   // une donnée) : diviser par tous les jours du mois fausserait la moyenne (jours
   // vides / à venir). Un jour où il n'y a QU'un rattrapage compte comme actif.

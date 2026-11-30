@@ -26,13 +26,13 @@ export interface ParkingArrivalsRow {
   nights: number
   /** Nuits sur des places CLIENT (spot < 13). Toujours renvoyée par la vue,
    * plus lue par l'application depuis le retrait du captage (2026-09-22). */
-  client_nights: number
+  client_nights?: number
   paid: number
   reserved: number
   /** Réservations parties au statut `checkout`. Toujours renvoyée par la vue,
    * plus lue par l'application depuis le retrait de l'indicateur d'impayés
    * (2026-09-22). */
-  unpaid: number
+  unpaid?: number
   /** Réservations au statut « gratuité » (comptées à part, jamais facturées).
    * Optionnel : absent tant que `parking_analytics_agg.sql` (étape 2 du
    * chantier) n'a pas été rejoué par l'utilisateur dans Supabase. */
@@ -84,7 +84,10 @@ export interface DbReservation {
 }
 
 /** Ligne base → réservation d'affichage (startDay relatif au lundi de réf.). */
-export function toReservation(row: DbReservation, refMonday: Date): Reservation {
+export function toReservation(
+  row: DbReservation,
+  refMonday: Date,
+): Reservation {
   return {
     id: row.id,
     client: row.client,
@@ -149,19 +152,32 @@ export async function fetchReservations(
   return all
 }
 
+/** Colonnes de `parking_arrivals_agg` que lisent l'analytique annuelle et mensuelle
+ * (`aggregateParkingMonthly`, `aggregateParkingDaily`, CA par jour). `client_nights`
+ * et `unpaid` ne sont plus lues : la vue les porte, la requête ne les demande pas. */
+const ARRIVALS_COLUMNS =
+  'start_date,reservations,nights,paid,reserved,free,free_nights,ca_ht,ca_ttc'
+
 /**
- * Agrégat des ARRIVÉES, tout l'historique (paginé). Une ligne par start_date, bien
- * moins que les réservations brutes → alimente l'analytique annuel (années dispo +
- * comptes par mois, CA). Trié par date décroissante.
+ * Agrégat des ARRIVÉES sur une plage de dates d'arrivée (bornes 'YYYY-MM-DD'
+ * incluses). Une ligne par start_date. Les deux appelants (analytique annuelle :
+ * l'année affichée ; mensuelle : le mois affiché) ne lisent que cette plage.
+ * Paginé, trié par date décroissante (la vue est unique par start_date, donc
+ * l'ordre est total et la pagination stable).
  */
-export async function fetchParkingArrivals(): Promise<ParkingArrivalsRow[]> {
+export async function fetchParkingArrivals(
+  from: string,
+  to: string,
+): Promise<ParkingArrivalsRow[]> {
   const PAGE = 1000
   const all: ParkingArrivalsRow[] = []
   let offset = 0
   for (;;) {
     const { data, error } = await supabase
       .from(PARKING_ARRIVALS_VIEW)
-      .select('*')
+      .select(ARRIVALS_COLUMNS)
+      .gte('start_date', from)
+      .lte('start_date', to)
       .order('start_date', { ascending: false })
       .range(offset, offset + PAGE - 1)
     if (error) throw error
@@ -171,6 +187,18 @@ export async function fetchParkingArrivals(): Promise<ParkingArrivalsRow[]> {
     offset += rows.length
   }
   return all
+}
+
+/**
+ * Années comportant au moins une arrivée (liste du menu annuel). Lue par la fonction
+ * `parking_annees_arrivees` (supabase/migrations/20261130110000) : une ligne par
+ * année au lieu de toutes les arrivées de l'historique. L'appelant ajoute l'année
+ * courante, comme avant.
+ */
+export async function fetchParkingYears(): Promise<number[]> {
+  const { data, error } = await supabase.rpc('parking_annees_arrivees')
+  if (error) throw error
+  return ((data ?? []) as { annee: number }[]).map((r) => r.annee)
 }
 
 /**
@@ -186,9 +214,11 @@ export async function fetchParkingDailyOccupation(
   const all: ParkingDailyOccRow[] = []
   let offset = 0
   for (;;) {
+    // Colonnes lues par l'analytique mensuelle et la bande RepJour. `occupied_client`
+    // n'est lue par aucun écran : la vue la porte, la requête ne la demande pas.
     const { data, error } = await supabase
       .from(PARKING_DAILY_OCC_VIEW)
-      .select('*')
+      .select('date,occupied,occupied_free,arrivals,departures')
       .gte('date', from)
       .lte('date', to)
       .order('date', { ascending: true })

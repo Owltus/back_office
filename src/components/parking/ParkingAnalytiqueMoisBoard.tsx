@@ -29,9 +29,8 @@ import { ACCENT } from '#/components/analytique/accents.ts'
  * Détail analytique d'un MOIS de parking, jour par jour — gabarit calqué sur
  * repjour/AnalytiqueMoisBoard et rapro/RaproMonthlyBoard.
  *
- * Charge en LECTURE toutes les réservations (fetchReservations, cache partagé
- * avec la vue annuelle), les agrège au jour le jour sur le mois demandé
- * (aggregateParkingDaily, occupation RÉELLE), puis rend : 5 cartes du mois,
+ * Charge en LECTURE l'occupation RÉELLE et les arrivées du seul mois demandé, les
+ * agrège au jour le jour (aggregateParkingDaily), puis rend : 5 cartes du mois,
  * tableau jour par jour et un graphique (occupation). Aucune
  * écriture Supabase — uniquement des `select`. Aucun montant € (la table n'a
  * pas de tarif). `year` / `month` viennent des params de route.
@@ -57,22 +56,11 @@ export function ParkingAnalytiqueMoisBoard({
     queryFn: () => fetchParkingDailyOccupation(monthStart, monthEnd),
   })
 
-  // Gratuité et CA du mois, plus le CA jour par jour : réservations arrivées dans
-  // le mois, lues depuis l'agrégat des arrivées (clé partagée avec l'analytique
-  // annuel → cache).
+  // Gratuité et CA du mois, plus le CA jour par jour : seules les arrivées du MOIS
+  // affiché sont lues (même bornes que `monthStart` / `monthEnd`).
   const { data: arrivalRows = [] } = useQuery({
-    queryKey: ['parking', 'arrivals-all'],
-    queryFn: fetchParkingArrivals,
-    /*
-     * ⚠ MÊME `staleTime` que la vue annuelle (`ParkingAnalytiqueBoard.tsx`) :
-     * évalué PAR OBSERVATEUR, son absence ici ramenait la clé partagée à 60 s.
-     * Corrigé le 2026-09-23.
-     *
-     * ⚠ Cette lecture n'est bornée par AUCUNE date : elle rapatrie tout
-     * l'historique des arrivées pour n'en exploiter que 28 à 31 jours. Allonger
-     * sa fraîcheur atténue le symptôme, pas la cause — le bornage est traité à
-     * l'étape 7 du chantier du 2026-09-23.
-     */
+    queryKey: ['parking', 'arrivals', monthStart, monthEnd],
+    queryFn: () => fetchParkingArrivals(monthStart, monthEnd),
     staleTime: 10 * 60_000,
   })
 

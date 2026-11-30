@@ -18,7 +18,10 @@ import { useYearNav } from '#/components/analytique/YearNav.tsx'
 import { useAnnualYear } from '#/components/analytique/useAnnualYear.ts'
 import { StepNav } from '#/components/shared/StepNav.tsx'
 import { KpiLineChart } from '#/components/analytique/KpiLineChart.tsx'
-import { fetchParkingArrivals } from '#/lib/parking/service.ts'
+import {
+  fetchParkingArrivals,
+  fetchParkingYears,
+} from '#/lib/parking/service.ts'
 import {
   aggregateParkingMonthly,
   yearsFromParkingDates,
@@ -30,8 +33,8 @@ import { ACCENT } from '#/components/analytique/accents.ts'
 /*
  * Vue analytique Parking — gabarit calqué sur pdj/PdjAnalytiqueBoard.
  *
- * Charge en LECTURE toutes les réservations (fetchReservations), les agrège par
- * mois pour l'année sélectionnée (aggregateParkingMonthly), puis rend : cartes
+ * Charge en LECTURE les arrivées de l'année sélectionnée (fetchParkingArrivals),
+ * les agrège par mois (aggregateParkingMonthly), puis rend : cartes
  * de synthèse annuelle, tableau mois par mois et un graphique (occupation).
  * Aucune écriture Supabase — uniquement des `select`. Aucun
  * montant € (la table n'a pas de tarif). Ouvert à tous les rôles connectés en
@@ -43,32 +46,35 @@ const currentYear = new Date().getFullYear()
 export function ParkingAnalytiqueBoard() {
   const navigate = useNavigate()
 
-  // Agrégat des ARRIVÉES (vue `parking_arrivals_agg`, une ligne par jour au lieu
-  // d'une par réservation). Une seule lecture, mise en cache ; l'agrégation par
-  // année se fait ensuite en mémoire — pas de nouvelle requête par année.
-  const { data: arrivals = [], isPending: loadingRes } = useQuery({
-    queryKey: ['parking', 'arrivals-all'],
-    queryFn: fetchParkingArrivals,
-    // Fraîcheur allongée le 2026-09-20, même raisonnement que la caisse : la
-    // lecture complète est VOULUE (cache partagé annuel/mensuel), et la vue
-    // tient dans quelques centaines de lignes. 60 s était trop court pour des
-    // agrégats d'arrivées passées.
+  // Années disponibles : une ligne par année (RPC), plus l'année courante, comme
+  // avant. Plus de lecture de tout l'historique pour en extraire la liste.
+  const { data: anneesDonnees, isPending: loadingAnnees } = useQuery({
+    queryKey: ['parking', 'years'],
+    queryFn: fetchParkingYears,
     staleTime: 10 * 60_000,
   })
-
   const years = useMemo(
     () =>
       yearsFromParkingDates(
-        arrivals.map((r) => r.start_date),
+        (anneesDonnees ?? []).map((y) => `${y}-01-01`),
         currentYear,
       ),
-    [arrivals],
+    [anneesDonnees],
   )
 
   // Année sélectionnée + recalage si absente de la liste (hook partagé).
   const { year, setYear } = useAnnualYear(years, currentYear)
 
-  const loading = loadingRes
+  // Agrégat des ARRIVÉES de l'année affichée seulement (vue `parking_arrivals_agg`,
+  // une ligne par jour). Une lecture par année, mise en cache : revenir sur une
+  // année déjà vue est instantané.
+  const { data: arrivals = [], isPending: loadingRes } = useQuery({
+    queryKey: ['parking', 'arrivals', year],
+    queryFn: () => fetchParkingArrivals(`${year}-01-01`, `${year}-12-31`),
+    staleTime: 10 * 60_000,
+  })
+
+  const loading = loadingAnnees || loadingRes
 
   const months = useMemo(
     () => aggregateParkingMonthly(arrivals, year),

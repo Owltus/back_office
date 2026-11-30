@@ -50,7 +50,7 @@ export async function fetchRaproDailyAgg(
   for (;;) {
     const { data, error } = await supabase
       .from(RAPRO_AGG_VIEW)
-      .select('*')
+      .select('report_date,nettoyee,rattrapage,bloquee,refus')
       .gte('report_date', from)
       .lte('report_date', to)
       .order('report_date', { ascending: true })
@@ -87,7 +87,9 @@ export function cleaned(c: DayStatusCounts): number {
 }
 
 /** Somme des décomptes d'un ensemble de jours. */
-export function sumCounts(byDay: Map<string, DayStatusCounts>): DayStatusCounts {
+export function sumCounts(
+  byDay: Map<string, DayStatusCounts>,
+): DayStatusCounts {
   const t = emptyCounts()
   for (const c of byDay.values()) {
     t.nettoyee += c.nettoyee
