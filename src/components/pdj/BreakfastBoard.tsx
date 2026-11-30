@@ -73,7 +73,7 @@ import {
   deleteDay,
   fetchAddonProduction,
   fetchRevenusAddon,
-  fetchDailyAgg,
+  fetchPdjReperes,
   fetchDay,
   fetchExternalsCount,
   fetchServiceDates,
@@ -89,9 +89,8 @@ import type { AddonProductionDbRow, PdjDayRow } from '#/lib/pdj/service.ts'
 import { pdjKeys } from '#/lib/pdj/keys.ts'
 import { canEditPdjDay } from '#/lib/pdj/editability.ts'
 import { breakfastServiceDate, parseAddonProduction } from '#/lib/pdj/addon.ts'
-import { computeAggBenchmarks } from '#/lib/pdj/amounts.ts'
 import { detectTarifs } from '#/lib/pdj/tarif.ts'
-import { billedRevenueTtc, cardPrices, topPrice } from '#/lib/pdj/pricing.ts'
+import { billedRevenueTtc, topPrice } from '#/lib/pdj/pricing.ts'
 import { purgeGate } from '#/lib/pdj/purgeGate.ts'
 import { fileTooLarge, MAX_CSV_BYTES } from '#/lib/shared/files.ts'
 import { computePdjCA } from '#/lib/pdj/breakdown.ts'
@@ -504,17 +503,15 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // prix de la carte n'y servent qu'aux extras et aux jours sans recette reçue.
   // `benchmark` reste `undefined` tant que l'agrégat charge
   // (rendu inchangé : les sous-textes n'apparaissent qu'ensuite).
-  // Clé PARTAGÉE avec le seuil de rupture de PdjAnalytiqueMoisBoard : même
-  // lecture (toute la vue), un seul scan en cache au lieu de deux (audit 2026-09-06).
-  const { data: aggAll, isPending: aggPending } = useQuery({
-    queryKey: pdjKeys.analyticsAllHistory(),
-    queryFn: () => fetchDailyAgg('2000-01-01', '2100-12-31'),
-    // Une heure au lieu de cinq minutes (audit du 2026-09-20). Ce sont des
-    // MOYENNES sur tout l'historique : une journée de plus ne les déplace pas
-    // de façon perceptible. Et la lecture est chère — `pdj_daily_agg` agrège
-    // toute la table avant de rendre, soit ~330 ms mesurées à froid, bien plus
-    // quand la base est en tension. La rappeler toutes les cinq minutes ne
-    // rendait service à personne.
+  // Repères du tableau de bord (prix de la carte à la date affichée, moyennes par
+  // jour) calculés EN BASE par `pdj_reperes` : une ligne au lieu de tout
+  // l'historique. Clé par jour : un changement de date relit une ligne.
+  const fallbackKey = JSON.stringify([...referenceTarifs])
+  const { data: reperes, isPending: aggPending } = useQuery({
+    queryKey: pdjKeys.reperes(selectedDate, fallbackKey),
+    queryFn: () => fetchPdjReperes(selectedDate, referenceTarifs),
+    // Une heure : ce sont des repères sur l'historique, une journée de plus ne les
+    // déplace pas de façon perceptible.
     staleTime: 60 * 60_000,
     gcTime: 2 * 60 * 60_000,
   })
@@ -526,9 +523,10 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   // facturation en bloc — cf. l'en-tête de pricing.ts.
   // `selectedDate` borne la lecture : un jour passé se valorise au tarif qui
   // avait cours ce jour-là, pas à celui d'aujourd'hui.
+  // Avant la réponse, le repli seul (équivalent à la carte sans historique).
   const tarifs = useMemo(
-    () => cardPrices(aggAll ?? [], referenceTarifs, selectedDate),
-    [aggAll, referenceTarifs, selectedDate],
+    () => (reperes ? new Map(Object.entries(reperes.tarifs)) : referenceTarifs),
+    [reperes, referenceTarifs],
   )
 
   // Facturation du PMS pour le jour affiché : c'est elle qui fait le chiffre
@@ -592,10 +590,17 @@ export function BreakfastBoard({ initialDate }: { initialDate?: string }) {
   )
 
   // Repères « moyenne par jour » (total HT, captage, occupation) : calculés
-  // depuis `aggAll` (lu plus haut, même clé de cache).
+  // depuis les repères `reperes` (pdj_reperes, même calcul que la version TypeScript).
   const benchmark = useMemo(
-    () => (aggAll ? computeAggBenchmarks(aggAll, tarifs) : undefined),
-    [aggAll, tarifs],
+    () =>
+      reperes
+        ? {
+            total: reperes.total,
+            captage: reperes.captage,
+            occupancy: reperes.occupancy,
+          }
+        : undefined,
+    [reperes],
   )
 
   /*

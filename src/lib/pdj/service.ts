@@ -530,3 +530,26 @@ export async function fetchExternalsRange(
   if (error) throw error
   return (data ?? []) as { service_date: string; count: number }[]
 }
+
+/** Repères du tableau de bord, calculés en base (fonction `pdj_reperes`, migration
+ * 20261130300000). Remplace la lecture de tout l'historique `pdj_daily_agg` : une
+ * seule ligne renvoyée. Les nombres sont ceux de `cardPrices` et de
+ * `computeAggBenchmarks`, vérifiés identiques au centime (reperes.equivalence). */
+export interface PdjReperes {
+  tarifs: Record<string, number>
+  total: { avgTotalHT: number | null; days: number }
+  captage: { avgCaptage: number | null; days: number }
+  occupancy: { avgRooms: number | null; avgGuests: number | null; days: number }
+}
+
+export async function fetchPdjReperes(
+  asOf: string,
+  fallback: Map<string, number>,
+): Promise<PdjReperes> {
+  const { data, error } = await supabase.rpc('pdj_reperes', {
+    p_as_of: asOf,
+    p_fallback: Object.fromEntries(fallback),
+  })
+  if (error) throw error
+  return data as PdjReperes
+}

@@ -19,6 +19,9 @@ export const pdjKeys = {
   addonDay: (date: string) => ['pdj', 'addon-day', date] as const,
   analytics: (year: number) => ['pdj', 'analytics', year] as const,
   analyticsAllHistory: () => ['pdj', 'analytics', 'all-history'] as const,
+  /** Repères du tableau de bord (fonction pdj_reperes) : un jour et le repli de tarifs. */
+  reperes: (asOf: string, fallback: string) =>
+    ['pdj', 'reperes', asOf, fallback] as const,
   aggRange: (from: string, to: string) =>
     ['pdj', 'agg-range', from, to] as const,
   oldestServiceDate: () => ['pdj', 'oldest-service-date'] as const,
