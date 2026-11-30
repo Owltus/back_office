@@ -51,13 +51,22 @@ describe('updateReport / updateForecast', () => {
     )
   })
 
-  it('1 ligne écrite : succès, et la ligne est bien relue', async () => {
-    reponse.data = [{ id: 1 }]
-    await expect(updateReport(1, { rj_nuitees: 3 })).resolves.toBeUndefined()
-    await expect(updateForecast(1, prevision)).resolves.toBeUndefined()
+  it('1 ligne écrite : succès, la ligne telle que la base la rend', async () => {
+    reponse.data = [{ id: 1, rj_nuitees: 3 }]
+    await expect(updateReport(1, { rj_nuitees: 3 })).resolves.toEqual({
+      id: 1,
+      rj_nuitees: 3,
+    })
+    await expect(updateForecast(1, prevision)).resolves.toEqual({
+      id: 1,
+      rj_nuitees: 3,
+    })
     expect(appels).toEqual([
-      { table: 'daily_reports', select: 'id' },
-      { table: 'forecast_days', select: 'id' },
+      {
+        table: 'daily_reports',
+        select: expect.stringContaining('rmtd_room_revenue'),
+      },
+      { table: 'forecast_days', select: expect.stringContaining('adr_ht') },
     ])
   })
 

@@ -224,7 +224,12 @@ export interface RepjourDashboard {
   forecastFraicheur: string | null
   dernierDuMois: DailyReport | null
   rapportPrecedent: DailyReport | null
-  rapportsDuMois: DailyReport[]
+  /**
+   * Jours du mois jusqu'au jour affiché : seul le sparkline les lit, avec deux
+   * champs. La RPC ne doit rendre que ceux-là (migration 20261130103000) ; une
+   * ancienne RPC renvoyant la ligne entière reste lisible (sous-ensemble).
+   */
+  rapportsDuMois: PointCumulMois[]
   datesDisponibles: string[]
 }
 
@@ -310,11 +315,21 @@ export async function fetchBudgetYears(): Promise<number[]> {
   return [...new Set(data.map((d: { year: number }) => d.year))]
 }
 
+/** Ce que la courbe « pris depuis le début du mois » lit : le jour et son projeté. */
+export type PointCumulMois = Pick<
+  DailyReport,
+  'day_of_month' | 'pm_room_revenue'
+>
+
+/** Colonnes de `MonthBudget` : rien d'autre n'est lu ni affiché. */
+export const BUDGET_COLUMNS =
+  'id,year,month,nuitees,taux_occupation,prix_moyen,revpar,room_revenue'
+
 /** Budget de tous les mois d'une année, trié par mois. */
 export async function fetchYearBudget(year: number): Promise<MonthBudget[]> {
   const { data, error } = await supabase
     .from('budget')
-    .select('*')
+    .select(BUDGET_COLUMNS)
     .eq('year', year)
     .order('month', { ascending: true })
   if (error) throw error

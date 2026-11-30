@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   fetchYearBudget,
@@ -13,6 +14,7 @@ import type { MonthBudget } from '#/lib/repjour/types.ts'
 import { Input } from '#/components/ui/input.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { log } from '#/lib/log.ts'
+import { repjourKeys } from '#/lib/repjour/keys.ts'
 
 /*
  * Onglet « Budget » de la gestion — porté de la source BudgetContent.
@@ -53,19 +55,17 @@ function mergeBudgets(year: number, existing: MonthBudget[]): MonthBudget[] {
 }
 
 export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
-  const [year, setYear] = useState(currentYear)
-  const [years, setYears] = useState<number[]>([])
-  const [budgets, setBudgets] = useState<MonthBudget[]>([])
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  /* Échec de LECTURE du budget de l'année.
-   *
-   * Défaut trouvé le 2026-09-20 : le `catch` ci-dessous retombait sur
-   * `mergeBudgets(year, [])`, c'est-à-dire DOUZE MOIS À ZÉRO, strictement
-   * indiscernables d'une année réellement vide. Une coupure réseau affichait
-   * donc un budget faux — et comme `handleSave` fait un upsert des douze
-   * lignes, un clic sur « Sauvegarder » aurait ÉCRASÉ le vrai budget par des
-   * zéros. Le tableau n'est plus rendu du tout dans ce cas. */
+  const queryClient = useQueryClient()
+  // Années ajoutées à la main, pas encore sauvegardées : elles disparaissent à la
+  // prochaine sauvegarde ou suppression, comme avant.
+  const [anneesAjoutees, setAnneesAjoutees] = useState<number[]>([])
+  const [anneeChoisie, setAnneeChoisie] = useState<number | null>(null)
+  // Saisie en cours pour une année. Une relecture ne la remplace jamais : elle
+  // n'est effacée que par une sauvegarde, une suppression ou un changement d'année.
+  const [brouillon, setBrouillon] = useState<{
+    year: number
+    rows: MonthBudget[]
+  } | null>(null)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   // Couleur portée par l'appelant : une erreur brute de la base (42501…) ne
@@ -78,51 +78,74 @@ export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
   const [showAddYear, setShowAddYear] = useState(false)
   const [newYear, setNewYear] = useState('')
 
-  // Charger les années existantes au montage.
-  useEffect(() => {
-    fetchBudgetYears()
-      .then((yrs) => {
-        const all = yrs.length > 0 ? yrs : [currentYear]
-        setYears(all)
-        // Sélectionner l'année courante si elle existe, sinon la dernière.
-        if (all.includes(currentYear)) {
-          setYear(currentYear)
-        } else {
-          setYear(all[all.length - 1])
-        }
-      })
-      .catch((err) => {
-        log.error('repjour', 'chargement des années budget échoué', err)
-        setYears([currentYear])
-      })
-  }, [])
+  // Années ayant un budget : une ligne par mois budgété, petite liste.
+  const anneesQ = useQuery({
+    queryKey: repjourKeys.budgetAnnees(),
+    queryFn: fetchBudgetYears,
+  })
+  // Liste affichée : celles de la base ; l'année courante si aucune (ou si la
+  // lecture échoue) ; rien tant que la base n'a pas répondu.
+  const anneesBase = anneesQ.data
+    ? anneesQ.data.length > 0
+      ? anneesQ.data
+      : [currentYear]
+    : anneesQ.isError
+      ? [currentYear]
+      : []
+  const years = [...new Set([...anneesBase, ...anneesAjoutees])].sort()
+  // Année courante si elle existe, sinon la dernière.
+  const anneeParDefaut = years.includes(currentYear)
+    ? currentYear
+    : (years[years.length - 1] ?? currentYear)
+  const year = anneeChoisie ?? anneeParDefaut
+  const setYear = (y: number) => {
+    setBrouillon(null)
+    setAnneeChoisie(y)
+  }
 
-  // Charger le budget de l'année sélectionnée.
+  // Budget de l'année affichée, lu une fois puis mis en cache.
+  const budgetQ = useQuery({
+    queryKey: repjourKeys.budgetAnnee(year),
+    queryFn: () => fetchYearBudget(year),
+  })
+  const loading = budgetQ.isPending
+  /* Échec de LECTURE du budget de l'année : le tableau n'est pas rendu.
+   * Sans cela, une coupure réseau afficherait douze mois à zéro, et un clic sur
+   * « Sauvegarder » écraserait le vrai budget (upsert des douze lignes). */
+  const loadError = budgetQ.error
+    ? budgetQ.error instanceof Error
+      ? budgetQ.error.message
+      : 'Lecture impossible'
+    : null
+  const budgets: MonthBudget[] =
+    brouillon?.year === year
+      ? brouillon.rows
+      : budgetQ.data
+        ? mergeBudgets(year, budgetQ.data)
+        : []
+
   useEffect(() => {
-    setLoading(true)
-    setLoadError(null)
-    fetchYearBudget(year)
-      .then((data) => {
-        setBudgets(mergeBudgets(year, data))
-      })
-      .catch((err) => {
-        log.error('repjour', 'chargement du budget annuel échoué', err)
-        setBudgets([])
-        setLoadError(err instanceof Error ? err.message : 'Lecture impossible')
-      })
-      .finally(() => setLoading(false))
-  }, [year])
+    if (anneesQ.error) {
+      log.error('repjour', 'chargement des années budget échoué', anneesQ.error)
+    }
+  }, [anneesQ.error])
+  useEffect(() => {
+    if (budgetQ.error) {
+      log.error('repjour', 'chargement du budget annuel échoué', budgetQ.error)
+    }
+  }, [budgetQ.error])
 
   const updateField = (
     month: number,
     field: keyof MonthBudget,
     value: string,
   ) => {
-    setBudgets((prev) =>
-      prev.map((b) =>
+    setBrouillon({
+      year,
+      rows: budgets.map((b) =>
         b.month === month ? { ...b, [field]: parseFloat(value) || 0 } : b,
       ),
-    )
+    })
   }
 
   const handleSave = async () => {
@@ -133,10 +156,17 @@ export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         budgets.map(({ id, ...rest }) => rest),
       )
+      // Sans relecture : l'année a désormais un budget, donc figure dans la liste.
+      queryClient.setQueryData<MonthBudget[]>(
+        repjourKeys.budgetAnnee(year),
+        budgets,
+      )
+      queryClient.setQueryData<number[]>(repjourKeys.budgetAnnees(), (prev) =>
+        [...new Set([...(prev ?? []), year])].sort(),
+      )
+      setAnneesAjoutees([])
+      setBrouillon(null)
       afficher('Budget sauvegardé')
-      // Rafraîchir la liste des années.
-      const yrs = await fetchBudgetYears()
-      setYears(yrs.length > 0 ? yrs : [currentYear])
     } catch (err) {
       afficher(err instanceof Error ? err.message : 'Erreur', true)
     } finally {
@@ -153,10 +183,16 @@ export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
     afficher('')
     try {
       await deleteYearBudget(year)
-      const yrs = await fetchBudgetYears()
-      const updated = yrs.length > 0 ? yrs : [currentYear]
-      setYears(updated)
-      setYear(updated[updated.length - 1])
+      queryClient.setQueryData<number[]>(repjourKeys.budgetAnnees(), (prev) =>
+        (prev ?? []).filter((y) => y !== year),
+      )
+      queryClient.removeQueries({ queryKey: repjourKeys.budgetAnnee(year) })
+      setAnneesAjoutees([])
+      setBrouillon(null)
+      const restantes =
+        queryClient.getQueryData<number[]>(repjourKeys.budgetAnnees()) ?? []
+      const maj = restantes.length > 0 ? restantes : [currentYear]
+      setAnneeChoisie(maj[maj.length - 1])
       afficher(`Budget ${year} supprimé`)
     } catch (err) {
       afficher(err instanceof Error ? err.message : 'Erreur', true)
@@ -177,7 +213,7 @@ export function BudgetContent({ readOnly = false }: { readOnly?: boolean }) {
       setNewYear('')
       return
     }
-    setYears((prev) => [...prev, y].sort())
+    setAnneesAjoutees((prev) => [...prev, y])
     setYear(y)
     setShowAddYear(false)
     setNewYear('')

@@ -11,4 +11,10 @@ export const repjourKeys = {
   yearAnalytics: () => ['repjour', 'year-analytics'] as const,
   analytiqueMensuelle: (year: number, month: number) =>
     ['repjour', 'analytique-mensuelle', year, month] as const,
+  /** Écran « Données » (gestion) : un mois, lu tel quel puis mis à jour localement. */
+  donneesMois: (year: number, month: number) =>
+    ['repjour', 'donnees-mois', year, month] as const,
+  /** Onglet Budget (gestion) : années ayant un budget, et budget d'une année. */
+  budgetAnnees: () => ['repjour', 'budget-annees'] as const,
+  budgetAnnee: (year: number) => ['repjour', 'budget-annee', year] as const,
 }

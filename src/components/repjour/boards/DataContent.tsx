@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import {
   fetchUnifiedDays,
@@ -7,7 +7,7 @@ import {
   updateForecast,
   deleteDayData,
   deleteMonthData,
-  type UnifiedDayRow,
+  type UnifiedDayRowMois,
 } from '#/lib/repjour/services/data.ts'
 import { SkeletonTable } from '#/components/shared/skeleton/SkeletonTable.tsx'
 import { fmt } from '#/lib/repjour/format.ts'
@@ -55,7 +55,7 @@ function DayModal({
   onSave,
   onDelete,
 }: {
-  row: UnifiedDayRow
+  row: UnifiedDayRowMois
   onClose: () => void
   onSave: (
     reportUpdates: Partial<DailyReport> | null,
@@ -235,38 +235,50 @@ export function DataContent({ readOnly = false }: { readOnly?: boolean }) {
   const now = new Date()
   const [month, setMonth] = useState(now.getMonth() + 1)
   const [year, setYear] = useState(now.getFullYear())
-  const [allRows, setAllRows] = useState<UnifiedDayRow[]>([])
-  const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
-  const [selectedRow, setSelectedRow] = useState<UnifiedDayRow | null>(null)
+  const [selectedRow, setSelectedRow] = useState<UnifiedDayRowMois | null>(null)
   const queryClient = useQueryClient()
+  const cleMois = repjourKeys.donneesMois(year, month)
 
-  // Après toute écriture (même partielle, même en échec : une première table a
-  // pu être écrite), le tableau de bord et les analytiques RepJour relisent la
-  // base au lieu de servir un cache périmé (clés `['repjour', …]`).
-  const invaliderRepjour = () => {
-    void queryClient.invalidateQueries({ queryKey: repjourKeys.all })
-  }
-
-  async function load() {
-    setLoading(true)
-    try {
-      const rows = await fetchUnifiedDays({ year, month })
-      setAllRows(rows)
-    } catch (err) {
-      setMessage(
-        'Erreur : ' + (err instanceof Error ? err.message : 'inconnue'),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
+  // Le mois est lu une fois (puis mis en cache) et n'est PLUS relu après une
+  // écriture : `patchJour` met à jour le cache avec ce qui a été écrit.
+  const donneesQ = useQuery({
+    queryKey: cleMois,
+    queryFn: () => fetchUnifiedDays({ year, month }),
+  })
+  const allRows = donneesQ.data ?? []
+  const loading = donneesQ.isPending
 
   useEffect(() => {
-    load()
-    // Rechargement à chaque changement de mois/année sélectionné.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month])
+    if (donneesQ.error) {
+      setMessage(
+        'Erreur : ' +
+          (donneesQ.error instanceof Error
+            ? donneesQ.error.message
+            : 'inconnue'),
+      )
+    }
+  }, [donneesQ.error])
+
+  /** Met à jour localement les lignes d'un jour du mois affiché. */
+  const patchJour = (
+    date: string,
+    f: (r: UnifiedDayRowMois) => Partial<UnifiedDayRowMois>,
+  ) => {
+    queryClient.setQueryData<UnifiedDayRowMois[]>(cleMois, (rows) =>
+      rows?.map((r) => (r.date === date ? { ...r, ...f(r) } : r)),
+    )
+  }
+
+  // Après une écriture (même partielle, même en échec : une première table a
+  // pu être écrite), les AUTRES vues RepJour (tableau de bord, analytiques,
+  // budget) relisent la base. Ce mois-ci est déjà à jour (`patchJour`).
+  const invaliderRepjour = () => {
+    void queryClient.invalidateQueries({
+      queryKey: repjourKeys.all,
+      predicate: (q) => q.queryKey[1] !== 'donnees-mois',
+    })
+  }
 
   const daysWithData = allRows.filter((r) => r.report || r.forecast).length
 
@@ -275,15 +287,24 @@ export function DataContent({ readOnly = false }: { readOnly?: boolean }) {
     forecastUpdates: ForecastUpdates | null,
   ) => {
     try {
-      if (reportUpdates && selectedRow?.report) {
-        await updateReport(selectedRow.report.id, reportUpdates)
-      }
-      if (forecastUpdates && selectedRow?.forecast) {
-        await updateForecast(selectedRow.forecast.id, forecastUpdates)
+      // Les lignes rendues par la base (arrondis compris) remplacent celles
+      // du cache : aucune relecture du mois.
+      const rapport =
+        reportUpdates && selectedRow?.report
+          ? await updateReport(selectedRow.report.id, reportUpdates)
+          : undefined
+      const prevision =
+        forecastUpdates && selectedRow?.forecast
+          ? await updateForecast(selectedRow.forecast.id, forecastUpdates)
+          : undefined
+      if (selectedRow) {
+        patchJour(selectedRow.date, (r) => ({
+          report: rapport ?? r.report,
+          forecast: prevision ?? r.forecast,
+        }))
       }
       setSelectedRow(null)
       setMessage('Données mises à jour')
-      load()
     } catch (err) {
       setMessage(
         'Erreur : ' + (err instanceof Error ? err.message : 'inconnue'),
@@ -304,9 +325,9 @@ export function DataContent({ readOnly = false }: { readOnly?: boolean }) {
     try {
       await deleteDayData(selectedRow.date)
       const label = fmt.dateFr(selectedRow.date)
+      patchJour(selectedRow.date, () => ({ report: null, forecast: null }))
       setSelectedRow(null)
       setMessage(`Données du ${label} supprimées`)
-      load()
     } catch (err) {
       setMessage(
         'Erreur : ' + (err instanceof Error ? err.message : 'inconnue'),
@@ -512,7 +533,9 @@ export function DataContent({ readOnly = false }: { readOnly?: boolean }) {
             try {
               await deleteMonthData(year, month)
               setMessage(`Données de ${monthName} ${year} supprimées`)
-              load()
+              queryClient.setQueryData<UnifiedDayRowMois[]>(cleMois, (rows) =>
+                rows?.map((r) => ({ ...r, report: null, forecast: null })),
+              )
             } catch (err) {
               setMessage(
                 'Erreur : ' + (err instanceof Error ? err.message : 'inconnue'),

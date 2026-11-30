@@ -20,6 +20,61 @@ export interface UnifiedDayRow {
   forecast: ForecastDay | null
 }
 
+/** Colonnes d'un rapport lues pour l'écran d'édition : celles du formulaire
+ *  et du tableau, rien d'autre (ni estampillage, ni colonnes non affichées). */
+const RAPPORT_MOIS_CLES = [
+  'id',
+  'date',
+  'year',
+  'month',
+  'rj_nuitees',
+  'rj_to',
+  'rj_pm',
+  'rj_revpar',
+  'rj_room_revenue',
+  'rmtd_nuitees',
+  'rmtd_to',
+  'rmtd_pm',
+  'rmtd_revpar',
+  'rmtd_room_revenue',
+  'pm_nuitees',
+  'pm_to',
+  'pm_pm',
+  'pm_revpar',
+  'pm_room_revenue',
+] as const
+
+/** Colonnes d'une prévision lues pour l'écran d'édition. */
+const PREVISION_MOIS_CLES = [
+  'id',
+  'date',
+  'year',
+  'month',
+  'occ',
+  'rev_ht',
+  'adr_ht',
+  'occ_percent',
+] as const
+
+export type RapportMois = Pick<DailyReport, (typeof RAPPORT_MOIS_CLES)[number]>
+export type PrevisionMois = Pick<
+  ForecastDay,
+  (typeof PREVISION_MOIS_CLES)[number]
+>
+
+const RAPPORT_MOIS_COLUMNS = RAPPORT_MOIS_CLES.join(',')
+const PREVISION_MOIS_COLUMNS = PREVISION_MOIS_CLES.join(',')
+
+/** Ligne du mois pour l'écran « Données » : mêmes champs que `UnifiedDayRow`,
+ *  réduits à ce que l'écran lit. */
+export interface UnifiedDayRowMois extends Omit<
+  UnifiedDayRow,
+  'report' | 'forecast'
+> {
+  report: RapportMois | null
+  forecast: PrevisionMois | null
+}
+
 /**
  * Génère TOUS les jours du mois demandé, chaque ligne portant le rapport
  * réalisé et/ou la prévision du jour lorsqu'ils existent (sinon `null`).
@@ -27,18 +82,18 @@ export interface UnifiedDayRow {
 export async function fetchUnifiedDays(monthFilter: {
   year: number
   month: number
-}): Promise<UnifiedDayRow[]> {
+}): Promise<UnifiedDayRowMois[]> {
   const { year, month } = monthFilter
 
   const [reportsRes, forecastsRes] = await Promise.all([
     supabase
       .from('daily_reports')
-      .select('*')
+      .select(RAPPORT_MOIS_COLUMNS)
       .eq('year', year)
       .eq('month', month),
     supabase
       .from('forecast_days')
-      .select('*')
+      .select(PREVISION_MOIS_COLUMNS)
       .eq('year', year)
       .eq('month', month),
   ])
@@ -46,8 +101,8 @@ export async function fetchUnifiedDays(monthFilter: {
   if (reportsRes.error) throw reportsRes.error
   if (forecastsRes.error) throw forecastsRes.error
 
-  const reports = (reportsRes.data ?? []) as DailyReport[]
-  const forecasts = (forecastsRes.data ?? []) as ForecastDay[]
+  const reports = (reportsRes.data ?? []) as unknown as RapportMois[]
+  const forecasts = (forecastsRes.data ?? []) as unknown as PrevisionMois[]
 
   // Indexer par date
   const reportMap = new Map(reports.map((r) => [r.date, r]))
@@ -55,7 +110,7 @@ export async function fetchUnifiedDays(monthFilter: {
 
   // Générer tous les jours du mois
   const daysInMonth = new Date(year, month, 0).getDate()
-  const rows: UnifiedDayRow[] = []
+  const rows: UnifiedDayRowMois[] = []
 
   for (let day = 1; day <= daysInMonth; day++) {
     const dateStr = `${year}-${String(month).padStart(2, '0')}-${String(
@@ -120,17 +175,20 @@ export function assertLigneEcrite(data: unknown[] | null): void {
   }
 }
 
+/** Met à jour un rapport et rend la LIGNE TELLE QUE LA BASE L'A ENREGISTRÉE
+ *  (arrondis des colonnes numeric compris) : l'écran la reprend sans relire. */
 export async function updateReport(
   id: number,
   updates: Partial<DailyReport>,
-): Promise<void> {
+): Promise<RapportMois> {
   const { data, error } = await supabase
     .from('daily_reports')
     .update(updates)
     .eq('id', id)
-    .select('id')
+    .select(RAPPORT_MOIS_COLUMNS)
   if (error) throw error
   assertLigneEcrite(data)
+  return (data as unknown as RapportMois[])[0]
 }
 
 export async function updateForecast(
@@ -141,14 +199,15 @@ export async function updateForecast(
     adr_ht: number
     occ_percent: number
   },
-): Promise<void> {
+): Promise<PrevisionMois> {
   const { data, error } = await supabase
     .from('forecast_days')
     .update(updates)
     .eq('id', id)
-    .select('id')
+    .select(PREVISION_MOIS_COLUMNS)
   if (error) throw error
   assertLigneEcrite(data)
+  return (data as unknown as PrevisionMois[])[0]
 }
 
 // ── Suppressions (toutes gardées par assertWriteRole) ──

@@ -20,14 +20,10 @@ import { detectTarifs } from '#/lib/pdj/tarif.ts'
 import { billedRevenueTtc, cardPrices } from '#/lib/pdj/pricing.ts'
 import { pdjDaySummary } from '#/lib/pdj/summary.ts'
 import { fetchParkingDailyOccupation } from '#/lib/parking/service.ts'
-import {
-  fetchDay as fetchRaproDay,
-  fetchOccupancy,
-  fetchRoomsRange,
-} from '#/lib/rapro/service.ts'
+import { fetchOccupancy, fetchRoomsRange } from '#/lib/rapro/service.ts'
 import { cleaned, fetchRaproDailyAgg, sumCounts } from '#/lib/rapro/monthly.ts'
 import { carryOver, carryoverWindow } from '#/lib/rapro/carryover.ts'
-import { groupRowsByDay } from '#/lib/rapro/dayRows.ts'
+import { groupRowsByDay, toRaproDay } from '#/lib/rapro/dayRows.ts'
 import { CATEGORY_COLOR } from '#/lib/rapro/constants.ts'
 import { raproDaySummary } from '#/lib/rapro/summary.ts'
 import type { RaproDaySummary } from '#/lib/rapro/summary.ts'
@@ -311,11 +307,6 @@ export function DayCrossSummary({
     queryFn: () => fetchOccupancy(date),
     enabled: litRapro,
   })
-  const raproDayQ = useQuery({
-    queryKey: raproKeys.day(date),
-    queryFn: () => fetchRaproDay(date),
-    enabled: litRapro,
-  })
   /*
    * Fenêtre de roulement : les sept jours antérieurs, PLEINS.
    *
@@ -350,24 +341,36 @@ export function DayCrossSummary({
     () => (canRapro ? carryoverWindow(date, JOUR_PRE_HISTORIQUE) : []),
     [canRapro, date],
   )
+  /*
+   * UNE lecture pour toute la partie rapprochement : les lignes `rapro_rooms`
+   * de [J-7, J]. Les lignes de J donnent l'état du jour (`toRaproDay`, la même
+   * conversion que `fetchDay`) ; celles de J-7 à J-1 donnent le roulement.
+   * Avant, c'étaient deux lectures (le jour, puis la plage J-7 à J-1) qui
+   * partaient ensemble : deux allers-retours pour une seule table, aux mêmes
+   * colonnes. `groupRowsByDay` ignore les lignes hors de `windowDays`, donc la
+   * ligne de J n'entre pas dans le roulement.
+   */
   const rangeFrom = windowDays[0]
-  const rangeTo = windowDays[windowDays.length - 1]
   const raproRangeQ = useQuery({
-    queryKey: raproKeys.daysRange(rangeFrom, rangeTo),
-    queryFn: () => fetchRoomsRange(rangeFrom, rangeTo),
+    queryKey: raproKeys.daysRange(rangeFrom, date),
+    queryFn: () => fetchRoomsRange(rangeFrom, date),
     // Plus de `windowDays.length > 0` : la fenêtre n'est jamais vide désormais.
     enabled: litRapro,
   })
   const rapro = useMemo<RaproDaySummary | null>(() => {
-    if (!raproOccQ.data || !raproDayQ.data) return null
+    if (!raproOccQ.data || !raproRangeQ.data) return null
+    const rows = raproRangeQ.data
+    const day = toRaproDay(
+      date,
+      rows.filter((r) => r.report_date === date),
+    )
     // « Bloquées de la veille » = roulement DÉRIVÉ du passé ∪ liseré manuel du
-    // jour — calque exact de RaproBoard (l.240-248). Plage encore en vol → aucune
-    // ligne → instantanés vides (même repli que les sept lectures d'avant).
-    const past = groupRowsByDay(windowDays, raproRangeQ.data ?? [])
+    // jour — calque exact de RaproBoard (l.240-248).
+    const past = groupRowsByDay(windowDays, rows)
     const carried = new Set(carryOver(past))
-    for (const r of raproDayQ.data.carriedManual) carried.add(r)
-    return raproDaySummary(raproOccQ.data, raproDayQ.data.statuses, carried)
-  }, [raproOccQ.data, raproDayQ.data, raproRangeQ.data, windowDays])
+    for (const r of day.carriedManual) carried.add(r)
+    return raproDaySummary(raproOccQ.data, day.statuses, carried)
+  }, [raproOccQ.data, raproRangeQ.data, windowDays, date])
 
   // Moyennes sur la fenêtre 30 j (sous-textes des cartes rapro) — même décompte
   // que l'analytique rapro (vue `rapro_daily_agg`, jours CLÔTURÉS uniquement), sur
