@@ -265,6 +265,29 @@ tourne dessus) : la prudence reste de mise.
 - Métier pur dans `src/lib/<domaine>/` (sans React ni Tailwind), rendu dans `src/components/<feature>/` ; exemple : `src/lib/repjour/calc/kpi.ts`.
 - Validation d'un e-mail : `emailValide(value)` de `src/lib/shared/email.ts` (rend l'adresse sans espaces en bordure, ou `null`) ; exemple : `src/lib/repjour/services/recipients.ts`.
 
+## Lectures Supabase (règles, 2026-11-30)
+
+Une page charge seulement ce qu'elle affiche. Ces règles s'appliquent à toute
+nouvelle lecture ; le test `src/lib/lectures/garde.test.ts` les fait respecter.
+
+- **Une période, jamais l'historique.** Une lecture a un filtre (`eq`, `gte`/`lte`,
+  `in`) ou une limite (`limit`). Une pagination `range` seule ne borne rien : elle
+  parcourt toute la table.
+- **Un total se calcule dans la base** (vue ou fonction `security invoker`), et
+  seul le résultat voyage. Pas de téléchargement de milliers de lignes pour un
+  chiffre.
+- **Pas de `select('*')`** : lister les colonnes utiles.
+- **Une plage, pas une boucle.** Une requête pour sept jours, pas sept requêtes.
+- **Une pagination se trie** (`order` sur une clé unique), sinon une page peut
+  répéter ou sauter des lignes.
+- **Après une écriture, mettre à jour la ligne localement** (ou relire seulement
+  la ligne renvoyée), au lieu d'invalider tout le cache de la page.
+- **Pas de relecture au simple retour sur l'onglet** sauf donnée réellement
+  périmée, et au plus une fois par minute.
+- **Le test `garde.test.ts` échoue** sur une lecture nouvelle non bornée. Les cas
+  existants sont listés dans `src/lib/lectures/connus.ts` : chaque correction en
+  retire une ligne (le test l'exige).
+
 ## Performance / chargement (bonnes pratiques)
 
 Le temps de chargement perçu vient surtout de l'auth cliente + du mode SPA. Règles :
