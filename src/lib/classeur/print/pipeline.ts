@@ -17,6 +17,7 @@ import type { Options } from 'react-markdown'
 import { rehypeBlocs } from '#/lib/classeur/print/rehypeBlocs.ts'
 import { rehypeEncadres } from '#/lib/classeur/print/rehypeEncadres.ts'
 import { rehypeFigures } from '#/lib/classeur/print/rehypeFigures.ts'
+import { rehypeInsecables } from '#/lib/classeur/print/rehypeInsecables.ts'
 import { rehypeLignesSource } from '#/lib/classeur/print/lignesSource.ts'
 import { rehypePastilles } from '#/lib/classeur/print/rehypePastilles.ts'
 import { remarkBlocs } from '#/lib/classeur/print/remarkBlocs.ts'
@@ -36,5 +37,6 @@ export const REHYPE_CLASSEUR: Plugins = [
   rehypeBlocs,
   rehypeEncadres,
   rehypePastilles,
+  rehypeInsecables,
   rehypeLignesSource,
 ]

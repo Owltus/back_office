@@ -437,13 +437,25 @@
   border-radius: 0;
   font-size: inherit;
 }
+/* `overflow-wrap` et NON `word-break: break-word` : `break-word` réduit la
+   largeur minimale d'une colonne à un caractère, donc un e-mail ou un
+   numéro était coupé n'importe où (2026-12-02). Ici une colonne prend la
+   place de son mot le plus long ; seul un mot plus large que la page se
+   coupe. */
 .pdf-prose table {
   width: 100%;
   border-collapse: collapse;
   margin-bottom: 0.35cm;
   font-size: 9pt;
   table-layout: auto;
-  word-break: break-word;
+  overflow-wrap: break-word;
+}
+/* Élément insécable (`rehypeInsecables`) : e-mail, téléphone, adresse web
+   ne se coupent ni au milieu ni entre leurs groupes de chiffres. */
+.insecable {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .pdf-prose thead {
   display: table-header-group;
