@@ -6,6 +6,8 @@ import {
   PREVIEW_RASTER_SCALE,
 } from '#/lib/facturation/constants.ts'
 import type { ExtractResult, PagePreview } from '#/lib/facturation/types.ts'
+import { zonesMontants } from '#/lib/facturation/zonesMontants.ts'
+import type { Fragment } from '#/lib/facturation/zonesMontants.ts'
 
 /*
  * Lecture d'un PDF, 100 % navigateur. Deux chemins, choisis automatiquement :
@@ -58,6 +60,50 @@ async function readNativeText(pdf: pdfjs.PDFDocumentProxy): Promise<string> {
   return text.trim()
 }
 
+type PdfPage = Awaited<ReturnType<pdfjs.PDFDocumentProxy['getPage']>>
+
+/** Morceaux de texte d'une page native, en points (origine en haut à gauche). */
+async function fragmentsNatifs(page: PdfPage): Promise<Fragment[]> {
+  const viewport = page.getViewport({ scale: 1 })
+  const content = await page.getTextContent()
+  const out: Fragment[] = []
+  for (const it of content.items) {
+    if (!('str' in it) || !it.str.trim()) continue
+    // Position dans le repère de la page affichée (rotation de page comprise).
+    const t = pdfjs.Util.transform(viewport.transform, it.transform)
+    const h = Math.hypot(t[2], t[3])
+    out.push({ texte: it.str, x: t[4], y: t[5] - h, w: it.width, h })
+  }
+  return out
+}
+
+interface BoiteOcr {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+interface BlocOcr {
+  paragraphs: { lines: { words: { text: string; bbox: BoiteOcr }[] }[] }[]
+}
+
+/** Mots reconnus par l'OCR sur un canvas rendu à `echelle`, ramenés en points. */
+function fragmentsOcr(blocs: BlocOcr[] | null, echelle: number): Fragment[] {
+  const out: Fragment[] = []
+  for (const b of blocs ?? [])
+    for (const p of b.paragraphs)
+      for (const l of p.lines)
+        for (const w of l.words)
+          out.push({
+            texte: w.text,
+            x: w.bbox.x0 / echelle,
+            y: w.bbox.y0 / echelle,
+            w: (w.bbox.x1 - w.bbox.x0) / echelle,
+            h: (w.bbox.y1 - w.bbox.y0) / echelle,
+          })
+  return out
+}
+
 /**
  * Rasterise chaque page UNE seule fois → aperçus (dataURL + dimensions en points),
  * et, si `withOcr`, lit aussi le texte OCR depuis le même canvas.
@@ -89,15 +135,22 @@ async function renderPages(
       const base = page.getViewport({ scale: 1 })
       const canvas = await renderPageToCanvas(page, PREVIEW_RASTER_SCALE)
       if (!canvas) continue
+      // Montants cliquables : positions de la couche texte, ou des mots de l'OCR.
+      // Best-effort : un échec ne prive que du clic, jamais de la facture.
+      let fragments: Fragment[] = []
+      if (worker) {
+        const { data } = await worker.recognize(canvas, {}, { blocks: true })
+        ocrText += data.text + '\n'
+        fragments = fragmentsOcr(data.blocks, PREVIEW_RASTER_SCALE)
+      } else {
+        fragments = await fragmentsNatifs(page).catch(() => [])
+      }
       previews.push({
         dataUrl: canvas.toDataURL('image/jpeg', 0.85),
         width: base.width,
         height: base.height,
+        montants: zonesMontants(fragments),
       })
-      if (worker) {
-        const { data } = await worker.recognize(canvas)
-        ocrText += data.text + '\n'
-      }
     }
   } finally {
     if (worker) await worker.terminate()

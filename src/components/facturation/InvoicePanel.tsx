@@ -75,8 +75,8 @@ import {
   estAddition,
   formatMontant,
   lireMontant,
-  montantsDes,
 } from '#/lib/facturation/montant.ts'
+import { imputationActive } from '#/lib/facturation/zonesMontants.ts'
 import type { InvoiceRecord, JournalEntry } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
@@ -102,6 +102,9 @@ function ImputationList({
   onCompteChange,
   montants,
   onMontantChange,
+  active,
+  onActiver,
+  avecZones,
   detection,
   immature,
   onRemove,
@@ -112,6 +115,11 @@ function ImputationList({
   /** Montant HT saisi par code (« 142,50 » ou « 120 + 45,50 »). */
   montants: Record<string, string>
   onMontantChange: (code: string, saisie: string) => void
+  /** Imputation qui reçoit les montants cliqués sur la facture. */
+  active: string | null
+  onActiver: (code: string) => void
+  /** La facture a des montants cliquables (sinon rien à expliquer). */
+  avecZones: boolean
   /** Compte choisi par code (code → compte) ; affiché et modifiable si le code a plusieurs comptes. */
   comptes: Record<string, string>
   onCompteChange: (code: string, compte: string) => void
@@ -141,10 +149,19 @@ function ImputationList({
         )
         const review = needsReview(detection)
         const comptesList = comptesForCode(code)
+        const estActive = code === active
         return (
           <div
             key={code}
-            className="flex flex-col gap-2 rounded-md border border-border bg-secondary/40 px-2.5 py-2"
+            // Un clic sur la carte la rend ACTIVE : les montants cliqués sur la
+            // facture s'y ajoutent. Les boutons et champs gardent leur rôle.
+            onClick={() => onActiver(code)}
+            className={cn(
+              'flex cursor-pointer flex-col gap-2 rounded-md border px-2.5 py-2 transition-colors',
+              estActive && avecZones
+                ? 'border-primary bg-primary/10 ring-1 ring-primary'
+                : 'border-border bg-secondary/40 hover:border-primary/40',
+            )}
           >
             {/* Haut : description + code (et compte) à gauche, le % à droite, retrait au bout. */}
             <div className="flex items-center gap-3">
@@ -243,6 +260,11 @@ function ImputationList({
               saisie={montants[code] ?? ''}
               onChange={(v) => onMontantChange(code, v)}
             />
+            {estActive && avecZones && (
+              <p className="text-[11px] text-primary">
+                Cliquez les montants sur la facture pour les ajouter ici.
+              </p>
+            )}
 
             {/* Bas : barre de progression sur TOUTE la largeur de la card. */}
             <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
@@ -256,7 +278,6 @@ function ImputationList({
           </div>
         )
       })}
-      <TotalMontants codes={codes} montants={montants} />
     </div>
   )
 }
@@ -297,32 +318,6 @@ function ChampMontant({
           Montant illisible : des chiffres, une virgule, et + entre les lignes.
         </p>
       )}
-    </div>
-  )
-}
-
-/** Total HT des imputations qui ont un montant, dès qu'il y en a deux. */
-function TotalMontants({
-  codes,
-  montants,
-}: {
-  codes: string[]
-  montants: Record<string, string>
-}) {
-  const { total, nb } = montantsDes(codes, montants)
-  if (nb < 2) return null
-  return (
-    <div className="flex items-baseline justify-between rounded-md border border-border px-2.5 py-1.5 text-sm">
-      <span className="text-muted-foreground">
-        Total HT
-        {nb < codes.length && (
-          <span className="text-xs">
-            {' '}
-            ({nb} imputations sur {codes.length})
-          </span>
-        )}
-      </span>
-      <span className="font-semibold tabular-nums">{formatMontant(total)}</span>
     </div>
   )
 }
@@ -512,6 +507,7 @@ export function InvoicePanel({
       codes: [...record.codes, code],
       comptes: { ...record.comptes, [code]: compte },
       userEdited: true,
+      imputationActive: code,
     })
   }
 
@@ -877,6 +873,9 @@ export function InvoicePanel({
                 })
               }
               montants={record.montants ?? {}}
+              active={imputationActive(record)}
+              onActiver={(code) => onPatch({ imputationActive: code })}
+              avecZones={record.previews.some((p) => p.montants?.length)}
               onMontantChange={(code, saisie) =>
                 onPatch({
                   montants: { ...(record.montants ?? {}), [code]: saisie },
@@ -999,9 +998,15 @@ export function InvoicePanel({
         onOpenChange={setPickerOpen}
         selected={record.codes}
         comptes={record.comptes}
-        onChange={(codes, comptes) =>
-          onPatch({ codes, comptes, userEdited: true })
-        }
+        onChange={(codes, comptes) => {
+          const nouveau = codes.filter((c) => !record.codes.includes(c)).at(-1)
+          onPatch({
+            codes,
+            comptes,
+            userEdited: true,
+            ...(nouveau && { imputationActive: nouveau }),
+          })
+        }}
         detection={record.detection}
         immature={immature}
         issuer={cleEmetteur(record.supplierName, record.siren, issuers)}

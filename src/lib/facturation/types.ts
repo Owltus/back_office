@@ -6,6 +6,7 @@
  * navigateur. Seule donnée serveur : les nuages de mots d'imputation, agrégés
  * (compteurs de tokens) dans Supabase — ni PDF ni texte de facture n'y sont stockés.
  */
+import type { ZoneMontant } from '#/lib/facturation/zonesMontants.ts'
 
 /** Une ligne du référentiel = un COUPLE (code analytique + compte comptable).
  * Un même `code` peut porter PLUSIEURS comptes → plusieurs BudgetLine partagent le
@@ -57,6 +58,8 @@ export interface PagePreview {
   dataUrl: string
   width: number
   height: number
+  /** Montants lus sur la page, avec leur boîte en points (cliquables à l'aperçu). */
+  montants?: ZoneMontant[]
 }
 
 /**
@@ -171,6 +174,10 @@ export interface InvoiceRecord {
   comptes: Record<string, string>
   /** Montant HT saisi par code (texte libre : « 142,50 » ou « 120 + 45,50 »), voir montant.ts. */
   montants?: Record<string, string>
+  /** Montants cliqués sur l'aperçu : zone (« page:rang ») → code auquel elle est ajoutée. */
+  choixMontants?: Record<string, string>
+  /** Imputation qui reçoit les montants cliqués sur l'aperçu (défaut : la première). */
+  imputationActive?: string
   supplierName: string
   /** SIREN (9 chiffres) lu sur la facture (cf. extractSiren), calculé à la lecture. Quand il
    *  est présent, il sert de CLÉ ÉMETTEUR canonique (siren:<siren>) pour apprendre/curer/détecter,

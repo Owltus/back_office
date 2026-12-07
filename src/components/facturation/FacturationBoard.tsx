@@ -68,6 +68,7 @@ import { hashDocument } from '#/lib/facturation/hash.ts'
 import { reviewQueue } from '#/lib/facturation/anomalies.ts'
 import {
   budgetCategory,
+  budgetLabel,
   fillComptes,
 } from '#/lib/facturation/budgetRegistry.ts'
 import {
@@ -80,6 +81,10 @@ import {
   resteATamponner,
   suivanteATamponner,
 } from '#/lib/facturation/atelier.ts'
+import {
+  basculerZone,
+  imputationActive,
+} from '#/lib/facturation/zonesMontants.ts'
 import {
   addInvoices,
   clearFacturation,
@@ -607,6 +612,29 @@ export function FacturationBoard() {
                 onScaleChange={(sc) =>
                   patchInvoice(selected.id, { stampScale: sc })
                 }
+                zones={{
+                  actif: imputationActive(selected),
+                  choix: selected.choixMontants ?? {},
+                  libelle: budgetLabel,
+                  onZone: (cle, valeur) => {
+                    const code = imputationActive(selected)
+                    if (!code) return
+                    const { montants, choix } = basculerZone(
+                      {
+                        montants: selected.montants ?? {},
+                        choix: selected.choixMontants ?? {},
+                      },
+                      cle,
+                      valeur,
+                      code,
+                    )
+                    patchInvoice(selected.id, {
+                      montants,
+                      choixMontants: choix,
+                      userEdited: true,
+                    })
+                  },
+                }}
               />
             ) : (
               <CenterPlaceholder record={selected} />

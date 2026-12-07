@@ -15,7 +15,7 @@ describe('lireMontant', () => {
     ['142.50', 142.5],
     ['142', 142],
     ['1 234,56', 1234.56],
-    ['1 234,56 €', 1234.56],
+    ['1\u00A0234,56 €', 1234.56],
     ['1.234,56', 1234.56],
     ['1,234.56', 1234.56],
     ['1.234.567', 1234567],
@@ -54,10 +54,10 @@ describe('estAddition', () => {
 
 describe('formatMontant', () => {
   it('écrit à la française, insécable ordinaire (lisible par la police du PDF)', () => {
-    expect(formatMontant(1234.5)).toBe('1 234,50 €')
-    expect(formatMontant(0)).toBe('0,00 €')
-    expect(formatMontant(-12.3)).toBe('-12,30 €')
-    expect(formatMontant(1234567.891)).toBe('1 234 567,89 €')
+    expect(formatMontant(1234.5)).toBe('1\u00A0234,50\u00A0€')
+    expect(formatMontant(0)).toBe('0,00\u00A0€')
+    expect(formatMontant(-12.3)).toBe('-12,30\u00A0€')
+    expect(formatMontant(1234567.891)).toBe('1\u00A0234\u00A0567,89\u00A0€')
   })
 })
 
@@ -82,18 +82,17 @@ describe('tampon avec montants', () => {
     processedDate: '',
     scale: 1,
   }
-  it('pose le montant à droite de chaque imputation et un total', () => {
+  it('pose le montant à droite de chaque imputation, sans ligne de total', () => {
     const lignes = stampLines({
       ...base,
       montants: { FMELECoooo: 100, FMGAZooooo: 20.5 },
     })
-    expect(lignes.map((l) => [l.text, l.right])).toEqual([
-      ['FMELECoooo', '100,00 €'],
-      ['FMGAZooooo', '20,50 €'],
-      ['Total HT', '120,50 €'],
+    expect(lignes.map((l) => [l.text, l.right?.replace(/\s/g, ' ')])).toEqual([
+      ['FMELECoooo', '100,00 €'],
+      ['FMGAZooooo', '20,50 €'],
     ])
   })
-  it('pas de total pour un seul montant, rien sans montant', () => {
+  it('un seul montant : seule sa ligne en porte un ; rien sans montant', () => {
     expect(
       stampLines({ ...base, montants: { FMELECoooo: 100 } }).map((l) => l.text),
     ).toEqual(['FMELECoooo', 'FMGAZooooo'])

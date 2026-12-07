@@ -10,7 +10,7 @@
 
 /** Un terme : « 1 234,56 », « 1234.56 », « 1.234,56 », « 142 € ». */
 function terme(brut: string): number | null {
-  let s = brut.replace(/[\s  €]/g, '')
+  let s = brut.replace(/[\s\u00A0\u202F€]/g, '')
   if (!s) return null
   const neg = s.startsWith('-')
   if (neg) s = s.slice(1)
@@ -57,8 +57,8 @@ export const estAddition = (saisie: string | undefined): boolean =>
  *  (U+00A0) : la police du tampon PDF ne connaît pas l'espace fine. */
 export function formatMontant(n: number): string {
   const [ent, dec] = Math.abs(n).toFixed(2).split('.')
-  const groupes = ent.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-  return `${n < 0 ? '-' : ''}${groupes},${dec} €`
+  const groupes = ent.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0')
+  return `${n < 0 ? '-' : ''}${groupes},${dec}\u00A0€`
 }
 
 /** Montant lu pour chaque code retenu (codes sans montant lisible omis), et total. */

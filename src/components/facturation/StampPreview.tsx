@@ -24,6 +24,16 @@ import type {
   StampPosition,
 } from '#/lib/facturation/types.ts'
 import { clamp, cn } from '#/lib/utils.ts'
+import { cleZone } from '#/lib/facturation/zonesMontants.ts'
+
+/** Montants cliquables de l'aperçu : un clic ajoute le montant à l'imputation
+ *  active, un second le retire (voir `basculerZone`). */
+export interface ZonesCliquables {
+  actif: string | null
+  choix: Record<string, string>
+  libelle: (code: string) => string
+  onZone: (cle: string, valeur: number) => void
+}
 
 /*
  * Aperçu des pages de la facture avec le tampon DÉPLAÇABLE à la souris.
@@ -52,8 +62,10 @@ export function StampPreview({
   position,
   onPositionChange,
   onScaleChange,
+  zones,
 }: {
   previews: PagePreview[]
+  zones?: ZonesCliquables
   data: StampData
   position: StampPosition | null
   onPositionChange: (pos: StampPosition) => void
@@ -239,6 +251,52 @@ export function StampPreview({
               }}
             />
           ))}
+
+          {/* Montants cliquables, SOUS le tampon (il garde la main au glisser). */}
+          {zones &&
+            previews.map((pg, i) =>
+              (pg.montants ?? []).map((z, j) => {
+                const cle = cleZone(i, j)
+                const code = zones.choix[cle]
+                const libre = !code
+                const montant = z.texte
+                const titre = !zones.actif
+                  ? `${montant} : choisissez d'abord une imputation`
+                  : libre
+                    ? `Ajouter ${montant} à ${zones.libelle(zones.actif)}`
+                    : code === zones.actif
+                      ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer.`
+                      : `${montant} est dans ${zones.libelle(code)}. Cliquer pour le passer à ${zones.libelle(zones.actif)}.`
+                return (
+                  <button
+                    key={cle}
+                    type="button"
+                    disabled={!zones.actif}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      zones.onZone(cle, z.valeur)
+                    }}
+                    title={titre}
+                    aria-label={titre}
+                    aria-pressed={!libre}
+                    className={cn(
+                      'absolute rounded-sm transition-colors disabled:cursor-not-allowed',
+                      libre
+                        ? 'cursor-pointer hover:bg-primary/20 hover:ring-2 hover:ring-primary/70'
+                        : code === zones.actif
+                          ? 'cursor-pointer bg-primary/25 ring-2 ring-primary'
+                          : 'cursor-pointer bg-amber-400/20 ring-2 ring-amber-500/80',
+                    )}
+                    style={{
+                      left: boxes[i].left + z.x * scale - 2,
+                      top: boxes[i].top + z.y * scale - 2,
+                      width: z.w * scale + 4,
+                      height: z.h * scale + 4,
+                    }}
+                  />
+                )
+              }),
+            )}
 
           {/* Cartouche déplaçable ET redimensionnable — réplique HTML de pdf-lib. */}
           <div

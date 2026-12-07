@@ -97,18 +97,6 @@ export function stampLines(data: StampData): StampLine[] {
       ...(montant !== undefined && { right: formatMontant(montant) }),
     })
   }
-  // Total HT dès que deux imputations ont un montant (une seule : sa ligne suffit).
-  const avecMontant = codes.filter((c) => data.montants?.[c] !== undefined)
-  if (avecMontant.length >= 2) {
-    const total = avecMontant.reduce((t, c) => t + (data.montants?.[c] ?? 0), 0)
-    lines.push({
-      text: 'Total HT',
-      size: 10,
-      bold: true,
-      color: 'red',
-      right: formatMontant(Math.round(total * 100) / 100),
-    })
-  }
   if (data.comment.trim()) {
     lines.push({
       text: data.comment.trim(),
