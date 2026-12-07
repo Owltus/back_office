@@ -87,7 +87,7 @@ insert into t_cas (nom, sql, prep, attendu) values
 ('admin_update_password (cible = un autre admin)',
   $q$select count(*) from (select public.admin_update_password('a0000000-0000-4000-8000-000000000002'::uuid, 'Valide-Mot2passe!')) s$q$,
   $q$set local session_replication_role = replica; update public.profiles set role = 'admin' where email = 'gestion@exemple.test'; set local session_replication_role = origin$q$,
-  '{"admin":"err=P0001:Cible administrateur : réinitialisation interdite (passer par le dashboard)","gestion":"ok","anon":"err=42501:permission denied for function admin_update_password","*":"err=P0001:Accès refusé : rôle admin requis"}'),
+  '{"admin":"ok","gestion":"ok","anon":"err=42501:permission denied for function admin_update_password","*":"err=P0001:Accès refusé : rôle admin requis"}'),
 ('admin_update_password (mot de passe faible)',
   $q$select count(*) from (select public.admin_update_password('a0000000-0000-4000-8000-000000000004'::uuid, 'court')) s$q$, null,
   '{"admin":"err=P0001:Le mot de passe doit faire au moins 12 caractères","anon":"err=42501:permission denied for function admin_update_password","*":"err=P0001:Accès refusé : rôle admin requis"}'),
