@@ -578,6 +578,19 @@ export async function corrigerLearnedDoc(entry: {
   if (error) throw error
 }
 
+/** Range tout ce qui est appris sous l'émetteur `source` sous `cible`, puis retire
+ *  `source` (même fournisseur enregistré deux fois). */
+export async function regrouperEmetteurs(
+  source: string,
+  cible: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('facturation_emetteurs_regrouper', {
+    p_source: source,
+    p_cible: cible,
+  })
+  if (error) throw error
+}
+
 /** Pose le nom du fichier d'une facture apprise (une seule fois, jamais réécrit). */
 export async function nommerLearnedDoc(
   hash: string,

@@ -45,7 +45,6 @@ import {
 import { formatSection } from '#/lib/facturation/imputationFormat.ts'
 import { plausibleFamilies } from '#/lib/facturation/issuerFamilies.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
-import { issuerKey } from '#/lib/facturation/text.ts'
 import {
   deleteLearnedDoc,
   learnInvoiceDocument,
@@ -64,7 +63,7 @@ import {
   mergePools,
   type WordPool,
 } from '#/lib/facturation/wordpool.ts'
-import { type Issuer } from '#/lib/facturation/issuers.ts'
+import { cleEmetteur, type Issuer } from '#/lib/facturation/issuers.ts'
 import {
   issuerCandidates,
   type IssuerMemory,
@@ -391,7 +390,11 @@ export function InvoicePanel({
 
   // Candidats appris pour l'émetteur courant : couples (code, compte) déjà utilisés, du plus
   // fréquent au moins fréquent. Proposition cliquable en tête, jamais une auto-validation.
-  const currentIssuerKey = issuerKey(record.supplierName, record.siren)
+  const currentIssuerKey = cleEmetteur(
+    record.supplierName,
+    record.siren,
+    issuers,
+  )
   const candidates = issuerCandidates(issuerMemory, currentIssuerKey)
 
   // Guidage directionnel : familles vers lesquelles pencher pour cet émetteur (informatif,
@@ -446,7 +449,7 @@ export function InvoicePanel({
         const deltas = countTokens(record.text)
         const learnSupplier = canLearn(record.supplierName, record.siren)
         const name = learnSupplier
-          ? issuerKey(record.supplierName, record.siren)
+          ? cleEmetteur(record.supplierName, record.siren, issuers)
           : ''
         const display = learnSupplier ? record.supplierName.trim() : ''
         try {
@@ -585,7 +588,7 @@ export function InvoicePanel({
         record.learnedIssuer !== undefined
           ? record.learnedIssuer
           : canLearn(record.supplierName, record.siren)
-            ? issuerKey(record.supplierName, record.siren)
+            ? cleEmetteur(record.supplierName, record.siren, issuers)
             : null
       await unlearnInvoiceCore(codes, issuerName)
       // Retirer l'entrée du journal SANS rejeu (le décrément vient d'être fait ci-dessus) —
@@ -619,7 +622,7 @@ export function InvoicePanel({
   // et les codes EXACTEMENT comme lors du tamponnage fautif (sinon il érode un autre apprentissage).
   async function handleReplayUnlearn() {
     const issuerName = canLearn(record.supplierName, record.siren)
-      ? issuerKey(record.supplierName, record.siren)
+      ? cleEmetteur(record.supplierName, record.siren, issuers)
       : null
     // Récap + confirmation : on décrémente des compteurs PARTAGÉS d'après l'état COURANT.
     // L'utilisateur doit vérifier que codes + émetteur reproduisent le tampon fautif.
@@ -681,7 +684,10 @@ export function InvoicePanel({
     setBanningCode(code)
     setBanWarning(false)
     try {
-      await banIssuerCode(issuerKey(record.supplierName, record.siren), code)
+      await banIssuerCode(
+        cleEmetteur(record.supplierName, record.siren, issuers),
+        code,
+      )
       onPatch({
         codes: record.codes.filter((c) => c !== code),
         userEdited: true,
@@ -972,7 +978,7 @@ export function InvoicePanel({
         }
         detection={record.detection}
         immature={immature}
-        issuer={issuerKey(record.supplierName, record.siren)}
+        issuer={cleEmetteur(record.supplierName, record.siren, issuers)}
       />
 
       <BudgetLinesManager open={managerOpen} onOpenChange={setManagerOpen} />
@@ -980,7 +986,7 @@ export function InvoicePanel({
       <RevueDialog
         open={revueOpen}
         onOpenChange={setRevueOpen}
-        issuerKey={issuerKey(record.supplierName, record.siren)}
+        issuerKey={cleEmetteur(record.supplierName, record.siren, issuers)}
         issuerLabel={record.supplierName.trim()}
       />
       {confirmDialog}

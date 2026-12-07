@@ -61,16 +61,80 @@ export function portIdentiteHotel(name: string): boolean {
 }
 
 /**
- * Clé d'émetteur pour un nom choisi à la main (correction de l'historique). Un émetteur
- * DÉJÀ connu sous ce nom garde SA clé (peut-être « siren:… ») ; sinon la clé du nom,
- * si elle est mémorisable ; sinon chaîne vide = sans émetteur.
+ * Clé d'émetteur À APPRENDRE pour une facture (décision utilisateur du 2026-12-07 : « un
+ * même nom, un même émetteur »). Avant, la clé était `siren:<n>` dès que le SIREN était
+ * lu, sinon le nom normalisé : le même fournisseur se dédoublait selon que son SIREN avait
+ * été lu ou non. Ordre :
+ *  1. un émetteur connu par CE SIREN → sa clé ;
+ *  2. un émetteur connu sous le MÊME NOM (normalisé) → sa clé (le plus confirmé s'ils sont
+ *     plusieurs), qu'elle soit un SIREN ou un nom ;
+ *  3. sinon la clé de toujours (`issuerKey` : SIREN s'il est lu, sinon le nom).
+ */
+export function cleEmetteur(
+  nom: string,
+  siren: string | undefined,
+  issuers: Issuer[],
+): string {
+  if (siren) {
+    const k = issuerKey('', siren)
+    if (issuers.some((i) => i.name === k)) return k
+  }
+  const q = normalizeIssuer(nom)
+  if (q) {
+    const memeNom = issuers
+      .filter((i) => normalizeIssuer(i.display) === q || i.name === q)
+      .sort(
+        (a, b) =>
+          b.count - a.count ||
+          Number(b.name.startsWith('siren:')) -
+            Number(a.name.startsWith('siren:')),
+      )
+    if (memeNom[0]) return memeNom[0].name
+  }
+  return issuerKey(nom, siren)
+}
+
+/**
+ * Clé d'émetteur pour un nom choisi à la main (correction de l'historique) : comme
+ * `cleEmetteur` sans SIREN ; un nom trop court pour être appris donne '' (sans émetteur).
  */
 export function cleEmetteurChoisi(display: string, issuers: Issuer[]): string {
   const q = normalizeIssuer(display)
   if (!q) return ''
-  const connu = issuers.find((i) => normalizeIssuer(i.display) === q)
-  if (connu) return connu.name
-  return canLearn(display) ? issuerKey(display) : ''
+  const cle = cleEmetteur(display, undefined, issuers)
+  if (issuers.some((i) => i.name === cle)) return cle
+  return canLearn(display) ? cle : ''
+}
+
+/** Émetteurs en DOUBLE : même nom affiché (normalisé), clés différentes. Pour chaque
+ *  groupe, la `cible` à garder (SIREN d'abord, puis le plus confirmé) et les `sources` à
+ *  y regrouper. */
+export interface DoublonEmetteur {
+  display: string
+  cible: Issuer
+  sources: Issuer[]
+}
+
+export function doublonsEmetteurs(issuers: Issuer[]): DoublonEmetteur[] {
+  const parNom = new Map<string, Issuer[]>()
+  for (const i of issuers) {
+    const q = normalizeIssuer(i.display)
+    if (!q) continue
+    parNom.set(q, [...(parNom.get(q) ?? []), i])
+  }
+  const out: DoublonEmetteur[] = []
+  for (const groupe of parNom.values()) {
+    if (groupe.length < 2) continue
+    const [cible, ...sources] = [...groupe].sort(
+      (a, b) =>
+        Number(b.name.startsWith('siren:')) -
+          Number(a.name.startsWith('siren:')) ||
+        b.count - a.count ||
+        a.name.localeCompare(b.name),
+    )
+    out.push({ display: cible.display, cible, sources })
+  }
+  return out.sort((a, b) => a.display.localeCompare(b.display, 'fr'))
 }
 
 /**

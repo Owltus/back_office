@@ -37,19 +37,18 @@ import {
   LECTURES_ATELIER,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
-import {
-  detect,
-  issuerKey,
-  redetect,
-  type IssuerHint,
-} from '#/lib/facturation/detect.ts'
+import { detect, redetect, type IssuerHint } from '#/lib/facturation/detect.ts'
 import {
   maturity,
   mergePools,
   seedPool,
   type WordPool,
 } from '#/lib/facturation/wordpool.ts'
-import { matchIssuer, type Issuer } from '#/lib/facturation/issuers.ts'
+import {
+  cleEmetteur,
+  matchIssuer,
+  type Issuer,
+} from '#/lib/facturation/issuers.ts'
 import { extractSiren } from '#/lib/facturation/siret.ts'
 import {
   preferredCompte,
@@ -193,7 +192,7 @@ async function processInvoice(
       comptes: fillComptes(d.codes, {}, (code) =>
         preferredCompte(
           issuerMemory,
-          issuerKey(known?.display ?? '', siren),
+          cleEmetteur(known?.display ?? '', siren, issuers),
           code,
         ),
       ),
@@ -304,7 +303,7 @@ export function FacturationBoard() {
           comptes: fillComptes(codes, r.comptes, (code) =>
             preferredCompte(
               issuerMemory,
-              issuerKey(r.supplierName, r.siren),
+              cleEmetteur(r.supplierName, r.siren, issuers),
               code,
             ),
           ),
@@ -380,12 +379,14 @@ export function FacturationBoard() {
   // Anomalies de l'émetteur SÉLECTIONNÉ (outliers) → pastille orange sur l'engrenage.
   // Contextuel : le badge suit l'émetteur affiché, comme le modal de contrôle.
   const anomalyCount = useMemo(() => {
-    const key = selected ? issuerKey(selected.supplierName, selected.siren) : ''
+    const key = selected
+      ? cleEmetteur(selected.supplierName, selected.siren, issuers)
+      : ''
     if (!key) return 0
     return reviewQueue(serverPool, issuerCodes).filter(
       (a) => a.kind === 'issuer-outlier' && a.data.issuerKey === key,
     ).length
-  }, [serverPool, issuerCodes, selected])
+  }, [serverPool, issuerCodes, selected, issuers])
 
   // Données du tampon mémoïsées : identité stable tant que ces champs ne changent
   // pas, pour que les useMemo de StampPreview tiennent pendant un glisser.

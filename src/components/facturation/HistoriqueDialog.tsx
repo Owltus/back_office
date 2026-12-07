@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Building2, History, ListChecks, Trash2 } from 'lucide-react'
+import { Building2, History, ListChecks, Loader2, Trash2 } from 'lucide-react'
 
 import {
   Dialog,
@@ -15,6 +15,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '#/components/ui/context-menu.tsx'
+import { Button } from '#/components/ui/button.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import {
@@ -31,6 +32,7 @@ import {
   formatImputation,
   formatImputationLabel,
 } from '#/lib/facturation/imputationFormat.ts'
+import { doublonsEmetteurs } from '#/lib/facturation/issuers.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
 
 /*
@@ -57,13 +59,30 @@ export function HistoriqueDialog({
   })
   const { can } = useAuth()
   const canManage = can('facturation', 'gestion')
-  const { unlearnDocByHash } = useFacturationCuration()
+  const { unlearnDocByHash, regrouper } = useFacturationCuration()
   const { confirm, confirmDialog } = useConfirm()
   const [correction, setCorrection] = useState<{
     entree: JournalEntry
     imputations: boolean
   } | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
+  const [regroupe, setRegroupe] = useState<string | null>(null)
+
+  // Même fournisseur enregistré deux fois (sous son SIREN et sous son nom).
+  const doublons = useMemo(() => doublonsEmetteurs(issuers), [issuers])
+
+  async function regrouperDoublon(d: (typeof doublons)[number]) {
+    setRegroupe(d.cible.name)
+    setErreur(null)
+    try {
+      for (const src of d.sources) await regrouper(src.name, d.cible.name)
+    } catch (err) {
+      log.error('facturation', err)
+      setErreur(messageErreur(err, 'Regroupement impossible'))
+    } finally {
+      setRegroupe(null)
+    }
+  }
 
   async function retirer(e: JournalEntry) {
     const ok = await confirm({
@@ -148,6 +167,33 @@ export function HistoriqueDialog({
           <p className="border-b border-border px-4 py-2 text-sm text-destructive">
             {erreur}
           </p>
+        )}
+
+        {canManage && doublons.length > 0 && (
+          <div className="flex flex-col gap-1.5 border-b border-border bg-amber-500/10 px-4 py-2.5">
+            {doublons.map((d) => (
+              <div
+                key={d.cible.name}
+                className="flex items-center justify-between gap-3 text-sm"
+              >
+                <span>
+                  <span className="font-medium">{d.display}</span> est
+                  enregistré {d.sources.length + 1} fois.
+                </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={regroupe !== null}
+                  onClick={() => void regrouperDoublon(d)}
+                >
+                  {regroupe === d.cible.name && (
+                    <Loader2 className="size-4 animate-spin" />
+                  )}
+                  Regrouper
+                </Button>
+              </div>
+            ))}
+          </div>
         )}
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">

@@ -28,7 +28,9 @@ import {
   tokenize,
 } from '#/lib/facturation/wordpool.ts'
 import {
+  cleEmetteur,
   cleEmetteurChoisi,
+  doublonsEmetteurs,
   emetteursDansMots,
   matchIssuer,
 } from '#/lib/facturation/issuers.ts'
@@ -1296,5 +1298,40 @@ describe('emetteursDansMots', () => {
   })
   it('un nom à moitié présent ne compte pas', () => {
     expect(emetteursDansMots({ equipe: 1 }, issuers)).toEqual([])
+  })
+})
+
+describe('un même nom, un même émetteur (2026-12-07)', () => {
+  const connus = [
+    { name: 'eurofins', display: 'Eurofins', count: 1 },
+    { name: 'siren:880108501', display: 'Eurofins', count: 1 },
+    { name: 'siren:572141885', display: 'CEDEO', count: 3 },
+    { name: 'bruneau', display: 'Bruneau', count: 6 },
+  ]
+
+  it('reprend l’émetteur connu sous ce nom, même si un autre SIREN est lu', () => {
+    expect(cleEmetteur('Bruneau', '123456789', connus)).toBe('bruneau')
+    expect(cleEmetteur('Cedeo SAS', undefined, connus)).toBe('siren:572141885')
+  })
+
+  it('préfère le SIREN connu, puis, à nom égal, le SIREN au nom', () => {
+    expect(cleEmetteur('Autre nom', '572141885', connus)).toBe(
+      'siren:572141885',
+    )
+    expect(cleEmetteur('Eurofins', undefined, connus)).toBe('siren:880108501')
+  })
+
+  it('garde la clé de toujours pour un fournisseur nouveau', () => {
+    expect(cleEmetteur('Martin SARL', '111222333', connus)).toBe(
+      'siren:111222333',
+    )
+    expect(cleEmetteur('Martin SARL', undefined, connus)).toBe('martin')
+  })
+
+  it('trouve les doublons et garde le SIREN', () => {
+    const d = doublonsEmetteurs(connus)
+    expect(d).toHaveLength(1)
+    expect(d[0]?.cible.name).toBe('siren:880108501')
+    expect(d[0]?.sources.map((s) => s.name)).toEqual(['eurofins'])
   })
 })

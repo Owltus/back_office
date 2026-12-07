@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   addIssuerDeny,
   corrigerLearnedDoc,
+  regrouperEmetteurs,
   forgetCloudCode,
   forgetIssuerCode as forgetIssuerCodeApi,
   forgetLearnedDoc,
@@ -161,8 +162,28 @@ export function useFacturationCuration() {
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
   }
 
+  /** Regroupe deux émetteurs (même fournisseur) : tout passe sous `cible`. */
+  async function regrouper(source: string, cible: string): Promise<void> {
+    await regrouperEmetteurs(source, cible)
+    queryClient.setQueryData<{ entries: JournalEntry[] }>(
+      facturationKeys.journal(),
+      (old) => ({
+        entries: (old?.entries ?? []).map((e) =>
+          e.issuerKey === source ? { ...e, issuerKey: cible } : e,
+        ),
+      }),
+    )
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
+    queryClient.invalidateQueries({
+      queryKey: facturationKeys.issuerDenylist(),
+    })
+  }
+
   return {
     corrigerDoc,
+    regrouper,
     banIssuerCode,
     forgetIssuerCode,
     resetCodeCloud,
