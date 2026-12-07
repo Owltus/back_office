@@ -282,9 +282,9 @@ export function StampPreview({
                     aria-label={titre}
                     aria-pressed={!libre}
                     className={cn(
-                      'absolute cursor-pointer rounded-sm transition-colors disabled:cursor-not-allowed',
+                      'absolute cursor-pointer transition-colors disabled:cursor-not-allowed',
                       libre &&
-                        'hover:bg-[var(--zone-survol)] hover:ring-2 hover:ring-[var(--zone-trait)]',
+                        'hover:bg-[var(--zone-survol)] hover:outline hover:outline-1 hover:outline-[var(--zone-trait)]',
                     )}
                     style={{
                       ...(zones.actif && {
@@ -295,9 +295,9 @@ export function StampPreview({
                         '--zone-trait': zones.couleur(zones.actif),
                       }),
                       // Surligneur : la couleur de l'imputation qui a pris ce montant.
+                      // Surligneur carré, sans contour ni arrondi.
                       ...(code && {
-                        backgroundColor: teinte(zones.couleur(code), 0.4),
-                        boxShadow: `0 0 0 2px ${zones.couleur(code)}`,
+                        backgroundColor: teinte(zones.couleur(code), 0.6),
                       }),
                       left: boxes[i].left + z.x * scale - 2,
                       top: boxes[i].top + z.y * scale - 2,
@@ -361,8 +361,7 @@ export function StampPreview({
                   // Surlignage de l'imputation (aperçu seulement, jamais imprimé).
                   ...(line.code &&
                     zones && {
-                      backgroundColor: teinte(zones.couleur(line.code), 0.45),
-                      borderRadius: 2 * scale,
+                      backgroundColor: teinte(zones.couleur(line.code), 0.6),
                     }),
                 }}
               >

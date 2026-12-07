@@ -188,14 +188,15 @@ export function imputationActive(r: {
 
 /** Teintes de surligneur, une par imputation (écran seulement, jamais imprimées). */
 export const COULEURS_IMPUTATION = [
-  '#facc15',
-  '#22d3ee',
-  '#f472b6',
-  '#4ade80',
-  '#fb923c',
-  '#a78bfa',
-  '#60a5fa',
-  '#a3e635',
+  // Pastels (nuances 300), posés à 60 % d'opacité : un surligneur léger.
+  '#fde047',
+  '#67e8f9',
+  '#f9a8d4',
+  '#86efac',
+  '#fdba74',
+  '#c4b5fd',
+  '#93c5fd',
+  '#bef264',
 ] as const
 
 /** Couleur d'une imputation : son rang dans la facture. Stable tant que la liste
