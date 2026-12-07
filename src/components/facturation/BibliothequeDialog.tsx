@@ -20,17 +20,12 @@ import { cn } from '#/lib/utils.ts'
 
 /*
  * Bibliothèque des imputations (demande utilisateur du 2026-12-07) : le référentiel en
- * LECTURE, rangé par section, avec pour chaque code ses comptes, leur description, les
- * fournisseurs qui l'ont reçu et le nombre de factures. Recherche sur tout (libellé, code,
- * compte, description, fournisseur). L'édition reste dans « Gérer les imputations ».
+ * LECTURE, rangé par section, avec pour chaque code ses comptes et leur description. Zone
+ * PUREMENT INFORMATIVE (décision utilisateur : ni usage, ni fournisseurs). Recherche sur
+ * tout (libellé, code, compte, description). L'édition reste dans « Gérer les imputations ».
  */
 
-const FOURNISSEURS_MAX = 6
-
-const factures = (n: number) => `${n} facture${n > 1 ? 's' : ''}`
-
 function CarteCode({ c }: { c: CodeBiblio }) {
-  const reste = c.fournisseurs.length - FOURNISSEURS_MAX
   return (
     <article className="rounded-lg border border-border bg-card">
       <header className="flex items-start justify-between gap-3 px-4 pt-3">
@@ -59,7 +54,7 @@ function CarteCode({ c }: { c: CodeBiblio }) {
           {c.comptes.map((x) => (
             <li
               key={x.compte}
-              className="grid grid-cols-[6.5rem_1fr_auto] items-baseline gap-x-3 px-4 py-2"
+              className="grid grid-cols-[6.5rem_1fr] items-baseline gap-x-3 px-4 py-2"
             >
               <span className="font-mono text-xs text-muted-foreground tabular-nums select-all">
                 {x.compte}
@@ -78,33 +73,10 @@ function CarteCode({ c }: { c: CodeBiblio }) {
                   </p>
                 )}
               </div>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {x.factures > 0 ? factures(x.factures) : ''}
-              </span>
             </li>
           ))}
         </ul>
       )}
-
-      <footer className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
-        {c.factures === 0 && c.fournisseurs.length === 0 ? (
-          'Pas encore utilisée.'
-        ) : (
-          <>
-            {factures(c.factures)}
-            {c.fournisseurs.length > 0 && (
-              <>
-                {' · '}
-                {c.fournisseurs
-                  .slice(0, FOURNISSEURS_MAX)
-                  .map((f) => `${f.nom} (${f.fois})`)
-                  .join(', ')}
-                {reste > 0 && ` et ${reste} autre${reste > 1 ? 's' : ''}`}
-              </>
-            )}
-          </>
-        )}
-      </footer>
     </article>
   )
 }
@@ -116,24 +88,16 @@ export function BibliothequeDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { budgetLines, comptes, issuerCodes, issuers, journal, chargement } =
-    useFacturationModel({
-      actif: open,
-      lire: ['budgetLines', 'comptes', 'issuerCodes', 'issuers', 'journal'],
-    })
+  const { budgetLines, comptes, chargement } = useFacturationModel({
+    actif: open,
+    lire: ['budgetLines', 'comptes'],
+  })
   const [recherche, setRecherche] = useState('')
   const zone = useRef<HTMLDivElement>(null)
 
   const sections = useMemo(
-    () =>
-      construireBibliotheque(
-        budgetLines,
-        comptes,
-        issuerCodes,
-        issuers,
-        journal.entries,
-      ),
-    [budgetLines, comptes, issuerCodes, issuers, journal],
+    () => construireBibliotheque(budgetLines, comptes),
+    [budgetLines, comptes],
   )
   const visibles = useMemo(
     () => filtrerBibliotheque(sections, recherche),
@@ -163,14 +127,14 @@ export function BibliothequeDialog({
           <DialogDescription>
             {enCours
               ? 'Chargement…'
-              : `${total} imputation${total > 1 ? 's' : ''} en ${sections.length} section${sections.length > 1 ? 's' : ''}, avec leurs comptes et les fournisseurs qui les ont reçues.`}
+              : `${total} imputation${total > 1 ? 's' : ''} en ${sections.length} section${sections.length > 1 ? 's' : ''}, avec leurs comptes.`}
           </DialogDescription>
           <div className="relative mt-3">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={recherche}
               onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Chercher un libellé, un code, un compte, un fournisseur…"
+              placeholder="Chercher un libellé, un code, un compte…"
               className="pl-9"
               aria-label="Chercher une imputation"
             />

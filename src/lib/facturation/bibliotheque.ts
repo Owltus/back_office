@@ -1,28 +1,20 @@
 /*
  * Bibliothèque des imputations — logique PURE (aucun React/DOM/Supabase).
  * Demande utilisateur du 2026-12-07 : « une bibliothèque des imputations possibles, avec
- * les codes et tout, bien présentée ». Vue en LECTURE du référentiel
- * (facturation_ref_imputations + dictionnaire des comptes), enrichie de ce que l'app a
- * appris : sur combien de factures chaque code a servi, et chez quels fournisseurs.
+ * les codes et tout, bien présentée ». Vue PUREMENT INFORMATIVE du référentiel
+ * (facturation_ref_imputations + dictionnaire des comptes) : aucune donnée d'usage
+ * (factures, fournisseurs), retirée à la demande de l'utilisateur le même jour.
  * L'édition reste dans « Gérer les imputations ».
  */
 
-import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
-import type { Issuer } from '#/lib/facturation/issuers.ts'
-import type {
-  BudgetLine,
-  CompteLine,
-  JournalEntry,
-} from '#/lib/facturation/types.ts'
+import type { BudgetLine, CompteLine } from '#/lib/facturation/types.ts'
 
 export interface CompteBiblio {
   compte: string
   /** Nom du compte (dictionnaire), '' s'il n'y est pas. */
   libelle: string
-  /** Description du couple code + compte (exemples, fournisseurs). */
+  /** Description du couple code + compte. */
   description: string
-  /** Factures apprises avec ce couple. */
-  factures: number
 }
 
 export interface CodeBiblio {
@@ -30,10 +22,6 @@ export interface CodeBiblio {
   label: string
   tags: string[]
   comptes: CompteBiblio[]
-  /** Factures apprises avec ce code (tous comptes). */
-  factures: number
-  /** Fournisseurs qui ont reçu ce code, le plus fréquent d'abord. */
-  fournisseurs: { nom: string; fois: number }[]
 }
 
 export interface SectionBiblio {
@@ -47,39 +35,8 @@ const SANS_SECTION = 'Autres'
 export function construireBibliotheque(
   lignes: BudgetLine[],
   comptes: CompteLine[],
-  issuerCodes: IssuerCodes,
-  issuers: Issuer[],
-  journal: JournalEntry[],
 ): SectionBiblio[] {
   const nomCompte = new Map(comptes.map((c) => [c.compte, c.libelle.trim()]))
-  const affichage = new Map(issuers.map((i) => [i.name, i.display]))
-
-  // Usage dans l'historique : par code, et par couple.
-  const parCode = new Map<string, number>()
-  const parCouple = new Map<string, number>()
-  for (const e of journal) {
-    for (const code of new Set(e.codes)) {
-      parCode.set(code, (parCode.get(code) ?? 0) + 1)
-      const compte = e.comptes?.[code]
-      if (compte) {
-        const k = `${code}|${compte}`
-        parCouple.set(k, (parCouple.get(k) ?? 0) + 1)
-      }
-    }
-  }
-
-  // Fournisseurs par code.
-  const fournisseurs = new Map<string, { nom: string; fois: number }[]>()
-  for (const [cle, codes] of Object.entries(issuerCodes.perIssuer)) {
-    const nom = affichage.get(cle) ?? cle
-    for (const [code, fois] of Object.entries(codes)) {
-      if (fois <= 0) continue
-      const liste = fournisseurs.get(code) ?? []
-      liste.push({ nom, fois })
-      fournisseurs.set(code, liste)
-    }
-  }
-
   const sections = new Map<string, Map<string, CodeBiblio>>()
   for (const l of lignes) {
     const nomSection = l.category.trim() || SANS_SECTION
@@ -95,10 +52,6 @@ export function construireBibliotheque(
         label: l.label,
         tags: l.tags.filter((t) => t.trim() !== ''),
         comptes: [],
-        factures: parCode.get(l.code) ?? 0,
-        fournisseurs: [...(fournisseurs.get(l.code) ?? [])].sort(
-          (a, b) => b.fois - a.fois || a.nom.localeCompare(b.nom, 'fr'),
-        ),
       }
       section.set(l.code, c)
     }
@@ -107,11 +60,9 @@ export function construireBibliotheque(
         compte: l.compte,
         libelle: nomCompte.get(l.compte) ?? '',
         description: (l.hint ?? '').trim(),
-        factures: parCouple.get(`${l.code}|${l.compte}`) ?? 0,
       })
     }
   }
-
   return [...sections].map(([nom, codes]) => ({
     nom,
     codes: [...codes.values()],
@@ -120,10 +71,12 @@ export function construireBibliotheque(
 
 /** Texte sans accents ni casse, pour la recherche. */
 const plat = (s: string): string =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
 
-/** Texte où chercher pour un code : libellé, code, mots-clés, comptes, descriptions,
- *  fournisseurs. */
+/** Texte où chercher pour un code : section, libellé, code, mots-clés, comptes. */
 function texteDe(c: CodeBiblio, section: string): string {
   return plat(
     [
@@ -132,7 +85,6 @@ function texteDe(c: CodeBiblio, section: string): string {
       c.label,
       ...c.tags,
       ...c.comptes.flatMap((x) => [x.compte, x.libelle, x.description]),
-      ...c.fournisseurs.map((f) => f.nom),
     ].join(' '),
   )
 }
