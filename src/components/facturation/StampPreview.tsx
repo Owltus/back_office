@@ -295,7 +295,9 @@ export function StampPreview({
                         '--zone-trait': zones.couleur(zones.actif),
                       }),
                       // Surligneur : la couleur de l'imputation qui a pris ce montant.
-                      // Surligneur carré, sans contour ni arrondi.
+                      // Surligneur carré, SOUS le texte : en mode « produit », le
+                      // blanc du papier prend la couleur et l'encre reste noire.
+                      mixBlendMode: 'multiply',
                       ...(code && {
                         backgroundColor: teinte(zones.couleur(code), 0.6),
                       }),
