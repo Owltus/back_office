@@ -28,7 +28,7 @@ import {
   InvoicePanel,
 } from '#/components/facturation/InvoicePanel.tsx'
 import { HistoriqueDialog } from '#/components/facturation/HistoriqueDialog.tsx'
-import { BibliothequeDialog } from '#/components/facturation/BibliothequeDialog.tsx'
+import { BudgetLinesManager } from '#/components/facturation/BudgetLinesManager.tsx'
 import { InvoiceNotices } from '#/components/facturation/InvoiceNotices.tsx'
 import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
@@ -685,7 +685,7 @@ export function FacturationBoard() {
       </div>
 
       <HistoriqueDialog open={histOpen} onOpenChange={setHistOpen} />
-      <BibliothequeDialog open={biblioOpen} onOpenChange={setBiblioOpen} />
+      <BudgetLinesManager open={biblioOpen} onOpenChange={setBiblioOpen} />
       {confirmDialog}
     </PageContainer>
   )

@@ -5,7 +5,6 @@ import {
   Ban,
   ListPlus,
   Loader2,
-  Pencil,
   Plus,
   RotateCcw,
   Settings2,
@@ -26,7 +25,6 @@ import {
 } from '#/components/ui/select.tsx'
 import { useConfirm } from '#/components/shared/ConfirmDialog.tsx'
 import { CodePicker } from '#/components/facturation/CodePicker.tsx'
-import { BudgetLinesManager } from '#/components/facturation/BudgetLinesManager.tsx'
 import { IssuerCombobox } from '#/components/facturation/IssuerCombobox.tsx'
 import { RevueDialog } from '#/components/facturation/FacturationRevue.tsx'
 import { useFacturationCuration } from '#/components/facturation/useFacturationCuration.ts'
@@ -392,19 +390,10 @@ export function EmptyImputation() {
             <Button
               variant="outline"
               disabled
-              className="min-w-0 flex-1 justify-start rounded-r-none"
+              className="min-w-0 flex-1 justify-start"
             >
               <ListPlus className="size-4" />
               Choisir une imputation
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              disabled
-              aria-label="Gérer les imputations"
-              className="-ml-px shrink-0 rounded-l-none"
-            >
-              <Pencil className="size-4" />
             </Button>
           </div>
         </div>
@@ -451,7 +440,6 @@ export function InvoicePanel({
   onStamped?: () => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [managerOpen, setManagerOpen] = useState(false)
   const [revueOpen, setRevueOpen] = useState(false)
   const [stamping, setStamping] = useState(false)
   const [stampError, setStampError] = useState<string | null>(null)
@@ -933,21 +921,10 @@ export function InvoicePanel({
               type="button"
               variant="outline"
               onClick={() => setPickerOpen(true)}
-              className="min-w-0 flex-1 justify-start rounded-r-none"
+              className="min-w-0 flex-1 justify-start"
             >
               <ListPlus className="size-4" />
               Choisir une imputation
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => setManagerOpen(true)}
-              aria-label="Gérer les imputations"
-              title="Gérer les imputations"
-              className="-ml-px shrink-0 rounded-l-none"
-            >
-              <Pencil className="size-4" />
             </Button>
           </div>
         </div>
@@ -1041,8 +1018,6 @@ export function InvoicePanel({
         immature={immature}
         issuer={cleEmetteur(record.supplierName, record.siren, issuers)}
       />
-
-      <BudgetLinesManager open={managerOpen} onOpenChange={setManagerOpen} />
 
       <RevueDialog
         open={revueOpen}

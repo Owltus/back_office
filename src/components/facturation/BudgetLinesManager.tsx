@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   BookText,
   Loader2,
@@ -34,10 +34,17 @@ import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
 import { useBudgetLinesCuration } from '#/components/facturation/useBudgetLinesCuration.ts'
 import { imputationKey } from '#/lib/facturation/budgetRegistry.ts'
+import {
+  construireBibliotheque,
+  filtrerBibliotheque,
+} from '#/lib/facturation/bibliotheque.ts'
 import type { BudgetLine } from '#/lib/facturation/types.ts'
 
 /*
- * Modal « Gérer les imputations » — CRUD du référentiel (table facturation_ref_imputations) via RPC.
+ * « Bibliothèque des imputations » (fusion du 2026-12-07, demande utilisateur : l'ancienne
+ * bibliothèque en lecture et « Gérer les imputations » ne font plus qu'une). Vue de la
+ * bibliothèque (sections, codes, comptes avec nom et description, sommaire) et CRUD du
+ * référentiel (table facturation_ref_imputations) via RPC.
  * Une imputation = un COUPLE (code analytique + compte) : c'est la granularité de la liste, de
  * l'édition et de la suppression. Habillage ÉPURÉ calqué sur le CodePicker : recherche à la loupe,
  * groupes par section, footer. Actions en ICÔNES seules + tooltips (crayon = modifier, poubelle =
@@ -68,6 +75,7 @@ export function BudgetLinesManager({
 }) {
   const {
     budgetLines,
+    comptes,
     serverPool,
     issuerCodes,
     issuerDenylist,
@@ -76,7 +84,14 @@ export function BudgetLinesManager({
   } = useFacturationModel({
     // Dialogue : rien ne part tant qu'il est fermé (InvoicePanel le monte toujours).
     actif: open,
-    lire: ['budgetLines', 'pool', 'issuerCodes', 'issuerDenylist', 'journal'],
+    lire: [
+      'budgetLines',
+      'comptes',
+      'pool',
+      'issuerCodes',
+      'issuerDenylist',
+      'journal',
+    ],
   })
   const { saveLine, removeLine } = useBudgetLinesCuration()
   const { confirm, confirmDialog } = useConfirm()
@@ -128,29 +143,24 @@ export function BudgetLinesManager({
     return m
   }, [budgetLines])
 
-  // Filtre puis groupage par section (ordre du plan préservé), façon CodePicker. Une ligne par
-  // COUPLE ; la recherche couvre code, compte, libellé et section.
-  const groups = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    const out: { category: string; lines: BudgetLine[] }[] = []
-    for (const l of budgetLines) {
-      if (
-        needle &&
-        !l.code.toLowerCase().includes(needle) &&
-        !l.compte.toLowerCase().includes(needle) &&
-        !l.label.toLowerCase().includes(needle) &&
-        !l.category.toLowerCase().includes(needle)
-      )
-        continue
-      let g = out.find((x) => x.category === l.category)
-      if (!g) {
-        g = { category: l.category, lines: [] }
-        out.push(g)
-      }
-      g.lines.push(l)
-    }
-    return out
-  }, [budgetLines, q])
+  // Vue de la bibliothèque : sections dans l'ordre du plan, un bloc par code avec
+  // ses comptes. Recherche sans accents sur tous les mots (libellé, code, compte,
+  // nom du compte, description, section).
+  const sections = useMemo(
+    () => construireBibliotheque(budgetLines, comptes),
+    [budgetLines, comptes],
+  )
+  const visibles = useMemo(
+    () => filtrerBibliotheque(sections, q),
+    [sections, q],
+  )
+  const enCours = chargement.budgetLines || chargement.comptes
+  const zone = useRef<HTMLDivElement>(null)
+  const allerA = (i: number) => {
+    zone.current
+      ?.querySelector(`[data-section="${i}"]`)
+      ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
 
   const categories = useMemo(
     () => [...new Set(budgetLines.map((l) => l.category))].sort(),
@@ -264,18 +274,27 @@ export function BudgetLinesManager({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[85vh] max-w-[38rem] flex-col gap-0 overflow-hidden p-0">
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          if (!o) {
+            setQ('')
+            closeForm()
+          }
+          onOpenChange(o)
+        }}
+      >
+        <DialogContent className="flex h-[85dvh] max-w-[56rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-[56rem]">
           <DialogHeader className="border-b border-border px-4 py-3">
             <DialogTitle className="text-base">
-              Gérer les imputations
+              Bibliothèque des imputations
             </DialogTitle>
             <DialogDescription className="text-xs">
               {draft
                 ? isNew
                   ? 'Nouvelle imputation (code + compte).'
                   : 'Modifier une imputation (code et compte non modifiables).'
-                : 'Cliquez le crayon pour modifier. Le dernier compte d’un code utilisé ne peut pas être supprimé.'}
+                : 'Chaque imputation avec ses comptes. Le crayon modifie, la corbeille supprime.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -376,126 +395,198 @@ export function BudgetLinesManager({
               </div>
             </>
           ) : (
-            /* --- Liste épurée (façon CodePicker) --- */
+            /* --- Bibliothèque : sommaire des sections, puis un bloc par code avec
+                   ses comptes (numéro, nom, description) et leurs actions. --- */
             <>
               <div className="relative border-b border-border px-4 py-2.5">
                 <Search className="pointer-events-none absolute top-1/2 left-6 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Rechercher (code, compte, libellé, section)…"
+                  placeholder="Chercher un libellé, un code, un compte, une description…"
                   className="h-9 pl-8"
+                  aria-label="Chercher une imputation"
                 />
               </div>
               <TooltipProvider delayDuration={300}>
-                <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-                  {chargement.budgetLines ? (
-                    /* ⚠ Affirmait « Aucune imputation ne correspond » avant
-                       d'avoir lu le référentiel. */
-                    <div
-                      className="flex flex-col gap-1 px-2 py-2"
-                      aria-hidden="true"
-                    >
-                      {Array.from({ length: 10 }).map((_, i) => (
-                        <Skeleton key={i} className="h-8 w-full rounded-md" />
-                      ))}
-                    </div>
-                  ) : groups.length === 0 ? (
-                    <p className="px-2 py-8 text-center text-sm text-muted-foreground">
-                      Aucune imputation ne correspond.
-                    </p>
-                  ) : (
-                    groups.map((g) => (
+                <div className="flex min-h-0 flex-1">
+                  {/* Sommaire des sections (écran large). */}
+                  <nav className="hidden w-52 shrink-0 overflow-y-auto border-r border-border p-2 md:block">
+                    {enCours
+                      ? Array.from({ length: 8 }, (_, i) => (
+                          <Skeleton key={i} className="mb-1.5 h-7 w-full" />
+                        ))
+                      : visibles.map((sec, i) => (
+                          <button
+                            key={sec.nom}
+                            type="button"
+                            onClick={() => allerA(i)}
+                            title={sec.nom}
+                            className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-accent"
+                          >
+                            <span className="truncate">{sec.nom}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                              {sec.codes.length}
+                            </span>
+                          </button>
+                        ))}
+                  </nav>
+
+                  <div
+                    ref={zone}
+                    className="min-h-0 flex-1 overflow-y-auto px-2 py-2 [scrollbar-gutter:stable]"
+                  >
+                    {enCours ? (
+                      /* ⚠ Affirmait « Aucune imputation ne correspond » avant
+                         d'avoir lu le référentiel. */
                       <div
-                        key={g.category}
-                        className="mb-2 flex flex-col gap-0.5"
+                        className="flex flex-col gap-1 px-2 py-2"
+                        aria-hidden="true"
                       >
-                        <div className="flex items-center gap-2 px-2 py-1">
-                          <span className="h-px flex-1 bg-primary/20" />
-                          <span className="text-[11px] font-semibold tracking-[0.12em] text-primary/80 uppercase">
-                            {g.category}
-                          </span>
-                          <span className="h-px flex-1 bg-primary/20" />
-                        </div>
-                        {g.lines.map((l) => {
-                          const key = imputationKey(l.code, l.compte)
-                          const locked =
-                            usage.has(l.code) &&
-                            (countByCode.get(l.code) ?? 0) <= 1
-                          return (
-                            <div key={key}>
-                              <div className="group flex items-center gap-1 rounded-md px-2 py-1.5 transition-colors hover:bg-secondary/60">
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm text-foreground">
-                                    {l.label}
-                                  </p>
-                                  <p className="truncate font-mono text-[11px] text-muted-foreground">
-                                    {l.code}
-                                    {l.compte && (
-                                      <span className="ml-2 text-muted-foreground/60">
-                                        {l.compte}
-                                      </span>
-                                    )}
-                                  </p>
-                                </div>
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <button
-                                      type="button"
-                                      onClick={() => openEdit(l)}
-                                      aria-label={`Modifier ${l.code} ${l.compte}`}
-                                      className="shrink-0 rounded p-1 text-muted-foreground opacity-60 transition-colors group-hover:opacity-100 hover:text-foreground"
-                                    >
-                                      <Pencil className="size-3.5" />
-                                    </button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Modifier</TooltipContent>
-                                </Tooltip>
-                                {locked ? (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <span className="shrink-0 p-1 text-muted-foreground/40">
-                                        <Lock className="size-3.5" />
-                                      </span>
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs whitespace-normal">
-                                      Seul compte d’un code déjà utilisé (
-                                      {usageLabel(l.code)}). Suppression
-                                      impossible.
-                                    </TooltipContent>
-                                  </Tooltip>
-                                ) : (
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <button
-                                        type="button"
-                                        onClick={() => del(l.code, l.compte)}
-                                        disabled={busy === key}
-                                        aria-label={`Supprimer ${l.code} ${l.compte}`}
-                                        className="shrink-0 rounded p-1 text-muted-foreground opacity-60 transition-colors group-hover:opacity-100 hover:text-destructive"
-                                      >
-                                        {busy === key ? (
-                                          <Loader2 className="size-3.5 animate-spin" />
-                                        ) : (
-                                          <Trash2 className="size-3.5" />
-                                        )}
-                                      </button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Supprimer</TooltipContent>
-                                  </Tooltip>
-                                )}
-                              </div>
-                              {rowError[key] && (
-                                <p className="px-2 text-[11px] text-destructive">
-                                  {rowError[key]}
+                        {Array.from({ length: 10 }).map((_, i) => (
+                          <Skeleton key={i} className="h-8 w-full rounded-md" />
+                        ))}
+                      </div>
+                    ) : visibles.length === 0 ? (
+                      <p className="px-2 py-8 text-center text-sm text-muted-foreground">
+                        {budgetLines.length === 0
+                          ? 'Aucune imputation dans le référentiel.'
+                          : `Aucune imputation ne correspond à « ${q.trim()} ».`}
+                      </p>
+                    ) : (
+                      visibles.map((sec, i) => (
+                        <section
+                          key={sec.nom}
+                          data-section={i}
+                          className="mb-3 flex scroll-mt-2 flex-col gap-0.5"
+                        >
+                          <div className="flex items-center gap-2 px-2 py-1">
+                            <span className="h-px flex-1 bg-primary/20" />
+                            <span className="text-[11px] font-semibold tracking-[0.12em] text-primary/80 uppercase">
+                              {sec.nom}
+                            </span>
+                            <span className="h-px flex-1 bg-primary/20" />
+                          </div>
+                          {sec.codes.map((c) => (
+                            <div
+                              key={c.code}
+                              className="rounded-md px-2 py-1.5 transition-colors hover:bg-secondary/40"
+                            >
+                              <div className="flex items-baseline justify-between gap-3">
+                                <p className="min-w-0 truncate text-sm text-foreground">
+                                  {c.label}
                                 </p>
+                                <span className="shrink-0 font-mono text-[11px] text-muted-foreground select-all">
+                                  {c.code}
+                                </span>
+                              </div>
+                              {[
+                                ...c.comptes.map((x) => ({
+                                  ligne: x.ligne,
+                                  numero: x.compte,
+                                  nom: x.libelle,
+                                  description: x.description,
+                                })),
+                                ...c.sansCompte.map((l) => ({
+                                  ligne: l,
+                                  numero: '',
+                                  nom: '',
+                                  description: (l.hint ?? '').trim(),
+                                })),
+                              ].map(
+                                ({ ligne: l, numero, nom, description }) => {
+                                  const key = imputationKey(l.code, l.compte)
+                                  const locked =
+                                    usage.has(l.code) &&
+                                    (countByCode.get(l.code) ?? 0) <= 1
+                                  return (
+                                    <div key={key}>
+                                      <div className="group mt-1 flex items-start gap-1 border-l-2 border-border pl-2.5">
+                                        <div className="min-w-0 flex-1">
+                                          <p className="truncate text-xs">
+                                            <span className="font-mono text-muted-foreground tabular-nums select-all">
+                                              {numero || 'sans compte'}
+                                            </span>
+                                            {nom && (
+                                              <span className="ml-2 text-foreground/90">
+                                                {nom}
+                                              </span>
+                                            )}
+                                          </p>
+                                          {description && (
+                                            <p className="line-clamp-2 text-[11px] text-muted-foreground">
+                                              {description}
+                                            </p>
+                                          )}
+                                        </div>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <button
+                                              type="button"
+                                              onClick={() => openEdit(l)}
+                                              aria-label={`Modifier ${l.code} ${l.compte}`}
+                                              className="shrink-0 rounded p-1 text-muted-foreground opacity-60 transition-colors group-hover:opacity-100 hover:text-foreground"
+                                            >
+                                              <Pencil className="size-3.5" />
+                                            </button>
+                                          </TooltipTrigger>
+                                          <TooltipContent>
+                                            Modifier
+                                          </TooltipContent>
+                                        </Tooltip>
+                                        {locked ? (
+                                          <Tooltip>
+                                            <TooltipTrigger asChild>
+                                              <span className="shrink-0 p-1 text-muted-foreground/40">
+                                                <Lock className="size-3.5" />
+                                              </span>
+                                            </TooltipTrigger>
+                                            <TooltipContent className="max-w-xs whitespace-normal">
+                                              Seul compte d’un code déjà utilisé
+                                              ({usageLabel(l.code)}).
+                                              Suppression impossible.
+                                            </TooltipContent>
+                                          </Tooltip>
+                                        ) : (
+                                          <Tooltip>
+                                            <TooltipTrigger asChild>
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  del(l.code, l.compte)
+                                                }
+                                                disabled={busy === key}
+                                                aria-label={`Supprimer ${l.code} ${l.compte}`}
+                                                className="shrink-0 rounded p-1 text-muted-foreground opacity-60 transition-colors group-hover:opacity-100 hover:text-destructive"
+                                              >
+                                                {busy === key ? (
+                                                  <Loader2 className="size-3.5 animate-spin" />
+                                                ) : (
+                                                  <Trash2 className="size-3.5" />
+                                                )}
+                                              </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                              Supprimer
+                                            </TooltipContent>
+                                          </Tooltip>
+                                        )}
+                                      </div>
+                                      {rowError[key] && (
+                                        <p className="pl-3 text-[11px] text-destructive">
+                                          {rowError[key]}
+                                        </p>
+                                      )}
+                                    </div>
+                                  )
+                                },
                               )}
                             </div>
-                          )
-                        })}
-                      </div>
-                    ))
-                  )}
+                          ))}
+                        </section>
+                      ))
+                    )}
+                  </div>
                 </div>
               </TooltipProvider>
               <div className="flex items-center justify-between border-t border-border px-4 py-2.5">

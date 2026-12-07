@@ -4,7 +4,8 @@
  * les codes et tout, bien présentée ». Vue PUREMENT INFORMATIVE du référentiel
  * (facturation_ref_imputations + dictionnaire des comptes) : aucune donnée d'usage
  * (factures, fournisseurs), retirée à la demande de l'utilisateur le même jour.
- * L'édition reste dans « Gérer les imputations ».
+ * Depuis le 2026-12-07 (demande utilisateur), la même fenêtre sert aussi à modifier
+ * le référentiel : l'ancienne « Gérer les imputations » y est fusionnée.
  */
 
 import type { BudgetLine, CompteLine } from '#/lib/facturation/types.ts'
@@ -15,6 +16,8 @@ export interface CompteBiblio {
   libelle: string
   /** Description du couple code + compte. */
   description: string
+  /** Ligne du référentiel (pour la modifier ou la supprimer). */
+  ligne: BudgetLine
 }
 
 export interface CodeBiblio {
@@ -22,6 +25,8 @@ export interface CodeBiblio {
   label: string
   tags: string[]
   comptes: CompteBiblio[]
+  /** Lignes sans compte (référentiel ancien) : modifiables et supprimables aussi. */
+  sansCompte: BudgetLine[]
 }
 
 export interface SectionBiblio {
@@ -52,14 +57,17 @@ export function construireBibliotheque(
         label: l.label,
         tags: l.tags.filter((t) => t.trim() !== ''),
         comptes: [],
+        sansCompte: [],
       }
       section.set(l.code, c)
     }
-    if (l.compte && !c.comptes.some((x) => x.compte === l.compte)) {
+    if (!l.compte) c.sansCompte.push(l)
+    else if (!c.comptes.some((x) => x.compte === l.compte)) {
       c.comptes.push({
         compte: l.compte,
         libelle: nomCompte.get(l.compte) ?? '',
         description: (l.hint ?? '').trim(),
+        ligne: l,
       })
     }
   }

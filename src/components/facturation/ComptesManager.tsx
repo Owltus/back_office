@@ -28,7 +28,7 @@ import { cn } from '#/lib/utils.ts'
  * (table facturation_ref_comptes) via RPC (garde de rôle serveur `gestion`). La liste réunit
  * les comptes déjà nommés ET les comptes référencés par une imputation mais pas encore nommés
  * (badge « à nommer »). Un compte encore référencé ne peut pas être supprimé (cadenas + garde
- * serveur 23503). Style épuré calqué sur BudgetLinesManager. Ouvert depuis « Gérer les
+ * serveur 23503). Style épuré calqué sur BudgetLinesManager. Ouvert depuis la « Bibliothèque des
  * imputations ». Admin-only (hérité de la route /facturation).
  */
 
