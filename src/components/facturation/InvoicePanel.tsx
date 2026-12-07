@@ -174,6 +174,10 @@ function ImputationList({
                 </span>
                 <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
                   {code}
+                  {/* Numéro du compte retenu, à côté du code (la liste n'en montre que le nom). */}
+                  {(comptes[code] || comptesList.length === 1) && (
+                    <span>· {comptes[code] || comptesList[0]}</span>
+                  )}
                   {review && (
                     <span className="rounded bg-amber-500/10 px-1 font-sans text-[10px] text-amber-600">
                       à vérifier
@@ -233,7 +237,7 @@ function ImputationList({
               >
                 <SelectTrigger size="sm" className="h-7 w-full text-xs">
                   <SelectValue placeholder="Choisir un compte">
-                    {comptes[code] ? compteAvecNumero(comptes[code]) : null}
+                    {comptes[code] ? nomDuCompte(comptes[code]) : null}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent position="popper">
@@ -246,7 +250,7 @@ function ImputationList({
               </Select>
             ) : comptesList.length === 1 ? (
               <span className="text-[11px] text-muted-foreground/70">
-                {compteAvecNumero(comptes[code] || comptesList[0])}
+                {nomDuCompte(comptes[code] || comptesList[0])}
               </span>
             ) : (
               <span className="text-[11px] text-muted-foreground/50 italic">
@@ -276,10 +280,10 @@ function ImputationList({
   )
 }
 
-/** « 615200 · Maintenance des équipements » : le numéro, puis le nom s'il est connu. */
-function compteAvecNumero(compte: string): string {
-  const nom = compteLabel(compte)
-  return nom && nom !== compte ? `${compte} · ${nom}` : compte
+/** Nom seul d'un compte, sans la précision entre parenthèses ; le numéro à défaut. */
+function nomDuCompte(compte: string): string {
+  const libelle = compteLabel(compte)
+  return libelle && libelle !== compte ? nomEtPrecision(libelle).nom : compte
 }
 
 /** Un compte dans la liste de choix, en trois lignes : numéro, nom, précision. */
