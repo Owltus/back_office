@@ -1,5 +1,9 @@
 import { imputationParts } from '#/lib/facturation/imputationFormat.ts'
 import { formatMontant, montantsDes } from '#/lib/facturation/montant.ts'
+import {
+  couleurImputation,
+  surlignagesDe,
+} from '#/lib/facturation/zonesMontants.ts'
 import type {
   InvoiceRecord,
   StampData,
@@ -35,10 +39,36 @@ export const STAMP_COLORS = {
   grey: '#c98a8a', // encre atténuée pour le secondaire (date)
 } as const
 
-/** Cadre « coup de tampon » : double filet (extérieur épais + intérieur fin, décalé). */
-export const STAMP_BORDER = 2
-export const STAMP_INNER_GAP = 3
-export const STAMP_INNER_BORDER = 0.8
+/** Cadre « coup de tampon » : double filet aux coins arrondis (extérieur, puis
+ *  un filet fin en retrait). Le filet intérieur suit l'arrondi de l'extérieur. */
+export const STAMP_BORDER = 1.4
+export const STAMP_INNER_GAP = 2.2
+export const STAMP_INNER_BORDER = 0.6
+export const STAMP_RADIUS = 7
+
+/** Rayon du filet intérieur : l'arrondi extérieur moins le retrait (concentrique). */
+export const STAMP_INNER_RADIUS = Math.max(
+  1,
+  STAMP_RADIUS - STAMP_BORDER - STAMP_INNER_GAP,
+)
+
+/** Rectangle aux coins arrondis en chemin SVG (origine en haut à gauche, y vers
+ *  le bas), pour `drawSvgPath` de pdf-lib. */
+export function cheminArrondi(w: number, h: number, r: number): string {
+  const k = Math.max(0, Math.min(r, w / 2, h / 2))
+  return [
+    `M ${k} 0`,
+    `L ${w - k} 0`,
+    `Q ${w} 0 ${w} ${k}`,
+    `L ${w} ${h - k}`,
+    `Q ${w} ${h} ${w - k} ${h}`,
+    `L ${k} ${h}`,
+    `Q 0 ${h} 0 ${h - k}`,
+    `L 0 ${k}`,
+    `Q 0 0 ${k} 0`,
+    'Z',
+  ].join(' ')
+}
 
 export interface StampLine {
   text: string
@@ -94,6 +124,10 @@ export function stampDataOf(record: InvoiceRecord): StampData {
     invoiceDate: record.invoiceDate,
     processedDate: record.processedDate,
     scale: record.stampScale,
+    couleurs: Object.fromEntries(
+      record.codes.map((c) => [c, couleurImputation(record.codes, c)]),
+    ),
+    surlignages: surlignagesDe(record),
   }
 }
 

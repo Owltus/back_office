@@ -5,11 +5,13 @@ import {
   STAMP_COLORS,
   STAMP_INNER_BORDER,
   STAMP_INNER_GAP,
+  STAMP_INNER_RADIUS,
   STAMP_LINE_GAP,
   STAMP_LINE_H,
   STAMP_MAX_SCALE,
   STAMP_MIN_SCALE,
   STAMP_PAD,
+  STAMP_RADIUS,
   STAMP_BOX_W,
   clampStampPosition,
   defaultStampPosition,
@@ -327,6 +329,7 @@ export function StampPreview({
               backdropFilter: `blur(${2 * scale}px)`,
               WebkitBackdropFilter: `blur(${2 * scale}px)`,
               border: `${STAMP_BORDER * ss * scale}px solid ${STAMP_COLORS.red}`,
+              borderRadius: STAMP_RADIUS * ss * scale,
               touchAction: 'none',
               boxSizing: 'border-box',
             }}
@@ -337,6 +340,7 @@ export function StampPreview({
               style={{
                 inset: STAMP_INNER_GAP * ss * scale,
                 border: `${STAMP_INNER_BORDER * ss * scale}px solid ${STAMP_COLORS.red}`,
+                borderRadius: STAMP_INNER_RADIUS * ss * scale,
               }}
             />
             {lines.map((line, i) => (

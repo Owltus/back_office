@@ -1,4 +1,5 @@
 import {
+  BlendMode,
   EncryptedPDFError,
   PDFArray,
   PDFDocument,
@@ -13,13 +14,16 @@ import {
 import type { PDFFont, PDFRef } from 'pdf-lib'
 
 import {
+  cheminArrondi,
   STAMP_BORDER,
   STAMP_COLORS,
   STAMP_INNER_BORDER,
   STAMP_INNER_GAP,
+  STAMP_INNER_RADIUS,
   STAMP_LINE_GAP,
   STAMP_LINE_H,
   STAMP_PAD,
+  STAMP_RADIUS,
   clampStampPosition,
   defaultStampPosition,
   stampBoxSize,
@@ -158,6 +162,12 @@ function toWinAnsi(text: string): string {
   )
 }
 
+/** `#rrggbb` → couleur pdf-lib. */
+function couleurRgb(hex: string) {
+  const n = parseInt(hex.slice(1), 16)
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
+}
+
 export async function buildStampedPdf(
   src: ArrayBuffer | Uint8Array,
   data: StampData,
@@ -183,6 +193,24 @@ export async function buildStampedPdf(
 
   // Même facteur d'échelle que la boîte, appliqué aux marges/tailles de texte.
   const s = data.scale || 1
+
+  // Montants surlignés (couleur de leur imputation), SOUS le texte : mode « produit »,
+  // le blanc du papier prend la couleur, l'encre reste noire. Hors du calque du
+  // tampon : ils peuvent être sur une autre page.
+  for (const z of data.surlignages ?? []) {
+    const p = pages[z.page]
+    if (!p) continue
+    const hauteur = p.getSize().height
+    p.drawRectangle({
+      x: z.x - 1,
+      y: hauteur - z.y - z.h - 1,
+      width: z.w + 2,
+      height: z.h + 2,
+      color: couleurRgb(z.couleur),
+      opacity: 0.6,
+      blendMode: BlendMode.Multiply,
+    })
+  }
 
   // --- Calque optionnel « Tampon » (OCG) --------------------------------------
   // Le tampon est posé dans une couche de contenu optionnel : un lecteur PDF qui
@@ -214,25 +242,40 @@ export async function buildStampedPdf(
 
   // Tampon vectoriel : fond blanc dépoli + double filet rouge (cadre extérieur épais,
   // cadre intérieur fin décalé) + texte rouge (une ligne par code, date à droite).
-  page.drawRectangle({
-    x,
-    y,
-    width: box.width,
-    height: box.height,
-    color: rgb(1, 1, 1),
-    opacity: 0.33,
-    borderColor: COLOR_RGB.red,
-    borderWidth: STAMP_BORDER * s,
-  })
-  const gap = STAMP_INNER_GAP * s
-  page.drawRectangle({
-    x: x + gap,
-    y: y + gap,
-    width: box.width - gap * 2,
-    height: box.height - gap * 2,
-    borderColor: COLOR_RGB.red,
-    borderWidth: STAMP_INNER_BORDER * s,
-  })
+  // Coins arrondis : même géométrie que l'aperçu HTML (bordure intérieure à la
+  // boîte, filet fin en retrait de bordure + écart). Un trait pdf-lib est centré
+  // sur son chemin, d'où le décalage d'une demi-épaisseur.
+  const bw = STAMP_BORDER * s
+  page.drawSvgPath(
+    cheminArrondi(
+      box.width - bw,
+      box.height - bw,
+      (STAMP_RADIUS - STAMP_BORDER / 2) * s,
+    ),
+    {
+      x: x + bw / 2,
+      y: y + box.height - bw / 2,
+      color: rgb(1, 1, 1),
+      opacity: 0.33,
+      borderColor: COLOR_RGB.red,
+      borderWidth: bw,
+    },
+  )
+  const ib = STAMP_INNER_BORDER * s
+  const off = (STAMP_BORDER + STAMP_INNER_GAP) * s + ib / 2
+  page.drawSvgPath(
+    cheminArrondi(
+      box.width - off * 2,
+      box.height - off * 2,
+      (STAMP_INNER_RADIUS - STAMP_INNER_BORDER / 2) * s,
+    ),
+    {
+      x: x + off,
+      y: y + box.height - off,
+      borderColor: COLOR_RGB.red,
+      borderWidth: ib,
+    },
+  )
   const innerW = box.width - STAMP_PAD * 2 * s
   // Interligne partagé (STAMP_LINE_H) + prise en compte du filet, comme l'aperçu HTML :
   // chaque ligne occupe un pavé de hauteur `size × interligne`, la baseline au 4/5.
@@ -241,6 +284,18 @@ export async function buildStampedPdf(
     const f = line.bold ? bold : font
     const size = line.size * s
     if (i > 0) top -= STAMP_LINE_GAP * s
+    // Ligne d'une imputation surlignée de sa couleur (sous le texte).
+    const fond = line.code ? data.couleurs?.[line.code] : undefined
+    if (fond)
+      page.drawRectangle({
+        x: x + STAMP_PAD * s - 2 * s,
+        y: top - size * STAMP_LINE_H,
+        width: innerW + 4 * s,
+        height: size * STAMP_LINE_H,
+        color: couleurRgb(fond),
+        opacity: 0.6,
+        blendMode: BlendMode.Multiply,
+      })
     const baseline = top - (0.8 + (STAMP_LINE_H - 1) / 2) * size
     // Montant calé à droite : il est toujours entier, le texte de gauche cède la place.
     const droite = line.right ? toWinAnsi(line.right) : ''

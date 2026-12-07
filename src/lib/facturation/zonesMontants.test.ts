@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   basculerZone,
+  couleurImputation,
   imputationActive,
+  surlignagesDe,
   zonesMontants,
 } from '#/lib/facturation/zonesMontants.ts'
 import type { Fragment } from '#/lib/facturation/zonesMontants.ts'
@@ -117,5 +119,35 @@ describe('imputationActive', () => {
     )
     expect(imputationActive({ codes: ['A'] })).toBe('A')
     expect(imputationActive({ codes: [] })).toBeNull()
+  })
+})
+
+describe('surlignagesDe', () => {
+  const zone = { x: 10, y: 20, w: 30, h: 8, valeur: 42, texte: '42,00' }
+  it('rend chaque montant cliqué avec la couleur de son imputation', () => {
+    const s = surlignagesDe({
+      codes: ['A', 'B'],
+      choixMontants: { '0:0': 'B' },
+      previews: [{ montants: [zone] }],
+    })
+    expect(s).toEqual([
+      {
+        page: 0,
+        x: 10,
+        y: 20,
+        w: 30,
+        h: 8,
+        couleur: couleurImputation(['A', 'B'], 'B'),
+      },
+    ])
+  })
+  it('ignore une imputation retirée ou une zone disparue', () => {
+    expect(
+      surlignagesDe({
+        codes: ['A'],
+        choixMontants: { '0:0': 'Z', '0:5': 'A', '3:0': 'A' },
+        previews: [{ montants: [zone] }],
+      }),
+    ).toEqual([])
   })
 })

@@ -211,3 +211,39 @@ export function teinte(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16)
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
 }
+
+/** Un montant surligné, prêt à être dessiné sur le PDF (points, origine en haut à
+ *  gauche de sa page). */
+export interface Surlignage {
+  page: number
+  x: number
+  y: number
+  w: number
+  h: number
+  couleur: string
+}
+
+/** Montants cliqués d'une facture, avec la couleur de leur imputation. Un choix
+ *  dont l'imputation a été retirée, ou dont la zone n'existe plus, est ignoré. */
+export function surlignagesDe(r: {
+  codes: string[]
+  choixMontants?: Record<string, string>
+  previews: { montants?: ZoneMontant[] }[]
+}): Surlignage[] {
+  const out: Surlignage[] = []
+  for (const [cle, code] of Object.entries(r.choixMontants ?? {})) {
+    if (!r.codes.includes(code)) continue
+    const [page, rang] = cle.split(':').map(Number)
+    const z = r.previews[page]?.montants?.[rang]
+    if (!z) continue
+    out.push({
+      page,
+      x: z.x,
+      y: z.y,
+      w: z.w,
+      h: z.h,
+      couleur: couleurImputation(r.codes, code),
+    })
+  }
+  return out
+}

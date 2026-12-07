@@ -435,6 +435,8 @@ export function FacturationBoard() {
       selected?.invoiceDate,
       selected?.processedDate,
       selected?.stampScale,
+      selected?.choixMontants,
+      selected?.previews,
     ],
   )
 

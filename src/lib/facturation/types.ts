@@ -6,7 +6,10 @@
  * navigateur. Seule donnée serveur : les nuages de mots d'imputation, agrégés
  * (compteurs de tokens) dans Supabase — ni PDF ni texte de facture n'y sont stockés.
  */
-import type { ZoneMontant } from '#/lib/facturation/zonesMontants.ts'
+import type {
+  Surlignage,
+  ZoneMontant,
+} from '#/lib/facturation/zonesMontants.ts'
 
 /** Une ligne du référentiel = un COUPLE (code analytique + compte comptable).
  * Un même `code` peut porter PLUSIEURS comptes → plusieurs BudgetLine partagent le
@@ -148,6 +151,10 @@ export interface StampData {
   processedDate: string
   /** Facteur d'échelle du cartouche (1 = taille par défaut). */
   scale: number
+  /** Couleur de surligneur de chaque imputation (ligne du tampon). */
+  couleurs?: Record<string, string>
+  /** Montants surlignés sur la facture, gardés dans le PDF tamponné. */
+  surlignages?: Surlignage[]
 }
 
 /**
