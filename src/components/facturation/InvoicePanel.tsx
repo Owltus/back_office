@@ -47,6 +47,7 @@ import { canLearn } from '#/lib/facturation/detect.ts'
 import {
   deleteLearnedDoc,
   learnInvoiceDocument,
+  chiffrerLearnedDoc,
   nommerLearnedDoc,
   unlearnClouds,
   unlearnIssuer,
@@ -76,6 +77,7 @@ import {
   estAddition,
   formatMontant,
   lireMontant,
+  montantsDes,
 } from '#/lib/facturation/montant.ts'
 import {
   couleurImputation,
@@ -625,6 +627,11 @@ export function InvoicePanel({
               )
             }
             onPatch({ learned: true, learnedCodes, learnedIssuer })
+            // Montant HT de chaque imputation, pour l'historique (absent = rien saisi).
+            const { parCode: montantsAppris, nb: nbMontants } = montantsDes(
+              learnedCodes,
+              record.montants,
+            )
             const entry: JournalEntry = {
               hash: record.hash,
               issuerKey: learnedIssuer,
@@ -634,6 +641,7 @@ export function InvoicePanel({
               method: record.method ?? 'native',
               learnedAt: record.processedDate,
               nomFichier: record.fileName || null,
+              montants: montantsAppris,
             }
             queryClient.setQueryData<{ entries: JournalEntry[] }>(
               facturationKeys.journal(),
@@ -643,6 +651,10 @@ export function InvoicePanel({
             // Best-effort : sans lui, l'historique montre la date à la place.
             if (record.fileName)
               nommerLearnedDoc(record.hash, record.fileName).catch(
+                (err: unknown) => log.warn('facturation', err),
+              )
+            if (nbMontants > 0)
+              chiffrerLearnedDoc(record.hash, montantsAppris).catch(
                 (err: unknown) => log.warn('facturation', err),
               )
           }

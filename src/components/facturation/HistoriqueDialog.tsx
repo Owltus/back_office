@@ -29,11 +29,12 @@ import { log } from '#/lib/log.ts'
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
 import { budgetLabel, compteLabel } from '#/lib/facturation/budgetRegistry.ts'
 import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
+import { formatMontant } from '#/lib/facturation/montant.ts'
 import { doublonsEmetteurs } from '#/lib/facturation/issuers.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
 
 /*
- * Historique des factures apprises. Chaque tampon écrit une entrée au journal
+ * Historique des factures (apprises). Chaque tampon écrit une entrée au journal
  * (facturation_learned_docs) : empreinte du PDF, clé émetteur, couples (code + compte), date
  * et nom du fichier (depuis le 2026-12-07). Ordre chronologique, plus récentes d'abord,
  * séparées par mois (demande utilisateur du 2026-12-07 : plus de regroupement par
@@ -143,13 +144,11 @@ export function HistoriqueDialog({
       <DialogContent className="flex max-h-[85vh] max-w-[48rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-[48rem]">
         <DialogHeader className="border-b border-border px-4 py-3">
           <DialogTitle className="text-base">
-            Historique des factures apprises
+            Historique des factures
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {total > 1
-              ? `${total} factures apprises`
-              : `${total} facture apprise`}
-            , de la plus récente à la plus ancienne.{' '}
+            {total > 1 ? `${total} factures` : `${total} facture`}, de la plus
+            récente à la plus ancienne.{' '}
             {canManage
               ? 'Clic droit sur une facture pour la corriger.'
               : 'Lecture seule.'}
@@ -221,6 +220,7 @@ export function HistoriqueDialog({
                   <span className="h-px flex-1 bg-primary/20" />
                 </div>
                 {m.entries.map((e) => {
+                  const totalFacture = totalDe(e)
                   const carte = (
                     <article
                       className={
@@ -230,26 +230,32 @@ export function HistoriqueDialog({
                           : '')
                       }
                     >
-                      {/* En-tête : la facture (fichier), son émetteur, sa date. */}
-                      <header className="flex items-start justify-between gap-3 px-4 py-2.5">
+                      {/* En-tête : l'émetteur d'abord, le fichier en petit ; à droite
+                          la date et le total (seulement s'il est connu). */}
+                      <header className="flex items-start justify-between gap-4 px-4 py-3">
                         <div className="min-w-0">
-                          <h4 className="truncate text-sm font-medium text-foreground">
-                            {e.nomFichier ?? displayOf(e.issuerKey ?? '')}
+                          <h4 className="truncate text-base font-semibold text-foreground">
+                            {displayOf(e.issuerKey ?? '')}
                           </h4>
-                          {/* Sans nom de fichier (factures d'avant le 07/12), le titre est
-                              l'émetteur : la date est déjà à droite. */}
                           {e.nomFichier && (
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              {displayOf(e.issuerKey ?? '')}
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
+                              {e.nomFichier}
                             </p>
                           )}
                         </div>
-                        <span className="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">
-                          {dateCourte(e.learnedAt)}
-                        </span>
+                        <div className="shrink-0 text-right">
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            {dateCourte(e.learnedAt)}
+                          </p>
+                          {totalFacture !== null && (
+                            <p className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
+                              {formatMontant(totalFacture)}
+                            </p>
+                          )}
+                        </div>
                       </header>
-                      {/* Une ligne par imputation : code, libellé et nom du compte,
-                          numéro du compte. */}
+                      {/* Une ligne par imputation : le code et son libellé, le compte
+                          dessous ; le montant à droite s'il est connu. */}
                       {e.codes.length === 0 ? (
                         <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
                           Aucune imputation
@@ -258,27 +264,35 @@ export function HistoriqueDialog({
                         <ul className="divide-y divide-border border-t border-border">
                           {e.codes.map((c) => {
                             const compte = e.comptes?.[c] ?? ''
+                            const montant = e.montants?.[c]
                             return (
                               <li
                                 key={c}
-                                className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-x-3 px-4 py-2.5"
+                                className="flex items-center justify-between gap-4 px-4 py-2.5"
                               >
-                                <span className="font-mono text-xs text-muted-foreground select-all">
-                                  {c}
-                                </span>
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm text-foreground/90">
+                                <div className="grid min-w-0 grid-cols-[7rem_1fr] gap-x-3 gap-y-0.5">
+                                  <span className="font-mono text-xs leading-5 text-muted-foreground select-all">
+                                    {c}
+                                  </span>
+                                  <span className="truncate text-sm leading-5 text-foreground/90">
                                     {budgetLabel(c)}
-                                  </p>
+                                  </span>
                                   {compte && (
-                                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                      {nomDuCompte(compte)}
-                                    </p>
+                                    <>
+                                      <span className="font-mono text-xs leading-5 text-muted-foreground tabular-nums select-all">
+                                        {compte}
+                                      </span>
+                                      <span className="truncate text-xs leading-5 text-muted-foreground">
+                                        {nomDuCompte(compte)}
+                                      </span>
+                                    </>
                                   )}
                                 </div>
-                                <span className="font-mono text-xs text-muted-foreground tabular-nums select-all">
-                                  {compte}
-                                </span>
+                                {montant !== undefined && (
+                                  <span className="shrink-0 text-sm text-foreground tabular-nums">
+                                    {formatMontant(montant)}
+                                  </span>
+                                )}
                               </li>
                             )
                           })}
@@ -368,4 +382,13 @@ function dateCourte(iso: string): string {
 function nomDuCompte(compte: string): string {
   const libelle = compteLabel(compte)
   return libelle && libelle !== compte ? nomEtPrecision(libelle).nom : compte
+}
+
+/** Total HT d'une facture (ses imputations actuelles), ou null si aucun montant connu. */
+function totalDe(e: JournalEntry): number | null {
+  const connus = e.codes
+    .map((c) => e.montants?.[c])
+    .filter((n): n is number => typeof n === 'number')
+  if (connus.length === 0) return null
+  return Math.round(connus.reduce((a, b) => a + b, 0) * 100) / 100
 }

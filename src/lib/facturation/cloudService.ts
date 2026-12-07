@@ -476,11 +476,12 @@ export async function fetchJournal(): Promise<{ entries: JournalEntry[] }> {
     method: string
     created_at: string
     nom_fichier: string | null
+    montants: Record<string, number> | null
   }>((from, to) =>
     supabase
       .from(JOURNAL_TABLE)
       .select(
-        'hash, issuer, codes, deltas, comptes, method, created_at, nom_fichier',
+        'hash, issuer, codes, deltas, comptes, method, created_at, nom_fichier, montants',
       )
       .order('hash', { ascending: true })
       .range(from, to),
@@ -494,6 +495,7 @@ export async function fetchJournal(): Promise<{ entries: JournalEntry[] }> {
     method: r.method === 'ocr' ? 'ocr' : 'native',
     learnedAt: r.created_at,
     nomFichier: r.nom_fichier,
+    montants: r.montants ?? undefined,
   }))
   return { entries }
 }
@@ -599,6 +601,18 @@ export async function nommerLearnedDoc(
   const { error } = await supabase.rpc('facturation_learned_docs_nommer', {
     p_hash: hash,
     p_nom: nom,
+  })
+  if (error) throw error
+}
+
+/** Pose le montant HT de chaque imputation d'une facture apprise (une seule fois). */
+export async function chiffrerLearnedDoc(
+  hash: string,
+  montants: Record<string, number>,
+): Promise<void> {
+  const { error } = await supabase.rpc('facturation_learned_docs_chiffrer', {
+    p_hash: hash,
+    p_montants: montants,
   })
   if (error) throw error
 }
