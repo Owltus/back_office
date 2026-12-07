@@ -3,6 +3,7 @@ import { useStore } from '@tanstack/react-store'
 import { toIsoDate } from '#/lib/shared/dates.ts'
 import {
   AlertTriangle,
+  BookOpen,
   FileText,
   FileUp,
   History,
@@ -26,6 +27,7 @@ import {
   InvoicePanel,
 } from '#/components/facturation/InvoicePanel.tsx'
 import { HistoriqueDialog } from '#/components/facturation/HistoriqueDialog.tsx'
+import { BibliothequeDialog } from '#/components/facturation/BibliothequeDialog.tsx'
 import { InvoiceNotices } from '#/components/facturation/InvoiceNotices.tsx'
 import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
@@ -255,6 +257,7 @@ export function FacturationBoard() {
   }, [permsResolved, canManage])
   const [dragging, setDragging] = useState(false)
   const [histOpen, setHistOpen] = useState(false)
+  const [biblioOpen, setBiblioOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Lectures Supabase (nuages appris + émetteurs), en cache et dégradation gracieuse
@@ -474,14 +477,24 @@ export function FacturationBoard() {
               ci-dessus sert déjà à ajouter). */}
           <TooltipProvider delayDuration={300}>
             {records.length === 0 ? (
-              <Button
-                variant="outline"
-                onClick={() => setHistOpen(true)}
-                className="shrink-0"
-              >
-                <History className="size-4" />
-                Historique
-              </Button>
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setHistOpen(true)}
+                  className="flex-1"
+                >
+                  <History className="size-4" />
+                  Historique
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setBiblioOpen(true)}
+                  className="flex-1"
+                >
+                  <BookOpen className="size-4" />
+                  Bibliothèque
+                </Button>
+              </div>
             ) : (
               <div className="flex shrink-0 items-stretch gap-px overflow-hidden rounded-lg bg-border">
                 <Button
@@ -519,6 +532,20 @@ export function FacturationBoard() {
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Historique</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      onClick={() => setBiblioOpen(true)}
+                      className="rounded-none hover:bg-slate-700"
+                      aria-label="Bibliothèque des imputations"
+                    >
+                      <BookOpen className="size-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Bibliothèque des imputations</TooltipContent>
                 </Tooltip>
               </div>
             )}
@@ -581,6 +608,7 @@ export function FacturationBoard() {
       </div>
 
       <HistoriqueDialog open={histOpen} onOpenChange={setHistOpen} />
+      <BibliothequeDialog open={biblioOpen} onOpenChange={setBiblioOpen} />
     </PageContainer>
   )
 }
