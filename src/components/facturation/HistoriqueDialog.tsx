@@ -28,18 +28,17 @@ import { messageErreur } from '#/lib/facturation/erreurs.ts'
 import { log } from '#/lib/log.ts'
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
 import { budgetLabel, compteLabel } from '#/lib/facturation/budgetRegistry.ts'
-import {
-  formatImputation,
-  formatImputationLabel,
-} from '#/lib/facturation/imputationFormat.ts'
+import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import { doublonsEmetteurs } from '#/lib/facturation/issuers.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
 
 /*
  * Historique des factures apprises. Chaque tampon écrit une entrée au journal
  * (facturation_learned_docs) : empreinte du PDF, clé émetteur, couples (code + compte), date
- * et nom du fichier (depuis le 2026-12-07). On regroupe par émetteur, entrées les plus
- * récentes d'abord. Avec la gestion de la facturation, un CLIC DROIT sur une facture la
+ * et nom du fichier (depuis le 2026-12-07). Ordre chronologique, plus récentes d'abord,
+ * séparées par mois (demande utilisateur du 2026-12-07 : plus de regroupement par
+ * émetteur) ; chaque facture est une carte, ses imputations une ligne chacune (code,
+ * libellé, nom et numéro du compte), comme la bibliothèque. Avec la gestion de la facturation, un CLIC DROIT sur une facture la
  * corrige (demande utilisateur du 2026-12-07) : changer l'émetteur, changer les
  * imputations (`CorrectionFactureDialog`), ou la retirer de l'historique (désapprentissage
  * exact, comme « Contrôle des imputations »). Les libellés se dérivent du référentiel
@@ -114,27 +113,18 @@ export function HistoriqueDialog({
       key === '' ? 'Sans émetteur' : (m.get(key) ?? key)
   }, [issuers])
 
-  // Regroupement par émetteur (clé null -> bucket « sans émetteur »), entrées récentes d'abord ;
-  // les groupes sont classés par leur entrée la plus récente.
-  const groups = useMemo(() => {
-    const byIssuer = new Map<string, JournalEntry[]>()
-    for (const e of journal.entries) {
-      const key = e.issuerKey ?? ''
-      const arr = byIssuer.get(key) ?? []
-      arr.push(e)
-      byIssuer.set(key, arr)
-    }
-    const out = [...byIssuer.entries()].map(([key, entries]) => ({
-      key,
-      entries: [...entries].sort((a, b) =>
-        b.learnedAt.localeCompare(a.learnedAt),
-      ),
-    }))
-    out.sort((a, b) =>
-      (b.entries[0]?.learnedAt ?? '').localeCompare(
-        a.entries[0]?.learnedAt ?? '',
-      ),
+  // Ordre chronologique (plus récentes d'abord), séparé par mois.
+  const mois = useMemo(() => {
+    const tri = [...journal.entries].sort((a, b) =>
+      b.learnedAt.localeCompare(a.learnedAt),
     )
+    const out: { cle: string; nom: string; entries: JournalEntry[] }[] = []
+    for (const e of tri) {
+      const nom = nomDuMois(e.learnedAt)
+      const dernier = out.at(-1)
+      if (dernier?.nom === nom) dernier.entries.push(e)
+      else out.push({ cle: `${nom}-${out.length}`, nom, entries: [e] })
+    }
     return out
   }, [journal])
 
@@ -150,14 +140,16 @@ export function HistoriqueDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85vh] max-w-[42rem] flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className="flex max-h-[85vh] max-w-[48rem] flex-col gap-0 overflow-hidden p-0 sm:max-w-[48rem]">
         <DialogHeader className="border-b border-border px-4 py-3">
           <DialogTitle className="text-base">
             Historique des factures apprises
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {total} facture{total > 1 ? 's' : ''} apprise{total > 1 ? 's' : ''},
-            regroupée{total > 1 ? 's' : ''} par émetteur.{' '}
+            {total > 1
+              ? `${total} factures apprises`
+              : `${total} facture apprise`}
+            , de la plus récente à la plus ancienne.{' '}
             {canManage
               ? 'Clic droit sur une facture pour la corriger.'
               : 'Lecture seule.'}
@@ -196,7 +188,7 @@ export function HistoriqueDialog({
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-5 py-4 [scrollbar-gutter:stable]">
           {chargement.journal || chargement.issuers ? (
             /* ⚠ Cette zone affirmait « Aucune facture apprise pour l'instant »
                tant que le journal n'était pas revenu. Un squelette de groupes
@@ -212,108 +204,121 @@ export function HistoriqueDialog({
                 </section>
               ))}
             </div>
-          ) : groups.length === 0 ? (
+          ) : mois.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground">
               <History className="size-8 opacity-60" />
               Aucune facture apprise pour l’instant. Tamponnez une facture pour
               l’enregistrer ici.
             </div>
           ) : (
-            groups.map((g) => (
-              <section key={g.key} className="flex flex-col gap-2">
-                <h2 className="text-sm font-semibold text-foreground">
-                  {displayOf(g.key)}{' '}
-                  <span className="tabular-nums text-muted-foreground">
-                    · {g.entries.length}
+            mois.map((m) => (
+              <section key={m.cle} className="flex flex-col gap-3">
+                <div className="flex items-center gap-2 py-1">
+                  <span className="h-px flex-1 bg-primary/20" />
+                  <span className="text-[11px] font-semibold tracking-[0.12em] text-primary/80 uppercase">
+                    {m.nom}
                   </span>
-                </h2>
-                <div className="flex flex-col gap-2">
-                  {g.entries.map((e) => {
-                    const carte = (
-                      <div
-                        className={
-                          'rounded-lg border border-border bg-card px-3 py-2' +
-                          (canManage
-                            ? ' data-[state=open]:ring-2 data-[state=open]:ring-ring'
-                            : '')
-                        }
-                      >
-                        <p className="mb-0.5 truncate text-xs text-muted-foreground">
-                          {libelleFacture(e)}
-                        </p>
-                        <div className="flex items-start justify-between gap-3">
-                          {/* Lecture HUMAINE : « poste · nom du compte » (numéro consultable
-                            au survol, cf. ligne mono ci-dessous pour le comptable). */}
-                          <p className="min-w-0 flex-1 text-sm text-foreground">
-                            {e.codes.length > 0
-                              ? e.codes
-                                  .map((c) =>
-                                    formatImputationLabel(
-                                      budgetLabel(c),
-                                      e.comptes?.[c] ?? '',
-                                      compteLabel,
-                                    ),
-                                  )
-                                  .join(', ')
-                              : 'Aucune imputation'}
-                          </p>
-                          {/* Date à droite seulement quand le libellé est le nom du
-                              fichier (sinon il la porte déjà). */}
+                  <span className="h-px flex-1 bg-primary/20" />
+                </div>
+                {m.entries.map((e) => {
+                  const carte = (
+                    <article
+                      className={
+                        'overflow-hidden rounded-lg border border-border bg-card' +
+                        (canManage
+                          ? ' data-[state=open]:ring-2 data-[state=open]:ring-ring'
+                          : '')
+                      }
+                    >
+                      {/* En-tête : la facture (fichier), son émetteur, sa date. */}
+                      <header className="flex items-start justify-between gap-3 px-4 py-2.5">
+                        <div className="min-w-0">
+                          <h4 className="truncate text-sm font-medium text-foreground">
+                            {e.nomFichier ?? displayOf(e.issuerKey ?? '')}
+                          </h4>
+                          {/* Sans nom de fichier (factures d'avant le 07/12), le titre est
+                              l'émetteur : la date est déjà à droite. */}
                           {e.nomFichier && (
-                            <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
-                              {new Date(e.learnedAt).toLocaleDateString(
-                                'fr-FR',
-                                { timeZone: 'Europe/Paris' },
-                              )}
-                            </span>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {displayOf(e.issuerKey ?? '')}
+                            </p>
                           )}
                         </div>
-                        {/* Détail TECHNIQUE (code + numéro) pour le comptable. */}
-                        {e.codes.length > 0 && (
-                          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                            {e.codes
-                              .map((c) =>
-                                formatImputation(c, e.comptes?.[c] ?? ''),
-                              )
-                              .join(', ')}
-                          </p>
-                        )}
-                      </div>
-                    )
-                    if (!canManage) return <div key={e.hash}>{carte}</div>
-                    return (
-                      <ContextMenu key={e.hash}>
-                        <ContextMenuTrigger asChild>{carte}</ContextMenuTrigger>
-                        <ContextMenuContent className="w-60">
-                          <ContextMenuItem
-                            onSelect={() =>
-                              setCorrection({ entree: e, imputations: false })
-                            }
-                          >
-                            <Building2 />
-                            Changer l’émetteur…
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onSelect={() =>
-                              setCorrection({ entree: e, imputations: true })
-                            }
-                          >
-                            <ListChecks />
-                            Changer les imputations…
-                          </ContextMenuItem>
-                          <ContextMenuSeparator />
-                          <ContextMenuItem
-                            variant="destructive"
-                            onSelect={() => void retirer(e)}
-                          >
-                            <Trash2 />
-                            Retirer de l’historique…
-                          </ContextMenuItem>
-                        </ContextMenuContent>
-                      </ContextMenu>
-                    )
-                  })}
-                </div>
+                        <span className="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums">
+                          {dateCourte(e.learnedAt)}
+                        </span>
+                      </header>
+                      {/* Une ligne par imputation : code, libellé et nom du compte,
+                          numéro du compte. */}
+                      {e.codes.length === 0 ? (
+                        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+                          Aucune imputation
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-border border-t border-border">
+                          {e.codes.map((c) => {
+                            const compte = e.comptes?.[c] ?? ''
+                            return (
+                              <li
+                                key={c}
+                                className="grid grid-cols-[7.5rem_1fr_auto] items-center gap-x-3 px-4 py-2.5"
+                              >
+                                <span className="font-mono text-xs text-muted-foreground select-all">
+                                  {c}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm text-foreground/90">
+                                    {budgetLabel(c)}
+                                  </p>
+                                  {compte && (
+                                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                      {nomDuCompte(compte)}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="font-mono text-xs text-muted-foreground tabular-nums select-all">
+                                  {compte}
+                                </span>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      )}
+                    </article>
+                  )
+                  if (!canManage) return <div key={e.hash}>{carte}</div>
+                  return (
+                    <ContextMenu key={e.hash}>
+                      <ContextMenuTrigger asChild>{carte}</ContextMenuTrigger>
+                      <ContextMenuContent className="w-60">
+                        <ContextMenuItem
+                          onSelect={() =>
+                            setCorrection({ entree: e, imputations: false })
+                          }
+                        >
+                          <Building2 />
+                          Changer l’émetteur…
+                        </ContextMenuItem>
+                        <ContextMenuItem
+                          onSelect={() =>
+                            setCorrection({ entree: e, imputations: true })
+                          }
+                        >
+                          <ListChecks />
+                          Changer les imputations…
+                        </ContextMenuItem>
+                        <ContextMenuSeparator />
+                        <ContextMenuItem
+                          variant="destructive"
+                          onSelect={() => void retirer(e)}
+                        >
+                          <Trash2 />
+                          Retirer de l’historique…
+                        </ContextMenuItem>
+                      </ContextMenuContent>
+                    </ContextMenu>
+                  )
+                })}
               </section>
             ))
           )}
@@ -329,4 +334,38 @@ export function HistoriqueDialog({
       />
     </Dialog>
   )
+}
+
+/** « Décembre 2026 », heure de Paris. */
+function nomDuMois(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return 'Date inconnue'
+  return d.toLocaleDateString('fr-FR', {
+    timeZone: 'Europe/Paris',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+/** « 07/12 à 14:32 », heure de Paris. */
+function dateCourte(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const jour = d.toLocaleDateString('fr-FR', {
+    timeZone: 'Europe/Paris',
+    day: '2-digit',
+    month: '2-digit',
+  })
+  const heure = d.toLocaleTimeString('fr-FR', {
+    timeZone: 'Europe/Paris',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${jour} à ${heure}`
+}
+
+/** Nom seul d'un compte, sans la précision entre parenthèses ; le numéro à défaut. */
+function nomDuCompte(compte: string): string {
+  const libelle = compteLabel(compte)
+  return libelle && libelle !== compte ? nomEtPrecision(libelle).nom : compte
 }
