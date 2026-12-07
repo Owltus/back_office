@@ -40,7 +40,10 @@ import {
   compteLabel,
   comptesForCode,
 } from '#/lib/facturation/budgetRegistry.ts'
-import { formatSection } from '#/lib/facturation/imputationFormat.ts'
+import {
+  formatSection,
+  nomEtPrecision,
+} from '#/lib/facturation/imputationFormat.ts'
 import { plausibleFamilies } from '#/lib/facturation/issuerFamilies.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
@@ -177,36 +180,6 @@ function ImputationList({
                     </span>
                   )}
                 </span>
-                {/* Compte du couple : Select si plusieurs comptes, sinon le compte affiché.
-                    Affiché par son NOM humain (dictionnaire) ; le numéro reste pour le tampon. */}
-                {comptesList.length > 1 ? (
-                  <Select
-                    value={comptes[code] ?? ''}
-                    onValueChange={(v) => onCompteChange(code, v)}
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      className="mt-0.5 h-7 w-full text-xs"
-                    >
-                      <SelectValue placeholder="Choisir un compte" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {comptesList.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {compteAvecNumero(c)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : comptesList.length === 1 ? (
-                  <span className="text-[11px] text-muted-foreground/70">
-                    {compteAvecNumero(comptes[code] || comptesList[0])}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-muted-foreground/50 italic">
-                    pas de compte
-                  </span>
-                )}
               </div>
 
               <div className="shrink-0 text-right">
@@ -251,6 +224,36 @@ function ImputationList({
               </div>
             </div>
 
+            {/* Compte du couple, sur TOUTE la largeur de la carte (comme le montant) :
+                liste si plusieurs comptes, sinon le compte affiché. Numéro puis nom. */}
+            {comptesList.length > 1 ? (
+              <Select
+                value={comptes[code] ?? ''}
+                onValueChange={(v) => onCompteChange(code, v)}
+              >
+                <SelectTrigger size="sm" className="h-7 w-full text-xs">
+                  <SelectValue placeholder="Choisir un compte">
+                    {comptes[code] ? compteAvecNumero(comptes[code]) : null}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  {comptesList.map((c) => (
+                    <SelectItem key={c} value={c} className="py-1.5">
+                      <CompteEnLignes compte={c} />
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : comptesList.length === 1 ? (
+              <span className="text-[11px] text-muted-foreground/70">
+                {compteAvecNumero(comptes[code] || comptesList[0])}
+              </span>
+            ) : (
+              <span className="text-[11px] text-muted-foreground/50 italic">
+                pas de compte
+              </span>
+            )}
+
             <ChampMontant
               code={code}
               saisie={montants[code] ?? ''}
@@ -277,6 +280,23 @@ function ImputationList({
 function compteAvecNumero(compte: string): string {
   const nom = compteLabel(compte)
   return nom && nom !== compte ? `${compte} · ${nom}` : compte
+}
+
+/** Un compte dans la liste de choix, en trois lignes : numéro, nom, précision. */
+function CompteEnLignes({ compte }: { compte: string }) {
+  const libelle = compteLabel(compte)
+  const { nom, precision } = nomEtPrecision(libelle === compte ? '' : libelle)
+  return (
+    <span className="flex flex-col items-start gap-0.5 text-left">
+      <span className="font-mono text-[11px] text-muted-foreground">
+        {compte}
+      </span>
+      {nom && <span className="text-xs text-foreground">{nom}</span>}
+      {precision && (
+        <span className="text-[11px] text-muted-foreground">{precision}</span>
+      )}
+    </span>
+  )
 }
 
 /** Montant HT d'une imputation : un montant ou l'addition des lignes de la facture

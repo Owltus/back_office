@@ -57,3 +57,15 @@ export function formatSection(section: string): string {
   if (!s || s !== s.toUpperCase()) return s
   return s.charAt(0) + s.slice(1).toLowerCase()
 }
+
+/** Nom d'un compte coupé en deux : le nom, puis la précision entre parenthèses
+ *  qui le termine (« Maintenance des équipements (ascenseurs, cuisine) »). */
+export function nomEtPrecision(libelle: string): {
+  nom: string
+  precision: string
+} {
+  const m = /^(.*\S)\s*\(([^()]*)\)\s*$/.exec(libelle.trim())
+  return m
+    ? { nom: m[1], precision: m[2].trim() }
+    : { nom: libelle.trim(), precision: '' }
+}
