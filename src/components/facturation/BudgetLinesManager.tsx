@@ -503,8 +503,8 @@ export function BudgetLinesManager({
                                       (countByCode.get(l.code) ?? 0) <= 1
                                     return (
                                       <li key={key}>
-                                        <div className="group grid grid-cols-[6.5rem_1fr_auto] items-start gap-x-3 px-4 py-2.5 transition-colors hover:bg-secondary/40">
-                                          <span className="pt-px font-mono text-xs text-muted-foreground tabular-nums select-all">
+                                        <div className="group grid grid-cols-[6.5rem_1fr_auto] items-center gap-x-3 px-4 py-2.5 transition-colors hover:bg-secondary/40">
+                                          <span className="font-mono text-xs text-muted-foreground tabular-nums select-all">
                                             {numero || 'sans compte'}
                                           </span>
                                           <div className="min-w-0">
@@ -523,7 +523,7 @@ export function BudgetLinesManager({
                                           </div>
                                           {/* Actions au survol de la ligne (au clavier aussi ;
                                               toujours au doigt, qui n'a pas de survol). */}
-                                          <div className="-my-1 flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+                                          <div className="flex items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
                                             <Tooltip>
                                               <TooltipTrigger asChild>
                                                 <button
