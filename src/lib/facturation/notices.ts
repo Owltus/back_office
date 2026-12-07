@@ -28,7 +28,13 @@ export interface Notice {
 /** Messages à afficher pour une facture, le plus important d'abord. En pratique un seul. */
 export function invoiceNotices(record: InvoiceRecord): Notice[] {
   if (record.status === 'processing')
-    return [{ id: 'processing', tone: 'info', text: 'Lecture de la facture en cours.' }]
+    return [
+      {
+        id: 'processing',
+        tone: 'info',
+        text: 'Lecture de la facture en cours.',
+      },
+    ]
 
   if (record.status === 'error')
     return [
@@ -42,6 +48,25 @@ export function invoiceNotices(record: InvoiceRecord): Notice[] {
   if (record.learned)
     return [
       { id: 'learned', tone: 'ok', text: 'Facture tamponnée et téléchargée.' },
+    ]
+
+  // L'émetteur d'abord : le tampon ne part pas sans lui (même ordre que
+  // `raisonBlocageTampon`, lib/facturation/atelier.ts).
+  if (!record.supplierName.trim())
+    return [
+      {
+        id: 'no-issuer',
+        tone: 'warn',
+        text: "Indiquez l'émetteur de la facture pour pouvoir tamponner.",
+      },
+    ]
+  if (!canLearn(record.supplierName, record.siren))
+    return [
+      {
+        id: 'issuer-court',
+        tone: 'warn',
+        text: "Le nom de l'émetteur est trop court pour pouvoir tamponner.",
+      },
     ]
 
   if (record.codes.length === 0)
@@ -82,7 +107,8 @@ export function invoiceNotices(record: InvoiceRecord): Notice[] {
   const d = record.detection
   if (d?.familyReady && d.familyPrior) {
     const improbable = record.codes.some(
-      (c) => familyTier(d.familyPrior!, budgetCategory(c), true) === 'improbable',
+      (c) =>
+        familyTier(d.familyPrior!, budgetCategory(c), true) === 'improbable',
     )
     if (improbable)
       return [
@@ -94,21 +120,12 @@ export function invoiceNotices(record: InvoiceRecord): Notice[] {
       ]
   }
 
-  // Facture prête : on dit ce que le tampon va retenir, ou ce qui manque pour qu'il retienne.
-  if (canLearn(record.supplierName, record.siren))
-    return [
-      {
-        id: 'will-learn',
-        tone: 'ok',
-        text: `L'imputation sera mémorisée pour ${record.supplierName.trim()}.`,
-      },
-    ]
-
+  // Facture prête : on dit ce que le tampon va retenir.
   return [
     {
-      id: 'no-issuer',
-      tone: 'warn',
-      text: "Renseignez le nom de l'émetteur pour que l'imputation soit mémorisée.",
+      id: 'will-learn',
+      tone: 'ok',
+      text: `L'imputation sera mémorisée pour ${record.supplierName.trim()}.`,
     },
   ]
 }

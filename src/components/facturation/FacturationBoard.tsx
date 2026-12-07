@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 
 import { useAuth } from '#/components/auth/AuthContext.tsx'
+import { useConfirm } from '#/components/shared/ConfirmDialog.tsx'
 import { PageContainer } from '#/components/shared/PageContainer.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import {
@@ -75,6 +76,10 @@ import {
 } from '#/lib/facturation/issuerFamilies.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
 import { createLimiter } from '#/lib/facturation/limiter.ts'
+import {
+  resteATamponner,
+  suivanteATamponner,
+} from '#/lib/facturation/atelier.ts'
 import {
   addInvoices,
   clearFacturation,
@@ -258,6 +263,30 @@ export function FacturationBoard() {
   const [histOpen, setHistOpen] = useState(false)
   const [biblioOpen, setBiblioOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const { confirm, confirmDialog } = useConfirm()
+
+  // Factures lues mais pas encore tamponnées : un rechargement de l'onglet les
+  // perdrait (elles ne vivent qu'en mémoire). Le navigateur demande alors confirmation.
+  const aTamponner = records.filter(resteATamponner).length
+  useEffect(() => {
+    if (aTamponner === 0) return
+    const avant = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', avant)
+    return () => window.removeEventListener('beforeunload', avant)
+  }, [aTamponner])
+
+  async function toutEffacer() {
+    if (aTamponner > 0) {
+      const ok = await confirm({
+        title: 'Retirer toutes les factures ?',
+        description: `${aTamponner} facture${aTamponner > 1 ? 's ne sont' : " n'est"} pas encore tamponnée${aTamponner > 1 ? 's' : ''}. Elles seront retirées de la file.`,
+        confirmLabel: 'Tout retirer',
+        destructive: true,
+      })
+      if (!ok) return
+    }
+    clearFacturation()
+  }
 
   // Lectures Supabase (nuages appris + émetteurs), en cache et dégradation gracieuse
   // (voir useFacturationModel). Le pool de scoring fusionne la graine avec l'appris.
@@ -464,13 +493,20 @@ export function FacturationBoard() {
               </div>
             )
           ) : (
-            <InvoiceList
-              records={records}
-              selectedId={selectedId}
-              onSelect={selectInvoice}
-              onRemove={removeInvoice}
-              className="min-h-0 flex-1 flex-col overflow-y-auto"
-            />
+            <>
+              <p className="shrink-0 px-1 text-xs text-muted-foreground">
+                {aTamponner === 0
+                  ? `${records.length} facture${records.length > 1 ? 's' : ''}, toutes tamponnées`
+                  : `${aTamponner} à tamponner sur ${records.length}`}
+              </p>
+              <InvoiceList
+                records={records}
+                selectedId={selectedId}
+                onSelect={selectInvoice}
+                onRemove={removeInvoice}
+                className="min-h-0 flex-1 flex-col overflow-y-auto"
+              />
+            </>
           )}
 
           {/* Actions groupées : « Ajouter » en bouton prioritaire, les fonctions secondaires en
@@ -511,14 +547,14 @@ export function FacturationBoard() {
                     <Button
                       variant="secondary"
                       size="icon"
-                      onClick={clearFacturation}
+                      onClick={() => void toutEffacer()}
                       className="rounded-none hover:bg-slate-700"
-                      aria-label="Tout effacer"
+                      aria-label="Vider la file"
                     >
                       <Trash2 className="size-4" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Tout effacer</TooltipContent>
+                  <TooltipContent>Vider la file</TooltipContent>
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -600,6 +636,13 @@ export function FacturationBoard() {
                 issuers={issuers}
                 issuerMemory={issuerMemory}
                 anomalyCount={anomalyCount}
+                onStamped={() => {
+                  const id = suivanteATamponner(
+                    facturationStore.state.records,
+                    selected.id,
+                  )
+                  if (id) selectInvoice(id)
+                }}
               />
             ) : (
               <EmptyImputation />
@@ -610,6 +653,7 @@ export function FacturationBoard() {
 
       <HistoriqueDialog open={histOpen} onOpenChange={setHistOpen} />
       <BibliothequeDialog open={biblioOpen} onOpenChange={setBiblioOpen} />
+      {confirmDialog}
     </PageContainer>
   )
 }

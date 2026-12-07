@@ -3,7 +3,11 @@ import fc from 'fast-check'
 
 import { invoiceNotices } from '#/lib/facturation/notices.ts'
 import { setBudgetLines } from '#/lib/facturation/budgetRegistry.ts'
-import type { BudgetLine, Detection, InvoiceRecord } from '#/lib/facturation/types.ts'
+import type {
+  BudgetLine,
+  Detection,
+  InvoiceRecord,
+} from '#/lib/facturation/types.ts'
 
 /*
  * `invoiceNotices` (src/lib/facturation/notices.ts) n'avait AUCUN test. Couvre chaque branche
@@ -73,7 +77,11 @@ describe('invoiceNotices — chaque branche', () => {
   it('facture en lecture → notice « processing » (info)', () => {
     const notices = invoiceNotices(baseRecord({ status: 'processing' }))
     expect(notices).toEqual([
-      { id: 'processing', tone: 'info', text: 'Lecture de la facture en cours.' },
+      {
+        id: 'processing',
+        tone: 'info',
+        text: 'Lecture de la facture en cours.',
+      },
     ])
   })
 
@@ -81,13 +89,19 @@ describe('invoiceNotices — chaque branche', () => {
     const notices = invoiceNotices(
       baseRecord({ status: 'error', error: 'PDF corrompu' }),
     )
-    expect(notices).toEqual([{ id: 'error', tone: 'error', text: 'PDF corrompu' }])
+    expect(notices).toEqual([
+      { id: 'error', tone: 'error', text: 'PDF corrompu' },
+    ])
   })
 
   it('erreur de lecture sans message → texte générique de repli', () => {
     const notices = invoiceNotices(baseRecord({ status: 'error', error: null }))
     expect(notices).toEqual([
-      { id: 'error', tone: 'error', text: 'La lecture de la facture a échoué.' },
+      {
+        id: 'error',
+        tone: 'error',
+        text: 'La lecture de la facture a échoué.',
+      },
     ])
   })
 
@@ -203,8 +217,7 @@ describe('invoiceNotices — chaque branche', () => {
       {
         id: 'duplicate',
         tone: 'warn',
-        text:
-          'Cette facture a déjà été tamponnée. La tamponner à nouveau ne la réapprendra pas.',
+        text: 'Cette facture a déjà été tamponnée. La tamponner à nouveau ne la réapprendra pas.',
       },
     ])
   })
@@ -277,20 +290,20 @@ describe('invoiceNotices — chaque branche', () => {
     ])
   })
 
-  it('émetteur non mémorisable (nom trop court, pas de SIREN) → invite à le renseigner', () => {
+  it('nom trop court → le tampon est bloqué', () => {
     const notices = invoiceNotices(
       baseRecord({ codes: ['MONO01'], comptes: {}, supplierName: 'AB' }),
     )
     expect(notices).toEqual([
       {
-        id: 'no-issuer',
+        id: 'issuer-court',
         tone: 'warn',
-        text: "Renseignez le nom de l'émetteur pour que l'imputation soit mémorisée.",
+        text: "Le nom de l'émetteur est trop court pour pouvoir tamponner.",
       },
     ])
   })
 
-  it('nom vide mais SIREN présent → mémorisable quand même (clé = siren:<9 chiffres>)', () => {
+  it('nom vide, même avec un SIREN lu → le nom est demandé (2026-12-07)', () => {
     const notices = invoiceNotices(
       baseRecord({
         codes: ['MONO01'],
@@ -299,7 +312,14 @@ describe('invoiceNotices — chaque branche', () => {
         siren: '123456789',
       }),
     )
-    expect(notices[0].id).toBe('will-learn')
+    expect(notices[0].id).toBe('no-issuer')
+  })
+
+  it("l'émetteur passe avant l'imputation manquante", () => {
+    const notices = invoiceNotices(
+      baseRecord({ codes: [], comptes: {}, supplierName: '' }),
+    )
+    expect(notices[0].id).toBe('no-issuer')
   })
 })
 

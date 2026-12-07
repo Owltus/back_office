@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Ban,
-  Eraser,
   ListPlus,
   Loader2,
   Pencil,
@@ -40,7 +39,6 @@ import {
   budgetLabel,
   compteLabel,
   comptesForCode,
-  missingComptes,
 } from '#/lib/facturation/budgetRegistry.ts'
 import { formatSection } from '#/lib/facturation/imputationFormat.ts'
 import { plausibleFamilies } from '#/lib/facturation/issuerFamilies.ts'
@@ -64,6 +62,10 @@ import {
   type WordPool,
 } from '#/lib/facturation/wordpool.ts'
 import { cleEmetteur, type Issuer } from '#/lib/facturation/issuers.ts'
+import {
+  emetteurNouveau,
+  raisonBlocageTampon,
+} from '#/lib/facturation/atelier.ts'
 import {
   issuerCandidates,
   type IssuerMemory,
@@ -327,6 +329,7 @@ export function InvoicePanel({
   issuers = [],
   issuerMemory = { perIssuer: {} },
   anomalyCount = 0,
+  onStamped,
 }: {
   record: InvoiceRecord
   onPatch: (next: Partial<InvoiceRecord>) => void
@@ -335,6 +338,8 @@ export function InvoicePanel({
   /** Mémoire émetteur -> (code, compte) : alimente les candidats proposés en tête. */
   issuerMemory?: IssuerMemory
   anomalyCount?: number
+  /** Tampon posé et appris sans incident : le board passe à la facture suivante. */
+  onStamped?: () => void
 }) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [managerOpen, setManagerOpen] = useState(false)
@@ -345,12 +350,23 @@ export function InvoicePanel({
   const [undoing, setUndoing] = useState(false)
   const [banningCode, setBanningCode] = useState<string | null>(null)
   const [banWarning, setBanWarning] = useState(false)
-  const [replayUndoing, setReplayUndoing] = useState(false)
-  const [replayDone, setReplayDone] = useState(false)
-  const [showReplay, setShowReplay] = useState(false)
   const queryClient = useQueryClient()
   const { banIssuerCode } = useFacturationCuration()
   const { confirm, confirmDialog } = useConfirm()
+  // Ctrl + Entrée tamponne la facture (gros volumes au clavier). Lu par référence :
+  // le gestionnaire est redéfini à chaque rendu, l'écouteur reste le même.
+  const raccourci = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]'))
+        return
+      e.preventDefault()
+      raccourci.current?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // Présence LIVE d'un hash au journal (cache Query), à l'instant T — plus fiable que le flag
   // `record.duplicate` figé au dépôt : couvre le cas de deux dépôts du même PDF dans la séance
@@ -384,9 +400,10 @@ export function InvoicePanel({
 
   // Tamponnable seulement si au moins un code EST retenu ET aucun code multi-comptes n'a
   // été laissé sans compte (garde-fou : le tampon ne part jamais avec un compte manquant).
-  const canStamp =
-    record.codes.length > 0 &&
-    missingComptes(record.codes, record.comptes).length === 0
+  // Le tampon exige aussi un émetteur (voir lib/facturation/atelier.ts).
+  const blocage = raisonBlocageTampon(record)
+  const canStamp = blocage === null
+  const nouveau = emetteurNouveau(record, issuers)
 
   // Candidats appris pour l'émetteur courant : couples (code, compte) déjà utilisés, du plus
   // fréquent au moins fréquent. Proposition cliquable en tête, jamais une auto-validation.
@@ -415,6 +432,8 @@ export function InvoicePanel({
   }
 
   async function handleStamp() {
+    if (!canStamp || stamping) return
+    let incident = false
     setStamping(true)
     setStampError(null)
     setLearnWarning(false)
@@ -532,15 +551,20 @@ export function InvoicePanel({
         } catch {
           // Échec RPC (rôle, table, réseau) → rien appris, learned reste false (pas
           // d'undo asymétrique). On SIGNALE au lieu du silence.
+          incident = true
           setLearnWarning(true)
         }
       }
+      // Sans incident, on enchaîne : la facture suivante s'ouvre (on peut y revenir
+      // par la file pour annuler l'apprentissage). Un avertissement, lui, reste visible.
+      if (!incident) onStamped?.()
     } catch (e) {
       setStampError(e instanceof Error ? e.message : 'Tampon impossible')
     } finally {
       setStamping(false)
     }
   }
+  raccourci.current = () => void handleStamp()
 
   // Cœur du désapprentissage : retire EXACTEMENT `codes` (+ `issuerName` s'il est fourni)
   // du modèle, en rejouant en soustraction le même delta que le texte a produit à l'apprentissage
@@ -613,49 +637,6 @@ export function InvoicePanel({
       setLearnWarning(true)
     } finally {
       setUndoing(false)
-    }
-  }
-
-  // Désapprendre une facture REJOUÉE : re-déposée exprès pour effacer une erreur passée. Ici il
-  // n'existe PAS d'instantané (facture fraîche, non apprise) → on retire ce que l'état COURANT
-  // aurait appris. ⚠ Cela décrémente des compteurs PARTAGÉS : l'utilisateur doit régler l'émetteur
-  // et les codes EXACTEMENT comme lors du tamponnage fautif (sinon il érode un autre apprentissage).
-  async function handleReplayUnlearn() {
-    const issuerName = canLearn(record.supplierName, record.siren)
-      ? cleEmetteur(record.supplierName, record.siren, issuers)
-      : null
-    // Récap + confirmation : on décrémente des compteurs PARTAGÉS d'après l'état COURANT.
-    // L'utilisateur doit vérifier que codes + émetteur reproduisent le tampon fautif.
-    const ok = await confirm({
-      title: 'Désapprendre cette facture ?',
-      description: (
-        <>
-          Retire du modèle ce que cette facture apprendrait pour{' '}
-          <b>{record.codes.map((c) => budgetLabel(c)).join(', ')}</b>
-          {issuerName ? (
-            <>
-              {' '}
-              (émetteur <b>{record.supplierName.trim()}</b>)
-            </>
-          ) : null}
-          . Vérifiez que l'émetteur et les codes reproduisent EXACTEMENT le
-          tampon fautif — sinon vous effacez un autre apprentissage.
-        </>
-      ),
-      confirmLabel: 'Désapprendre',
-      destructive: true,
-    })
-    if (!ok) return
-    setReplayUndoing(true)
-    setLearnWarning(false)
-    setReplayDone(false)
-    try {
-      await unlearnInvoiceCore(record.codes, issuerName)
-      setReplayDone(true)
-    } catch {
-      setLearnWarning(true)
-    } finally {
-      setReplayUndoing(false)
     }
   }
 
@@ -739,6 +720,11 @@ export function InvoicePanel({
               <Settings2 className="size-4" />
             </Button>
           </div>
+          {nouveau && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              Nouvel émetteur : il sera créé au tampon. Vérifiez l'orthographe.
+            </p>
+          )}
           {/* Résumé directionnel : « Plutôt : … » pour un émetteur assez connu. Orientation
               douce, informative ; rien au démarrage à froid (émetteur inconnu/peu vu). */}
           {steerFamilies.length > 0 && (
@@ -910,62 +896,9 @@ export function InvoicePanel({
           )}
           Apposer le tampon & télécharger
         </Button>
-
-        {/* Correction d'une erreur PASSÉE (facture DÉJÀ tamponnée puis RE-DÉPOSÉE) : action
-            OPT-IN, masquée par défaut. REPLI seulement pour une facture apprise AVANT le journal
-            (sans entrée = non `duplicate`) : une facture journalisée se désapprend exactement
-            depuis « Contrôle des imputations → Factures apprises ». On règle l'émetteur + les
-            codes fautifs, puis on désapprend, sans re-tamponner. */}
-        {!record.learned &&
-          canStamp &&
-          !record.duplicate &&
-          (replayDone ? (
-            <p className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              <RotateCcw className="size-3.5 shrink-0" />
-              Imputation désapprise pour cet émetteur.
-            </p>
-          ) : !showReplay ? (
-            <button
-              type="button"
-              onClick={() => setShowReplay(true)}
-              className="self-center text-center text-[10px] leading-tight text-wrap whitespace-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Corriger une facture déjà tamponnée&nbsp;?
-            </button>
-          ) : (
-            <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-muted/20 px-3 py-2.5">
-              <p className="text-[11px] text-muted-foreground">
-                Réglez l'émetteur et les codes{' '}
-                <b>exactement comme le tampon fautif</b>, puis désapprenez.
-                N'utilisez ceci que pour une facture <b>déjà tamponnée</b> par
-                le passé.
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowReplay(false)}
-                  className="flex-1"
-                >
-                  Annuler
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleReplayUnlearn}
-                  disabled={replayUndoing}
-                  className="flex-1 text-destructive hover:text-destructive"
-                >
-                  {replayUndoing ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Eraser className="size-4" />
-                  )}
-                  Désapprendre
-                </Button>
-              </div>
-            </div>
-          ))}
+        <p className="-mt-1.5 text-center text-[11px] text-muted-foreground">
+          {blocage ?? 'Ctrl + Entrée'}
+        </p>
       </div>
 
       <CodePicker
