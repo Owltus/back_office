@@ -79,6 +79,7 @@ export interface JournalEntry {
   deltas: Record<string, number> // { token: increment } → rejeu exact de unlearnClouds
   method: ExtractMethod // 'native' | 'ocr' — trace la fiabilité du hash (D1)
   learnedAt: string // ISO date (record.processedDate)
+  nomFichier?: string | null // nom du PDF tamponné (depuis le 2026-12-07), sinon absent
 }
 
 /** Résultat brut de la lecture d'un PDF. */

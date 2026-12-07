@@ -114,3 +114,13 @@ export const OCR_CHAR_THRESHOLD = 24
  * en-deçà gâcherait de la netteté disponible. Une seule valeur pour les deux.
  */
 export const PREVIEW_RASTER_SCALE = 1.5
+
+/**
+ * Mots de l'IDENTITÉ de l'hôtel, présents sur TOUTES les factures reçues (adresse
+ * de facturation). Un émetteur dont le nom contient l'un d'eux n'est jamais
+ * reconnu par son NOM dans le texte : sinon il serait proposé sur chaque facture
+ * dont le vrai fournisseur est inconnu (incident du 2026-12-07 : « OKKO » appris
+ * une fois, puis prérempli partout). Il reste reconnu par son SIREN, ou saisi à
+ * la main. Même liste que l'identité de l'hôtel des nuages de mots (wordpool.ts).
+ */
+export const IDENTITE_HOTEL: ReadonlySet<string> = new Set(['okko', 'nantes'])

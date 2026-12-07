@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import {
   addIssuerDeny,
+  corrigerLearnedDoc,
   forgetCloudCode,
   forgetIssuerCode as forgetIssuerCodeApi,
   forgetLearnedDoc,
@@ -125,7 +126,43 @@ export function useFacturationCuration() {
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   }
 
+  /** Corrige une facture du journal (émetteur et/ou imputations) sans le PDF : le serveur
+   *  retire ce qu'elle avait appris puis la réapprend avec les mêmes mots. `issuer` = clé
+   *  canonique (issuerKey), vide = sans émetteur ; `display` = nom lisible. */
+  async function corrigerDoc(
+    hash: string,
+    correction: {
+      issuer: string
+      display: string
+      codes: string[]
+      comptes: Record<string, string>
+    },
+  ): Promise<void> {
+    await corrigerLearnedDoc({ hash, ...correction })
+    queryClient.setQueryData<{ entries: JournalEntry[] }>(
+      facturationKeys.journal(),
+      (old) => ({
+        entries: (old?.entries ?? []).map((e) =>
+          e.hash === hash
+            ? {
+                ...e,
+                issuerKey: correction.issuer || null,
+                codes: [...correction.codes],
+                comptes: { ...correction.comptes },
+              }
+            : e,
+        ),
+      }),
+    )
+    // Compteurs partagés recalculés côté serveur → resynchroniser.
+    queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
+    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
+  }
+
   return {
+    corrigerDoc,
     banIssuerCode,
     forgetIssuerCode,
     resetCodeCloud,

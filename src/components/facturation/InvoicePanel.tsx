@@ -49,10 +49,12 @@ import { issuerKey } from '#/lib/facturation/text.ts'
 import {
   deleteLearnedDoc,
   learnInvoiceDocument,
+  nommerLearnedDoc,
   unlearnClouds,
   unlearnIssuer,
   unlearnIssuerCodes,
 } from '#/lib/facturation/cloudService.ts'
+import { log } from '#/lib/log.ts'
 import {
   mergeIssuerCodes,
   type IssuerCodes,
@@ -511,11 +513,18 @@ export function InvoicePanel({
               deltas,
               method: record.method ?? 'native',
               learnedAt: record.processedDate,
+              nomFichier: record.fileName || null,
             }
             queryClient.setQueryData<{ entries: JournalEntry[] }>(
               facturationKeys.journal(),
               (old) => ({ entries: [...(old?.entries ?? []), entry] }),
             )
+            // Nom du fichier, pour reconnaître la facture dans l'historique.
+            // Best-effort : sans lui, l'historique montre la date à la place.
+            if (record.fileName)
+              nommerLearnedDoc(record.hash, record.fileName).catch(
+                (err: unknown) => log.warn('facturation', err),
+              )
           }
         } catch {
           // Échec RPC (rôle, table, réseau) → rien appris, learned reste false (pas

@@ -472,12 +472,16 @@ export async function fetchJournal(): Promise<{ entries: JournalEntry[] }> {
     issuer: string | null
     codes: string[] | null
     deltas: Record<string, number> | null
+    comptes: Record<string, string> | null
     method: string
     created_at: string
+    nom_fichier: string | null
   }>((from, to) =>
     supabase
       .from(JOURNAL_TABLE)
-      .select('hash, issuer, codes, deltas, method, created_at')
+      .select(
+        'hash, issuer, codes, deltas, comptes, method, created_at, nom_fichier',
+      )
       .order('hash', { ascending: true })
       .range(from, to),
   )
@@ -486,8 +490,10 @@ export async function fetchJournal(): Promise<{ entries: JournalEntry[] }> {
     issuerKey: r.issuer,
     codes: r.codes ?? [],
     deltas: r.deltas ?? {},
+    comptes: r.comptes ?? {},
     method: r.method === 'ocr' ? 'ocr' : 'native',
     learnedAt: r.created_at,
+    nomFichier: r.nom_fichier,
   }))
   return { entries }
 }
@@ -547,6 +553,41 @@ export async function learnInvoiceDocument(entry: {
   })
   if (error) throw error
   return data === true
+}
+
+/**
+ * Corrige une facture de l'historique sans le PDF : le serveur retire exactement ce
+ * qu'elle avait appris, puis la réapprend avec ce nouvel émetteur et ces nouvelles
+ * imputations, à partir des mots figés au tampon (même transaction). `issuer` vide =
+ * sans émetteur. Date et nom de fichier conservés.
+ */
+export async function corrigerLearnedDoc(entry: {
+  hash: string
+  issuer: string
+  display: string
+  codes: string[]
+  comptes: Record<string, string>
+}): Promise<void> {
+  const { error } = await supabase.rpc('facturation_learned_docs_corriger', {
+    p_hash: entry.hash,
+    p_issuer: entry.issuer,
+    p_display: entry.display,
+    p_codes: entry.codes,
+    p_comptes: entry.comptes,
+  })
+  if (error) throw error
+}
+
+/** Pose le nom du fichier d'une facture apprise (une seule fois, jamais réécrit). */
+export async function nommerLearnedDoc(
+  hash: string,
+  nom: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('facturation_learned_docs_nommer', {
+    p_hash: hash,
+    p_nom: nom,
+  })
+  if (error) throw error
 }
 
 /** Enregistre un document appris (idempotent côté serveur : on conflict do nothing). */

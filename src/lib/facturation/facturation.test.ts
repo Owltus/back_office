@@ -27,7 +27,11 @@ import {
   seedPool,
   tokenize,
 } from '#/lib/facturation/wordpool.ts'
-import { matchIssuer } from '#/lib/facturation/issuers.ts'
+import {
+  cleEmetteurChoisi,
+  emetteursDansMots,
+  matchIssuer,
+} from '#/lib/facturation/issuers.ts'
 import { extractSiren } from '#/lib/facturation/siret.ts'
 import {
   bumpIssuerCodes,
@@ -759,6 +763,30 @@ describe('matchIssuer', () => {
     expect(matchIssuer('facture sa', list)).toBeNull()
   })
 
+  it('ne reconnaît jamais l’hôtel par son nom (il est sur toutes les factures)', () => {
+    const list = [
+      { name: 'okko', display: 'OKKO', count: 12 },
+      { name: 'okko hotels paris', display: 'OKKO Paris', count: 3 },
+    ]
+    // Incident du 2026-12-07 : « OKKO » prérempli sur chaque facture au fournisseur inconnu.
+    expect(
+      matchIssuer('Facture adressée à OKKO Hotels Paris, Nantes', list),
+    ).toBeNull()
+    // Mais un vrai fournisseur présent dans le texte reste reconnu.
+    const avecMartin = [
+      ...list,
+      { name: 'martin', display: 'Martin', count: 1 },
+    ]
+    expect(matchIssuer('Martin, client OKKO HOTELS', avecMartin)?.display).toBe(
+      'Martin',
+    )
+  })
+
+  it('reconnaît encore l’hôtel par son SIREN (vrai émetteur, ex. un autre OKKO)', () => {
+    const list = [{ name: 'siren:123456782', display: 'OKKO Paris', count: 1 }]
+    expect(matchIssuer('okko', list, '123456782')?.display).toBe('OKKO Paris')
+  })
+
   it('reconnaît par SIREN en priorité (nom trop court pour un match par nom)', () => {
     const list = [{ name: 'siren:552081317', display: 'EDF', count: 2 }]
     // Aucun match par sous-chaîne possible (« edf » n'est pas dans le texte, et la clé
@@ -1212,7 +1240,9 @@ describe('missingComptes (garde-fou compte à choisir)', () => {
         : []
 
   it('liste un code multi-comptes laissé vide', () => {
-    expect(missingComptes(['FMGAZooooo'], {}, comptesFor)).toEqual(['FMGAZooooo'])
+    expect(missingComptes(['FMGAZooooo'], {}, comptesFor)).toEqual([
+      'FMGAZooooo',
+    ])
   })
   it('ignore un code multi-comptes une fois le compte choisi', () => {
     expect(
@@ -1229,5 +1259,42 @@ describe('missingComptes (garde-fou compte à choisir)', () => {
     expect(
       missingComptes(['FMGAZooooo'], { FMGAZooooo: '  ' }, comptesFor),
     ).toEqual(['FMGAZooooo'])
+  })
+})
+
+describe('cleEmetteurChoisi (correction de l’historique)', () => {
+  const issuers = [
+    { name: 'siren:552081317', display: 'EDF', count: 4 },
+    { name: 'martin', display: 'Entreprise Martin', count: 2 },
+  ]
+  it('garde la clé SIREN d’un émetteur connu sous ce nom', () => {
+    expect(cleEmetteurChoisi(' edf ', issuers)).toBe('siren:552081317')
+  })
+  it('clé du nom pour un émetteur nouveau et mémorisable', () => {
+    expect(cleEmetteurChoisi('Fermatic SAS', issuers)).toBe('fermatic')
+  })
+  it('sans émetteur pour un nom vide ou trop court', () => {
+    expect(cleEmetteurChoisi('', issuers)).toBe('')
+    expect(cleEmetteurChoisi('SFR', issuers)).toBe('')
+  })
+})
+
+describe('emetteursDansMots', () => {
+  const issuers = [
+    { name: 'okko', display: 'OKKO', count: 9 },
+    { name: 'siren:552081317', display: 'EDF', count: 4 },
+    { name: 'equipe service', display: 'Équipe Service', count: 1 },
+    { name: 'legallais', display: 'Legallais', count: 10 },
+    { name: 'ramery', display: 'Ramery', count: 7 },
+  ]
+  it('trouve les émetteurs dont tous les mots sont dans la facture, hôtel exclu', () => {
+    const mots = { okko: 3, legallais: 2, equipe: 1, service: 1, vis: 4 }
+    expect(emetteursDansMots(mots, issuers).map((i) => i.display)).toEqual([
+      'Legallais',
+      'Équipe Service',
+    ])
+  })
+  it('un nom à moitié présent ne compte pas', () => {
+    expect(emetteursDansMots({ equipe: 1 }, issuers)).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { History } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Building2, History, ListChecks, Trash2 } from 'lucide-react'
 
 import {
   Dialog,
@@ -8,7 +8,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog.tsx'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '#/components/ui/context-menu.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { useAuth } from '#/components/auth/AuthContext.tsx'
+import {
+  CorrectionFactureDialog,
+  libelleFacture,
+} from '#/components/facturation/CorrectionFactureDialog.tsx'
+import { useFacturationCuration } from '#/components/facturation/useFacturationCuration.ts'
+import { useConfirm } from '#/components/shared/ConfirmDialog.tsx'
+import { messageErreur } from '#/lib/facturation/erreurs.ts'
+import { log } from '#/lib/log.ts'
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
 import { budgetLabel, compteLabel } from '#/lib/facturation/budgetRegistry.ts'
 import {
@@ -18,11 +34,14 @@ import {
 import type { JournalEntry } from '#/lib/facturation/types.ts'
 
 /*
- * Historique des factures apprises (LECTURE SEULE). Chaque tampon écrit une entrée au journal
- * (facturation_learned_docs) : empreinte du PDF, clé émetteur, couples (code + compte) et date.
- * On regroupe par émetteur, entrées les plus récentes d'abord. Aucune action destructive ici :
- * la correction / le désapprentissage se font depuis « Contrôle des imputations ». Ouvert depuis
- * l'atelier. Les libellés se dérivent du référentiel courant (budgetLabel).
+ * Historique des factures apprises. Chaque tampon écrit une entrée au journal
+ * (facturation_learned_docs) : empreinte du PDF, clé émetteur, couples (code + compte), date
+ * et nom du fichier (depuis le 2026-12-07). On regroupe par émetteur, entrées les plus
+ * récentes d'abord. Avec la gestion de la facturation, un CLIC DROIT sur une facture la
+ * corrige (demande utilisateur du 2026-12-07) : changer l'émetteur, changer les
+ * imputations (`CorrectionFactureDialog`), ou la retirer de l'historique (désapprentissage
+ * exact, comme « Contrôle des imputations »). Les libellés se dérivent du référentiel
+ * courant (budgetLabel).
  */
 
 export function HistoriqueDialog({
@@ -36,6 +55,38 @@ export function HistoriqueDialog({
     actif: open,
     lire: ['journal', 'issuers'],
   })
+  const { can } = useAuth()
+  const canManage = can('facturation', 'gestion')
+  const { unlearnDocByHash } = useFacturationCuration()
+  const { confirm, confirmDialog } = useConfirm()
+  const [correction, setCorrection] = useState<{
+    entree: JournalEntry
+    imputations: boolean
+  } | null>(null)
+  const [erreur, setErreur] = useState<string | null>(null)
+
+  async function retirer(e: JournalEntry) {
+    const ok = await confirm({
+      title: 'Retirer cette facture de l’historique ?',
+      description: (
+        <>
+          <b>{libelleFacture(e)}</b> ne comptera plus dans l’apprentissage : ses
+          mots, son émetteur et ses imputations sont retirés. Le PDF tamponné ne
+          change pas.
+        </>
+      ),
+      confirmLabel: 'Retirer',
+      destructive: true,
+    })
+    if (!ok) return
+    setErreur(null)
+    try {
+      await unlearnDocByHash(e.hash)
+    } catch (err) {
+      log.error('facturation', err)
+      setErreur(messageErreur(err, 'Retrait impossible'))
+    }
+  }
 
   // Clé émetteur -> nom lisible (le journal ne stocke que la clé canonique).
   const displayOf = useMemo(() => {
@@ -70,6 +121,14 @@ export function HistoriqueDialog({
 
   const total = journal.entries.length
 
+  // Nombre de factures où paraît chaque mot : les mots rares disent le fournisseur.
+  const frequence = useMemo(() => {
+    const f = new Map<string, number>()
+    for (const e of journal.entries)
+      for (const m of Object.keys(e.deltas)) f.set(m, (f.get(m) ?? 0) + 1)
+    return f
+  }, [journal])
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[85vh] max-w-[42rem] flex-col gap-0 overflow-hidden p-0">
@@ -79,9 +138,17 @@ export function HistoriqueDialog({
           </DialogTitle>
           <DialogDescription className="text-xs">
             {total} facture{total > 1 ? 's' : ''} apprise{total > 1 ? 's' : ''},
-            regroupée{total > 1 ? 's' : ''} par émetteur. Lecture seule.
+            regroupée{total > 1 ? 's' : ''} par émetteur.{' '}
+            {canManage
+              ? 'Clic droit sur une facture pour la corriger.'
+              : 'Lecture seule.'}
           </DialogDescription>
         </DialogHeader>
+        {erreur && (
+          <p className="border-b border-border px-4 py-2 text-sm text-destructive">
+            {erreur}
+          </p>
+        )}
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
           {chargement.journal || chargement.issuers ? (
@@ -115,49 +182,105 @@ export function HistoriqueDialog({
                   </span>
                 </h2>
                 <div className="flex flex-col gap-2">
-                  {g.entries.map((e) => (
-                    <div
-                      key={e.hash}
-                      className="rounded-lg border border-border bg-card px-3 py-2"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        {/* Lecture HUMAINE : « poste · nom du compte » (numéro consultable
+                  {g.entries.map((e) => {
+                    const carte = (
+                      <div
+                        className={
+                          'rounded-lg border border-border bg-card px-3 py-2' +
+                          (canManage
+                            ? ' data-[state=open]:ring-2 data-[state=open]:ring-ring'
+                            : '')
+                        }
+                      >
+                        <p className="mb-0.5 truncate text-xs text-muted-foreground">
+                          {libelleFacture(e)}
+                        </p>
+                        <div className="flex items-start justify-between gap-3">
+                          {/* Lecture HUMAINE : « poste · nom du compte » (numéro consultable
                             au survol, cf. ligne mono ci-dessous pour le comptable). */}
-                        <p className="min-w-0 flex-1 text-sm text-foreground">
-                          {e.codes.length > 0
-                            ? e.codes
-                                .map((c) =>
-                                  formatImputationLabel(
-                                    budgetLabel(c),
-                                    e.comptes?.[c] ?? '',
-                                    compteLabel,
-                                  ),
-                                )
-                                .join(', ')
-                            : 'Aucune imputation'}
-                        </p>
-                        <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
-                          {e.learnedAt.slice(0, 10)}
-                        </span>
+                          <p className="min-w-0 flex-1 text-sm text-foreground">
+                            {e.codes.length > 0
+                              ? e.codes
+                                  .map((c) =>
+                                    formatImputationLabel(
+                                      budgetLabel(c),
+                                      e.comptes?.[c] ?? '',
+                                      compteLabel,
+                                    ),
+                                  )
+                                  .join(', ')
+                              : 'Aucune imputation'}
+                          </p>
+                          {/* Date à droite seulement quand le libellé est le nom du
+                              fichier (sinon il la porte déjà). */}
+                          {e.nomFichier && (
+                            <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+                              {new Date(e.learnedAt).toLocaleDateString(
+                                'fr-FR',
+                                { timeZone: 'Europe/Paris' },
+                              )}
+                            </span>
+                          )}
+                        </div>
+                        {/* Détail TECHNIQUE (code + numéro) pour le comptable. */}
+                        {e.codes.length > 0 && (
+                          <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                            {e.codes
+                              .map((c) =>
+                                formatImputation(c, e.comptes?.[c] ?? ''),
+                              )
+                              .join(', ')}
+                          </p>
+                        )}
                       </div>
-                      {/* Détail TECHNIQUE (code + numéro) pour le comptable. */}
-                      {e.codes.length > 0 && (
-                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                          {e.codes
-                            .map((c) =>
-                              formatImputation(c, e.comptes?.[c] ?? ''),
-                            )
-                            .join(', ')}
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                    )
+                    if (!canManage) return <div key={e.hash}>{carte}</div>
+                    return (
+                      <ContextMenu key={e.hash}>
+                        <ContextMenuTrigger asChild>{carte}</ContextMenuTrigger>
+                        <ContextMenuContent className="w-60">
+                          <ContextMenuItem
+                            onSelect={() =>
+                              setCorrection({ entree: e, imputations: false })
+                            }
+                          >
+                            <Building2 />
+                            Changer l’émetteur…
+                          </ContextMenuItem>
+                          <ContextMenuItem
+                            onSelect={() =>
+                              setCorrection({ entree: e, imputations: true })
+                            }
+                          >
+                            <ListChecks />
+                            Changer les imputations…
+                          </ContextMenuItem>
+                          <ContextMenuSeparator />
+                          <ContextMenuItem
+                            variant="destructive"
+                            onSelect={() => void retirer(e)}
+                          >
+                            <Trash2 />
+                            Retirer de l’historique…
+                          </ContextMenuItem>
+                        </ContextMenuContent>
+                      </ContextMenu>
+                    )
+                  })}
                 </div>
               </section>
             ))
           )}
         </div>
       </DialogContent>
+      {confirmDialog}
+      <CorrectionFactureDialog
+        entree={correction?.entree ?? null}
+        ouvrirImputations={correction?.imputations ?? false}
+        issuers={issuers}
+        frequence={frequence}
+        onClose={() => setCorrection(null)}
+      />
     </Dialog>
   )
 }
