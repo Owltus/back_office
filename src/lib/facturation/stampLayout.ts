@@ -1,4 +1,5 @@
 import { imputationParts } from '#/lib/facturation/imputationFormat.ts'
+import { formatMontant, montantsDes } from '#/lib/facturation/montant.ts'
 import type {
   InvoiceRecord,
   StampData,
@@ -45,6 +46,9 @@ export interface StampLine {
   bold: boolean
   color: keyof typeof STAMP_COLORS
   align?: 'left' | 'right' // défaut : gauche
+  /** Texte calé à DROITE sur la même ligne (montant HT) ; le texte de gauche est
+   *  tronqué avant lui s'il manque de place. */
+  right?: string
 }
 
 /** Projection d'une facture vers les données du tampon (source unique, partagée
@@ -53,6 +57,7 @@ export function stampDataOf(record: InvoiceRecord): StampData {
   return {
     codes: record.codes,
     comptes: record.comptes,
+    montants: montantsDes(record.codes, record.montants).parCode,
     comment: record.comment,
     invoiceDate: record.invoiceDate,
     processedDate: record.processedDate,
@@ -79,12 +84,29 @@ export function stampLines(data: StampData): StampLine[] {
   for (const code of codes) {
     // Présence du compte dérivée de la source unique (imputationParts) ; l'alignement en
     // COLONNES (trois espaces) reste propre au tampon PDF, pour un rendu tabulaire lisible.
-    const { compte, hasCompte } = imputationParts(code, data.comptes[code] ?? '')
+    const { compte, hasCompte } = imputationParts(
+      code,
+      data.comptes[code] ?? '',
+    )
+    const montant = data.montants?.[code]
     lines.push({
       text: hasCompte ? `${code}   ${compte}` : code,
       size: 10,
       bold: true,
       color: 'ink',
+      ...(montant !== undefined && { right: formatMontant(montant) }),
+    })
+  }
+  // Total HT dès que deux imputations ont un montant (une seule : sa ligne suffit).
+  const avecMontant = codes.filter((c) => data.montants?.[c] !== undefined)
+  if (avecMontant.length >= 2) {
+    const total = avecMontant.reduce((t, c) => t + (data.montants?.[c] ?? 0), 0)
+    lines.push({
+      text: 'Total HT',
+      size: 10,
+      bold: true,
+      color: 'red',
+      right: formatMontant(Math.round(total * 100) / 100),
     })
   }
   if (data.comment.trim()) {

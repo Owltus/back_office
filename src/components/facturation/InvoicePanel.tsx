@@ -71,6 +71,12 @@ import {
   type IssuerMemory,
 } from '#/lib/facturation/issuerMemory.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
+import {
+  estAddition,
+  formatMontant,
+  lireMontant,
+  montantsDes,
+} from '#/lib/facturation/montant.ts'
 import type { InvoiceRecord, JournalEntry } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
@@ -94,6 +100,8 @@ function ImputationList({
   codes,
   comptes,
   onCompteChange,
+  montants,
+  onMontantChange,
   detection,
   immature,
   onRemove,
@@ -101,6 +109,9 @@ function ImputationList({
   banningCode,
 }: {
   codes: string[]
+  /** Montant HT saisi par code (« 142,50 » ou « 120 + 45,50 »). */
+  montants: Record<string, string>
+  onMontantChange: (code: string, saisie: string) => void
   /** Compte choisi par code (code → compte) ; affiché et modifiable si le code a plusieurs comptes. */
   comptes: Record<string, string>
   onCompteChange: (code: string, compte: string) => void
@@ -227,6 +238,12 @@ function ImputationList({
               </div>
             </div>
 
+            <ChampMontant
+              code={code}
+              saisie={montants[code] ?? ''}
+              onChange={(v) => onMontantChange(code, v)}
+            />
+
             {/* Bas : barre de progression sur TOUTE la largeur de la card. */}
             <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
               {pct !== null && (
@@ -239,6 +256,73 @@ function ImputationList({
           </div>
         )
       })}
+      <TotalMontants codes={codes} montants={montants} />
+    </div>
+  )
+}
+
+/** Montant HT d'une imputation : un montant ou l'addition des lignes de la facture
+ *  qui vont sur ce code (« 120 + 45,50 »), dont la somme s'affiche à côté. */
+function ChampMontant({
+  code,
+  saisie,
+  onChange,
+}: {
+  code: string
+  saisie: string
+  onChange: (saisie: string) => void
+}) {
+  const n = lireMontant(saisie)
+  const illisible = saisie.trim() !== '' && n === null
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Input
+          value={saisie}
+          onChange={(e) => onChange(e.target.value)}
+          inputMode="decimal"
+          placeholder="Montant HT (ex. 120 + 45,50)"
+          aria-label={`Montant HT de ${code}`}
+          aria-invalid={illisible || undefined}
+          className="h-7 min-w-0 flex-1 text-xs tabular-nums"
+        />
+        {n !== null && estAddition(saisie) && (
+          <span className="shrink-0 text-xs font-medium text-foreground tabular-nums">
+            = {formatMontant(n)}
+          </span>
+        )}
+      </div>
+      {illisible && (
+        <p className="text-[11px] text-destructive">
+          Montant illisible : des chiffres, une virgule, et + entre les lignes.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Total HT des imputations qui ont un montant, dès qu'il y en a deux. */
+function TotalMontants({
+  codes,
+  montants,
+}: {
+  codes: string[]
+  montants: Record<string, string>
+}) {
+  const { total, nb } = montantsDes(codes, montants)
+  if (nb < 2) return null
+  return (
+    <div className="flex items-baseline justify-between rounded-md border border-border px-2.5 py-1.5 text-sm">
+      <span className="text-muted-foreground">
+        Total HT
+        {nb < codes.length && (
+          <span className="text-xs">
+            {' '}
+            ({nb} imputations sur {codes.length})
+          </span>
+        )}
+      </span>
+      <span className="font-semibold tabular-nums">{formatMontant(total)}</span>
     </div>
   )
 }
@@ -789,6 +873,15 @@ export function InvoicePanel({
               onCompteChange={(code, compte) =>
                 onPatch({
                   comptes: { ...record.comptes, [code]: compte },
+                  userEdited: true,
+                })
+              }
+              montants={record.montants ?? {}}
+              onMontantChange={(code, saisie) =>
+                onPatch({
+                  montants: { ...(record.montants ?? {}), [code]: saisie },
+                  // Une saisie fige l'imputation : un nouveau calcul ne doit pas
+                  // retirer le code qui porte ce montant.
                   userEdited: true,
                 })
               }

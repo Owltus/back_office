@@ -283,9 +283,29 @@ export function StampPreview({
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   textAlign: line.align === 'right' ? 'right' : 'left',
+                  ...(line.right && {
+                    display: 'flex',
+                    gap: 6 * ss * scale,
+                  }),
                 }}
               >
-                {line.text}
+                {line.right ? (
+                  <>
+                    <span
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {line.text}
+                    </span>
+                    <span style={{ flexShrink: 0 }}>{line.right}</span>
+                  </>
+                ) : (
+                  line.text
+                )}
               </span>
             ))}
 

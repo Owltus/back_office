@@ -424,6 +424,7 @@ export function FacturationBoard() {
     [
       selected?.codes,
       selected?.comptes,
+      selected?.montants,
       selected?.comment,
       selected?.invoiceDate,
       selected?.processedDate,

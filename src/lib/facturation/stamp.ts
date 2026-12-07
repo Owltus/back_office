@@ -242,7 +242,19 @@ export async function buildStampedPdf(
     const size = line.size * s
     if (i > 0) top -= STAMP_LINE_GAP * s
     const baseline = top - (0.8 + (STAMP_LINE_H - 1) / 2) * size
-    const txt = fit(toWinAnsi(line.text), f, size, innerW)
+    // Montant calé à droite : il est toujours entier, le texte de gauche cède la place.
+    const droite = line.right ? toWinAnsi(line.right) : ''
+    const largeurDroite = droite ? f.widthOfTextAtSize(droite, size) : 0
+    if (droite)
+      page.drawText(droite, {
+        x: x + STAMP_PAD * s + innerW - largeurDroite,
+        y: baseline,
+        size,
+        font: f,
+        color: COLOR_RGB[line.color],
+      })
+    const place = droite ? innerW - largeurDroite - 6 * s : innerW
+    const txt = fit(toWinAnsi(line.text), f, size, place)
     const xText =
       line.align === 'right'
         ? x + STAMP_PAD * s + (innerW - f.widthOfTextAtSize(txt, size))

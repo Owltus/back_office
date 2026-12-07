@@ -138,6 +138,8 @@ export interface StampData {
   /** Compte comptable choisi pour chaque code (code → compte) ; accolé au code sur le
    *  cartouche. Un code absent de la table = compte non précisé (rien n'est accolé). */
   comptes: Record<string, string>
+  /** Montant HT lu pour chaque code (code → euros) ; un code absent n'a pas de montant. */
+  montants?: Record<string, number>
   comment: string
   invoiceDate: string
   processedDate: string
@@ -167,6 +169,8 @@ export interface InvoiceRecord {
    *  détection quand le code n'a qu'un seul compte ; à choisir sinon. Le code reste la
    *  clé de l'apprentissage — le compte ne l'encode jamais (précision orthogonale). */
   comptes: Record<string, string>
+  /** Montant HT saisi par code (texte libre : « 142,50 » ou « 120 + 45,50 »), voir montant.ts. */
+  montants?: Record<string, string>
   supplierName: string
   /** SIREN (9 chiffres) lu sur la facture (cf. extractSiren), calculé à la lecture. Quand il
    *  est présent, il sert de CLÉ ÉMETTEUR canonique (siren:<siren>) pour apprendre/curer/détecter,

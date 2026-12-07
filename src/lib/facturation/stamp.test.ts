@@ -12,6 +12,7 @@ import {
   ENCRYPTED_PDF_MESSAGE,
   buildStampedPdf,
 } from '#/lib/facturation/stamp.ts'
+import { formatMontant } from '#/lib/facturation/montant.ts'
 import type { StampData } from '#/lib/facturation/types.ts'
 
 const STAMP: StampData = {
@@ -96,5 +97,22 @@ describe('buildStampedPdf — calques existants préservés', () => {
     await expect(buildStampedPdf(bytes, STAMP)).rejects.toThrow(
       ENCRYPTED_PDF_MESSAGE,
     )
+  })
+})
+
+describe('buildStampedPdf — montants HT (2026-12-07)', () => {
+  it('écrit les montants et le total, € et milliers compris', async () => {
+    const { bytes } = await pdfWithLayer()
+    const out = await buildStampedPdf(bytes, {
+      ...STAMP,
+      codes: ['FMELECoooo', 'FMGAZooooo'],
+      comptes: { FMELECoooo: '606100' },
+      montants: { FMELECoooo: 1234.5, FMGAZooooo: 20 },
+    })
+    // Le PDF tamponné se relit.
+    await expect(PDFDocument.load(out)).resolves.toBeDefined()
+    // Tout caractère d'un montant est connu de la police standard (WinAnsi) :
+    // sinon il serait imprimé « ? » (le cas de l'espace fine U+202F de Intl).
+    expect(formatMontant(1234567.5)).toMatch(/^[\x20-\x7E\xA0-\xFF\u20AC]+$/)
   })
 })
