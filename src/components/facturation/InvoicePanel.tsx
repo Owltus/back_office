@@ -193,14 +193,14 @@ function ImputationList({
                     <SelectContent>
                       {comptesList.map((c) => (
                         <SelectItem key={c} value={c}>
-                          {compteLabel(c)}
+                          {compteAvecNumero(c)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 ) : comptesList.length === 1 ? (
                   <span className="text-[11px] text-muted-foreground/70">
-                    {compteLabel(comptes[code] || comptesList[0])}
+                    {compteAvecNumero(comptes[code] || comptesList[0])}
                   </span>
                 ) : (
                   <span className="text-[11px] text-muted-foreground/50 italic">
@@ -210,11 +210,7 @@ function ImputationList({
               </div>
 
               <div className="shrink-0 text-right">
-                {pct === null ? (
-                  <span className="text-[11px] text-muted-foreground">
-                    ajoutée
-                  </span>
-                ) : (
+                {pct === null ? null : (
                   <span
                     className={cn(
                       'text-lg leading-none font-semibold tabular-nums',
@@ -260,11 +256,6 @@ function ImputationList({
               saisie={montants[code] ?? ''}
               onChange={(v) => onMontantChange(code, v)}
             />
-            {estActive && avecZones && (
-              <p className="text-[11px] text-primary">
-                Cliquez les montants sur la facture pour les ajouter ici.
-              </p>
-            )}
 
             {/* Bas : barre de progression sur TOUTE la largeur de la card. */}
             <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
@@ -280,6 +271,12 @@ function ImputationList({
       })}
     </div>
   )
+}
+
+/** « 615200 · Maintenance des équipements » : le numéro, puis le nom s'il est connu. */
+function compteAvecNumero(compte: string): string {
+  const nom = compteLabel(compte)
+  return nom && nom !== compte ? `${compte} · ${nom}` : compte
 }
 
 /** Montant HT d'une imputation : un montant ou l'addition des lignes de la facture
