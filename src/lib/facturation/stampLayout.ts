@@ -49,6 +49,38 @@ export interface StampLine {
   /** Texte calé à DROITE sur la même ligne (montant HT) ; le texte de gauche est
    *  tronqué avant lui s'il manque de place. */
   right?: string
+  /** Deuxième colonne (compte), posée à `tab` points du bord gauche du texte :
+   *  tous les comptes commencent au même endroit, comme après une tabulation. */
+  col2?: string
+  tab?: number
+  /** Imputation portée par la ligne (surlignage de l'aperçu, jamais imprimé). */
+  code?: string
+}
+
+/** Écart entre la colonne des codes et celle des comptes (points). */
+export const STAMP_TAB_GAP = 10
+
+/** Chasses d'Helvetica-Bold (AFM, 1/1000 em) de l'espace (32) au tilde (126) :
+ *  la police du tampon PDF ; Arial, sa jumelle, sert à l'aperçu. Permet de poser
+ *  la tabulation au même endroit à l'écran et sur le PDF. */
+const CHASSE_HELVETICA_GRAS = [
+  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278,
+  278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584,
+  584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611,
+  833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333,
+  278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278,
+  556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556,
+  500, 389, 280, 389, 584,
+]
+
+/** Largeur d'un texte en Helvetica-Bold, en points. */
+export function largeurGras(texte: string, taille: number): number {
+  let total = 0
+  for (const c of texte) {
+    const i = c.charCodeAt(0) - 32
+    total += CHASSE_HELVETICA_GRAS[i] ?? 611
+  }
+  return (total * taille) / 1000
 }
 
 /** Projection d'une facture vers les données du tampon (source unique, partagée
@@ -81,19 +113,23 @@ export function stampLines(data: StampData): StampLine[] {
   if (codes.length === 0) {
     lines.push({ text: '— à imputer —', size: 10, bold: true, color: 'grey' })
   }
+  // Tabulation commune : le code le plus large + un écart. Tous les comptes
+  // commencent donc au même endroit, et les montants sont calés à droite.
+  const tab =
+    Math.max(0, ...codes.map((c) => largeurGras(c, 10))) + STAMP_TAB_GAP
   for (const code of codes) {
-    // Présence du compte dérivée de la source unique (imputationParts) ; l'alignement en
-    // COLONNES (trois espaces) reste propre au tampon PDF, pour un rendu tabulaire lisible.
     const { compte, hasCompte } = imputationParts(
       code,
       data.comptes[code] ?? '',
     )
     const montant = data.montants?.[code]
     lines.push({
-      text: hasCompte ? `${code}   ${compte}` : code,
+      text: code,
       size: 10,
       bold: true,
       color: 'ink',
+      code,
+      ...(hasCompte && { col2: compte, tab }),
       ...(montant !== undefined && { right: formatMontant(montant) }),
     })
   }

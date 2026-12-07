@@ -24,7 +24,7 @@ import type {
   StampPosition,
 } from '#/lib/facturation/types.ts'
 import { clamp, cn } from '#/lib/utils.ts'
-import { cleZone } from '#/lib/facturation/zonesMontants.ts'
+import { cleZone, teinte } from '#/lib/facturation/zonesMontants.ts'
 
 /** Montants cliquables de l'aperçu : un clic ajoute le montant à l'imputation
  *  active, un second le retire (voir `basculerZone`). */
@@ -32,6 +32,8 @@ export interface ZonesCliquables {
   actif: string | null
   choix: Record<string, string>
   libelle: (code: string) => string
+  /** Couleur de surligneur d'une imputation (montants, tampon, carte). */
+  couleur: (code: string) => string
   onZone: (cle: string, valeur: number) => void
 }
 
@@ -280,14 +282,23 @@ export function StampPreview({
                     aria-label={titre}
                     aria-pressed={!libre}
                     className={cn(
-                      'absolute rounded-sm transition-colors disabled:cursor-not-allowed',
-                      libre
-                        ? 'cursor-pointer hover:bg-primary/20 hover:ring-2 hover:ring-primary/70'
-                        : code === zones.actif
-                          ? 'cursor-pointer bg-primary/25 ring-2 ring-primary'
-                          : 'cursor-pointer bg-amber-400/20 ring-2 ring-amber-500/80',
+                      'absolute cursor-pointer rounded-sm transition-colors disabled:cursor-not-allowed',
+                      libre &&
+                        'hover:bg-[var(--zone-survol)] hover:ring-2 hover:ring-[var(--zone-trait)]',
                     )}
                     style={{
+                      ...(zones.actif && {
+                        '--zone-survol': teinte(
+                          zones.couleur(zones.actif),
+                          0.25,
+                        ),
+                        '--zone-trait': zones.couleur(zones.actif),
+                      }),
+                      // Surligneur : la couleur de l'imputation qui a pris ce montant.
+                      ...(code && {
+                        backgroundColor: teinte(zones.couleur(code), 0.4),
+                        boxShadow: `0 0 0 2px ${zones.couleur(code)}`,
+                      }),
                       left: boxes[i].left + z.x * scale - 2,
                       top: boxes[i].top + z.y * scale - 2,
                       width: z.w * scale + 4,
@@ -337,29 +348,64 @@ export function StampPreview({
                   fontWeight: line.bold ? 700 : 400,
                   color: STAMP_COLORS[line.color],
                   fontFamily: 'Helvetica, Arial, sans-serif',
+                  // Sans crénage, comme pdf-lib : colonnes au même endroit.
+                  fontKerning: 'none',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   textAlign: line.align === 'right' ? 'right' : 'left',
-                  ...(line.right && {
+                  ...((line.right || line.col2) && {
                     display: 'flex',
                     gap: 6 * ss * scale,
                   }),
+                  // Surlignage de l'imputation (aperçu seulement, jamais imprimé).
+                  ...(line.code &&
+                    zones && {
+                      backgroundColor: teinte(zones.couleur(line.code), 0.45),
+                      borderRadius: 2 * scale,
+                    }),
                 }}
               >
-                {line.right ? (
+                {line.right || line.col2 ? (
                   <>
-                    <span
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {line.text}
-                    </span>
-                    <span style={{ flexShrink: 0 }}>{line.right}</span>
+                    {line.col2 && line.tab !== undefined ? (
+                      <>
+                        <span
+                          style={{
+                            width: line.tab * ss * scale,
+                            flexShrink: 0,
+                            overflow: 'hidden',
+                            marginRight: -6 * ss * scale,
+                          }}
+                        >
+                          {line.text}
+                        </span>
+                        <span
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {line.col2}
+                        </span>
+                      </>
+                    ) : (
+                      <span
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {line.text}
+                      </span>
+                    )}
+                    {line.right && (
+                      <span style={{ flexShrink: 0 }}>{line.right}</span>
+                    )}
                   </>
                 ) : (
                   line.text

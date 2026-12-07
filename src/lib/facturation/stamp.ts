@@ -254,7 +254,21 @@ export async function buildStampedPdf(
         color: COLOR_RGB[line.color],
       })
     const place = droite ? innerW - largeurDroite - 6 * s : innerW
-    const txt = fit(toWinAnsi(line.text), f, size, place)
+    // Deuxième colonne (compte) à la tabulation commune, tronquée avant le montant.
+    if (line.col2 && line.tab !== undefined) {
+      const xTab = line.tab * s
+      const col2 = fit(toWinAnsi(line.col2), f, size, place - xTab)
+      page.drawText(col2, {
+        x: x + STAMP_PAD * s + xTab,
+        y: baseline,
+        size,
+        font: f,
+        color: COLOR_RGB[line.color],
+      })
+    }
+    const placeTexte =
+      line.col2 && line.tab !== undefined ? line.tab * s - 2 * s : place
+    const txt = fit(toWinAnsi(line.text), f, size, placeTexte)
     const xText =
       line.align === 'right'
         ? x + STAMP_PAD * s + (innerW - f.widthOfTextAtSize(txt, size))

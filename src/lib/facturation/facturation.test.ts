@@ -972,7 +972,9 @@ describe('stampLines', () => {
       codes: ['FMELECoooo'],
       comptes: { FMELECoooo: '60612100' },
     })
-    expect(lines.some((l) => l.text === 'FMELECoooo   60612100')).toBe(true)
+    expect(
+      lines.some((l) => l.text === 'FMELECoooo' && l.col2 === '60612100'),
+    ).toBe(true)
   })
 })
 

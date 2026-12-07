@@ -83,6 +83,7 @@ import {
 } from '#/lib/facturation/atelier.ts'
 import {
   basculerZone,
+  couleurImputation,
   imputationActive,
 } from '#/lib/facturation/zonesMontants.ts'
 import {
@@ -616,6 +617,7 @@ export function FacturationBoard() {
                   actif: imputationActive(selected),
                   choix: selected.choixMontants ?? {},
                   libelle: budgetLabel,
+                  couleur: (code) => couleurImputation(selected.codes, code),
                   onZone: (cle, valeur) => {
                     const code = imputationActive(selected)
                     if (!code) return

@@ -185,3 +185,28 @@ export function imputationActive(r: {
     return r.imputationActive
   return r.codes[0] ?? null
 }
+
+/** Teintes de surligneur, une par imputation (écran seulement, jamais imprimées). */
+export const COULEURS_IMPUTATION = [
+  '#facc15',
+  '#22d3ee',
+  '#f472b6',
+  '#4ade80',
+  '#fb923c',
+  '#a78bfa',
+  '#60a5fa',
+  '#a3e635',
+] as const
+
+/** Couleur d'une imputation : son rang dans la facture. Stable tant que la liste
+ *  ne change pas ; le lien carte / montants / tampon passe tous par ici. */
+export function couleurImputation(codes: string[], code: string): string {
+  const i = codes.indexOf(code)
+  return COULEURS_IMPUTATION[(i < 0 ? 0 : i) % COULEURS_IMPUTATION.length]
+}
+
+/** `#rrggbb` + opacité → `rgba(…)`. */
+export function teinte(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`
+}

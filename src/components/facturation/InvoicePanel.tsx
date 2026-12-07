@@ -79,7 +79,10 @@ import {
   formatMontant,
   lireMontant,
 } from '#/lib/facturation/montant.ts'
-import { imputationActive } from '#/lib/facturation/zonesMontants.ts'
+import {
+  couleurImputation,
+  imputationActive,
+} from '#/lib/facturation/zonesMontants.ts'
 import type { InvoiceRecord, JournalEntry } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
@@ -165,6 +168,12 @@ function ImputationList({
                 ? 'border-primary bg-primary/10 ring-1 ring-primary'
                 : 'border-border bg-secondary/40 hover:border-primary/40',
             )}
+            // Bord gauche à la couleur de l'imputation : la même que ses montants
+            // surlignés sur la facture et que sa ligne dans le tampon.
+            style={{
+              borderLeftWidth: 4,
+              borderLeftColor: couleurImputation(codes, code),
+            }}
           >
             {/* Haut : description + code (et compte) à gauche, le % à droite, retrait au bout. */}
             <div className="flex items-center gap-3">
@@ -172,14 +181,14 @@ function ImputationList({
                 <span className="truncate text-sm text-foreground">
                   {budgetLabel(code)}
                 </span>
-                <span className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
                   {code}
                   {/* Numéro du compte retenu, à côté du code (la liste n'en montre que le nom). */}
                   {(comptes[code] || comptesList.length === 1) && (
                     <span>· {comptes[code] || comptesList[0]}</span>
                   )}
                   {review && (
-                    <span className="rounded bg-amber-500/10 px-1 font-sans text-[10px] text-amber-600">
+                    <span className="shrink-0 rounded bg-amber-500/10 px-1 font-sans text-[10px] whitespace-nowrap text-amber-600">
                       à vérifier
                     </span>
                   )}
