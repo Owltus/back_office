@@ -639,13 +639,16 @@ export function InvoicePanel({
               comptes: { ...record.comptes },
               deltas,
               method: record.method ?? 'native',
-              learnedAt: record.processedDate,
+              // Heure réelle, comme `created_at` en base (la date seule s'affichait 01:00).
+              learnedAt: new Date().toISOString(),
               nomFichier: record.fileName || null,
               montants: montantsAppris,
             }
             queryClient.setQueryData<{ entries: JournalEntry[] }>(
               facturationKeys.journal(),
-              (old) => ({ entries: [...(old?.entries ?? []), entry] }),
+              // Journal pas encore lu : ne rien poser, sinon l'historique ne
+              // montrerait que cette facture (il sera lu à son ouverture).
+              (old) => (old ? { entries: [...old.entries, entry] } : old),
             )
             // Nom du fichier, pour reconnaître la facture dans l'historique.
             // Best-effort : sans lui, l'historique montre la date à la place.
