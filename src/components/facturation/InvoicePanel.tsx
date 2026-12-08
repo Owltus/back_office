@@ -870,7 +870,7 @@ export function InvoicePanel({
                         : `Ajouter ${budgetLabel(code)} — ${compteLabel(compte)}`
                     }
                     className={cn(
-                      'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-left text-xs transition-colors',
+                      'flex max-w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-left text-xs transition-colors',
                       already
                         ? 'cursor-default border-border bg-secondary/40 text-muted-foreground/60'
                         : 'border-border bg-secondary/60 text-foreground hover:border-primary/60 hover:bg-secondary',
@@ -879,10 +879,10 @@ export function InvoicePanel({
                     {!already && (
                       <Plus className="size-3 shrink-0 text-muted-foreground" />
                     )}
-                    <span className="max-w-[10rem] truncate">
+                    <span className="min-w-0 shrink truncate">
                       {budgetLabel(code)}
                     </span>
-                    <span className="max-w-[10rem] truncate text-[10px] text-muted-foreground">
+                    <span className="min-w-0 shrink-[2] truncate text-[10px] text-muted-foreground">
                       {compteLabel(compte)}
                     </span>
                   </button>
