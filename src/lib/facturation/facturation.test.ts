@@ -339,6 +339,9 @@ describe('detect + filtre émetteur', () => {
     expect(d.codes).toContain('TECH')
     expect(d.abstained).toBe(false)
     expect(d.fromIssuerOnly).toBe(true) // suggestion émetteur seul → à confirmer
+    // Proposée sur la foi du seul émetteur : jamais présentée comme sûre.
+    expect(d.confidence).toBeLessThan(1)
+    expect(d.confidence).toBeLessThanOrEqual(0.6)
   })
 
   it('les mots priment : un code voté par les mots n’est jamais « à vérifier »', () => {

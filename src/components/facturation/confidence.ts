@@ -28,13 +28,10 @@ export function probaFor(
   d: Detection | null | undefined,
 ): number | undefined {
   if (!d) return undefined
+  // Bornée à [0, 1] : le poids de l'émetteur peut pousser un score au-delà de 1, et
+  // « 100 % » ne doit vouloir dire que « sûr ».
   const sc = d.scores?.find((s) => s.code === code)
-  if (sc) return sc.proba
-  if (code === d.code) return d.confidence
+  if (sc) return Math.min(1, Math.max(0, sc.proba))
+  if (code === d.code) return Math.min(1, Math.max(0, d.confidence))
   return undefined
-}
-
-/** Vrai quand l'imputation provient du SEUL émetteur (mots muets) → à confirmer (badge). */
-export function needsReview(d: Detection | null | undefined): boolean {
-  return !!d?.fromIssuerOnly
 }

@@ -40,6 +40,11 @@ export interface IssuerHint {
  *  annulé — départage, pas exclusion (sauf émetteur concentré). Valeur de départ. */
 const EPS_PRIOR = 0.15
 
+/** Confiance maximale d'une imputation proposée par le SEUL émetteur (mots muets) :
+ *  l'historique du fournisseur ne prouve rien sur le contenu de CETTE facture. Jamais
+ *  100 % (demande utilisateur du 2026-12-09 : « n'affiche 100 % que si tu es sûr »). */
+export const ISSUER_ONLY_MAX = 0.6
+
 /** Code(s) dominant(s) d'un prior émetteur (pour le cas « mots muets, émetteur fort »). */
 function topPriorCodes(prior: Record<string, number>): string[] {
   const e = Object.entries(prior).sort((a, b) => b[1] - a[1])
@@ -285,7 +290,9 @@ export function detect(
     code: codes[0] ?? top?.code ?? null,
     codes,
     matchedKeyword: top?.words[0] ?? null,
-    confidence: top?.proba ?? (codes[0] ? (issuer?.prior[codes[0]] ?? 0) : 0),
+    confidence: issuerOnly
+      ? Math.min(issuer?.prior[codes[0]] ?? 0, ISSUER_ONLY_MAX)
+      : (top?.proba ?? 0),
     learned: false,
     hints,
     scores,

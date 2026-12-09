@@ -29,7 +29,6 @@ import { RevueDialog } from '#/components/facturation/FacturationRevue.tsx'
 import { useFacturationCuration } from '#/components/facturation/useFacturationCuration.ts'
 import {
   confidenceTone,
-  needsReview,
   probaFor,
 } from '#/components/facturation/confidence.ts'
 import {
@@ -144,7 +143,6 @@ function ImputationList({
         const tone = confidenceTone(
           raw === undefined ? 0 : immature ? Math.min(raw, 0.45) : raw,
         )
-        const review = needsReview(detection)
         const comptesList = comptesForCode(code)
         const estActive = code === active
         return (
@@ -177,11 +175,6 @@ function ImputationList({
                   {/* Numéro du compte retenu, à côté du code (la liste n'en montre que le nom). */}
                   {(comptes[code] || comptesList.length === 1) && (
                     <span>· {comptes[code] || comptesList[0]}</span>
-                  )}
-                  {review && (
-                    <span className="shrink-0 rounded bg-amber-500/10 px-1 font-sans text-[10px] whitespace-nowrap text-amber-600">
-                      à vérifier
-                    </span>
                   )}
                 </span>
               </div>
