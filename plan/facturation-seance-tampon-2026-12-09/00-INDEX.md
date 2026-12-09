@@ -8,6 +8,15 @@ factures et que je les travaille une par une, l'apprentissage réel ne se fait
 qu'au rechargement de la page » ; « sur certains PDF tu trouves l'émetteur
 rapidement, sur d'autres tu galères ».
 
+> **EXÉCUTÉ le 2026-12-09, NON poussé.** Commits 27f2cc91 (séance), 4d1c9e5a
+> (dépoli), 001facf6 (emplacement + reconnaissance), c256d38a (relecture
+> adverse). Livraison : une migration d'ajout (`20261209140000`). Restent,
+> connus : une fusion d'émetteurs garde l'emplacement de la cible même plus
+> ancien ; un montant surligné sous le cartouche n'apparaît pas dans le flou ;
+> une facture où l'on a déjà cliqué un montant ne reçoit plus le fournisseur
+> appris en séance (re-détection arrêtée par `userEdited`). Non essayé au
+> navigateur : pose d'office de l'emplacement et mise à jour en séance.
+
 ---
 
 ## Contexte (constats des quatre explorations, lecture seule)
