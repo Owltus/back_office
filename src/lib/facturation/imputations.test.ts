@@ -78,51 +78,72 @@ describe('totalHtLu', () => {
         ],
       },
     ]
-    expect(totalHtLu({ previews, detection: detection('120,00') })).toBe(100)
+    expect(totalHtLu({ previews })).toBe(100)
   })
   it('reconnaît Montant H.T. et Net HT, jamais un total TTC', () => {
     const p = (t: string) => [
       { dataUrl: '', width: 1, height: 1, montants: [zone(7, t)] },
     ]
-    expect(totalHtLu({ previews: p('Montant H.T.'), detection: null })).toBe(7)
-    expect(totalHtLu({ previews: p('Net HT à payer'), detection: null })).toBe(
-      7,
-    )
-    expect(totalHtLu({ previews: p('Total TTC'), detection: null })).toBeNull()
+    expect(totalHtLu({ previews: p('Montant H.T.') })).toBe(7)
+    expect(totalHtLu({ previews: p('Net HT à payer') })).toBe(7)
+    expect(totalHtLu({ previews: p('Total TTC') })).toBeNull()
   })
-  it('à défaut, le total repéré dans le texte', () => {
-    expect(totalHtLu({ previews: [], detection: detection('1 488,60') })).toBe(
-      1488.6,
-    )
-    expect(totalHtLu({ previews: [], detection: null })).toBeNull()
+  it('jamais le total repéré dans le texte (souvent le TTC) : rien', () => {
+    expect(totalHtLu({ previews: [] })).toBeNull()
+    const p = [
+      { dataUrl: '', width: 1, height: 1, montants: [zone(120, 'Total')] },
+    ]
+    expect(totalHtLu({ previews: p })).toBeNull()
+  })
+  it('avoir : le total HT négatif de plus grande valeur absolue, signe gardé', () => {
+    const p = [
+      {
+        dataUrl: '',
+        width: 1,
+        height: 1,
+        montants: [
+          zone(-10, 'Total HT remise'),
+          zone(-250, 'Total HT'),
+          zone(-300, 'Total TTC'),
+        ],
+      },
+    ]
+    expect(totalHtLu({ previews: p })).toBe(-250)
   })
 })
 
 describe('pré-remplissage (D2)', () => {
-  const d = detection('42,10')
+  const d = [
+    { dataUrl: '', width: 1, height: 1, montants: [zone(42.1, 'Total HT')] },
+  ]
   it('une imputation sans saisie reçoit le total lu', () => {
-    const r = facture({ codes: ['A'], detection: d })
+    const r = facture({ codes: ['A'], previews: d })
     expect(montantPreRempli(r)).toBe('42,10')
     expect(montantsEffectifs(r)).toEqual({ A: '42,10' })
   })
   it("n'écrase jamais une saisie, même vide", () => {
     expect(
       montantsEffectifs(
-        facture({ codes: ['A'], detection: d, montants: { A: '10' } }),
+        facture({ codes: ['A'], previews: d, montants: { A: '10' } }),
       ),
     ).toEqual({ A: '10' })
     expect(
       montantPreRempli(
-        facture({ codes: ['A'], detection: d, montants: { A: '' } }),
+        facture({ codes: ['A'], previews: d, montants: { A: '' } }),
       ),
     ).toBeNull()
   })
+  it('le total TTC du texte ne pré-remplit jamais', () => {
+    const r = facture({ codes: ['A'], detection: detection('50,52') })
+    expect(montantPreRempli(r)).toBeNull()
+    expect(montantsEffectifs(r)).toEqual({})
+  })
   it('plusieurs imputations : rien de pré-rempli, rien de faux après un ajout', () => {
-    const r = facture({ codes: ['A', 'B'], detection: d })
+    const r = facture({ codes: ['A', 'B'], previews: d })
     expect(montantsEffectifs(r)).toEqual({})
   })
   it('le tampon imprime le montant pré-rempli', () => {
-    const r = facture({ codes: ['A'], detection: d })
+    const r = facture({ codes: ['A'], previews: d })
     expect(stampDataOf(r).montants).toEqual({ A: 42.1 })
   })
 })

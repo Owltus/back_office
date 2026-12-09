@@ -809,10 +809,17 @@ export async function fetchIssuerMemory(): Promise<IssuerMemory> {
   return { perIssuer }
 }
 
-/** Désapprend EXACTEMENT le document `hash` (rejeu serveur des deltas) puis retire l'entrée. */
-export async function forgetLearnedDoc(hash: string): Promise<void> {
-  const { error } = await supabase.rpc('facturation_learned_docs_forget', {
-    p_hash: hash,
-  })
+/** Désapprend EXACTEMENT le document `hash` (rejeu serveur des deltas) puis retire
+ *  l'entrée. Rend `true` / `false` si la base dit si quelque chose a été oublié,
+ *  `null` si elle ne le dit pas (fonction `void`) : l'appelant relit alors. */
+export async function forgetLearnedDoc(hash: string): Promise<boolean | null> {
+  const { data, error } = await supabase.rpc(
+    'facturation_learned_docs_forget',
+    {
+      p_hash: hash,
+    },
+  )
   if (error) throw error
+  const v: unknown = data
+  return typeof v === 'boolean' ? v : null
 }

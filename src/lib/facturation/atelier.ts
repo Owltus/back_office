@@ -26,7 +26,7 @@ type Imputation = Pick<
   InvoiceRecord,
   'supplierName' | 'siren' | 'codes' | 'comptes' | 'montants'
 > &
-  Partial<Pick<InvoiceRecord, 'previews' | 'detection'>>
+  Partial<Pick<InvoiceRecord, 'previews'>>
 
 /** Ce qui empêche le tampon, en une phrase ; `null` si tout est prêt. */
 export function raisonBlocageTampon(
@@ -41,11 +41,7 @@ export function raisonBlocageTampon(
     return 'Choisissez le compte de chaque imputation.'
   // Montant obligatoire (étape 3) : tapé, cliqué, ou pré-rempli (D2). 0 et
   // négatif (avoir) sont acceptés (D5).
-  const saisies = montantsEffectifs({
-    ...r,
-    previews: r.previews ?? [],
-    detection: r.detection ?? null,
-  })
+  const saisies = montantsEffectifs({ ...r, previews: r.previews ?? [] })
   if (r.codes.some((c) => lireMontant(saisies[c]) === null))
     return 'Indiquez le montant de chaque imputation.'
   return null

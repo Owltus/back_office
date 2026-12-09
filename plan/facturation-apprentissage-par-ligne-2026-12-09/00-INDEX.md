@@ -7,6 +7,22 @@ pas pour autant tout mélanger […] sinon tu vas empoisonner ton apprentissage 
 « mets en place les meilleures pratiques […] fais des tests pour comprendre au
 mieux ».
 
+> **EXÉCUTÉ le 2026-12-09, NON poussé.** Commits 9c4b69ef (plan), 31791cb2
+> (banc), 1f75d6e1 (base), a4731ad1 (lignes), 9daba64d (moteur), 7646e67a
+> (écran, refus), ed2dcee0 (bascule, reconstruction), puis correctifs des
+> relectures.
+>
+> **Bilan.** Sur le banc (factures générées, 3 graines), factures
+> entièrement justes 5-18 % → 75-77 %, imputations en trop 82-158 → 2-4 ;
+> « 25 factures à 4 puis une à 1 » : la seule bonne à 99 % (avant : les trois
+> mêmes à 22 %). Plafond de laboratoire : avec des mots partagés entre
+> imputations, 57 % puis 26 % (ancien : 1 à 6 %). Journal réel (40
+> factures) : 22 justes comme avant, imputations en trop 30 → 2, mais 16
+> factures sans proposition (fournisseurs vus 0 ou 1 fois). Livraison :
+> trois migrations d'ajout, sans `--supprimer` ni `--avec-donnees` ; après
+> livraison, la gestion lance « Reconstruire l'apprentissage par
+> fournisseur » une fois.
+
 ---
 
 ## Contexte

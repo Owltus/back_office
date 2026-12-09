@@ -34,6 +34,14 @@ import { facturationKeys } from '#/lib/facturation/keys.ts'
 export function useFacturationCuration() {
   const queryClient = useQueryClient()
 
+  /** Savoir PAR ÉMETTEUR (nuages, refus, montants : `savoirEmetteur(e)`, rangé
+   *  sous `clouds()`) : toute curation qui touche un émetteur le relit. */
+  function relireSavoirsEmetteurs(): void {
+    void queryClient.invalidateQueries({
+      queryKey: [...facturationKeys.clouds(), 'emetteur'],
+    })
+  }
+
   /** Interdit `code` pour `issuerKey` (denylist) puis purge sa co-occurrence positive. */
   async function banIssuerCode(issuerKey: string, code: string): Promise<void> {
     await addIssuerDeny(issuerKey, code)
@@ -46,6 +54,7 @@ export function useFacturationCuration() {
           perIssuer: { [issuerKey]: new Set([code]) },
         }),
     )
+    relireSavoirsEmetteurs()
     // Oublier TOUTE la co-occurrence (pas un simple -1) : un couple banni ne doit plus peser
     // dans la maturité ni les anomalies, ni ressusciter avec son historique à l'unban. On ne
     // touche PAS au nuage du code (la denylist suffit à l'exclure ; le vocabulaire peut servir
@@ -70,6 +79,7 @@ export function useFacturationCuration() {
     code: string,
   ): Promise<void> {
     await forgetIssuerCodeApi(issuerKey, code)
+    relireSavoirsEmetteurs()
     const next = queryClient.setQueryData<IssuerCodes>(
       facturationKeys.issuerCodes(),
       (old) => removeIssuerCode(old ?? { perIssuer: {} }, issuerKey, code),
@@ -109,10 +119,12 @@ export function useFacturationCuration() {
       facturationKeys.issuerDenylist(),
       (old) => removeDeny(old ?? { perIssuer: {} }, issuerKey, code),
     )
+    relireSavoirsEmetteurs()
   }
 
   /** Désapprend EXACTEMENT une facture du journal (par hash) : le serveur rejoue ses deltas
-   *  figés en soustraction puis retire l'entrée. Pas besoin de re-déposer le PDF. */
+   *  figés en soustraction puis retire l'entrée. Pas besoin de re-déposer le PDF.
+   *  `clouds()` couvre aussi le savoir par émetteur (clé rangée dessous). */
   async function unlearnDocByHash(hash: string): Promise<void> {
     await forgetLearnedDoc(hash)
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
@@ -173,6 +185,8 @@ export function useFacturationCuration() {
         ),
       }),
     )
+    // Nuages, refus et montants de la source passent sous la cible.
+    relireSavoirsEmetteurs()
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })

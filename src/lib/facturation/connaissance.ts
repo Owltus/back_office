@@ -4,7 +4,6 @@ import type {
   DetectionV2,
   NuageGlobal,
 } from '#/lib/facturation/detectV2.ts'
-import { EMETTEUR_MUR, REGLAGES_V2 } from '#/lib/facturation/detectV2.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import {
@@ -26,15 +25,12 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *    ce que l'apprentissage à la ligne sait d'eux (`SavoirEmetteur` : nuages,
  *    refus, montants tamponnés). Les comptes de factures viennent des lectures
  *    déjà faites (`facturation_issuer_codes`, `facturation_issuers.count`).
- * 2. MOTEUR COMBINÉ (`detecterCombine`) : `detectV2` d'abord. REPLI sur l'ancien
- *    moteur seulement quand v2 ne propose rien ET que l'émetteur a moins de
- *    `REPLI_FACTURES` factures (v2 n'en sait pas assez) ; du repli, on ne garde
- *    que la MEILLEURE imputation, et seulement à `REPLI_SEUIL` ou plus. Règle
- *    choisie au banc (8-bascule.md, « Fait ») : elle garde les chiffres de v2 sur
- *    les factures générées et gagne une facture juste sur le journal réel, sans
- *    les imputations en trop de l'ancien (un repli « sans nuage » les remettait
- *    toutes : 30 en trop sur 40 factures).
- * 3. ADAPTATEUR (`depuisV2`, `depuisRepli`) : le résultat garde la forme
+ * 2. `detectV2` SEUL décide. Le repli sur l'ancien moteur pour un émetteur jeune
+ *    (règle F5 de l'étape 8) est RETIRÉ après relecture (2026-12-09) : sur des
+ *    fournisseurs neufs mêlés, il devinait juste 4 fois et faux 15 fois, pour une
+ *    seule facture gagnée sur le journal réel. Rien proposé vaut mieux qu'une
+ *    devinette (`9-validation-globale.md`, « Relectures et correctifs »).
+ * 3. ADAPTATEUR (`depuisV2`) : le résultat garde la forme
  *    `Detection` que l'écran affiche (`probaFor`, `scores`) ; indices de la
  *    facture, fournisseur et guidage par famille viennent de l'ancienne détection.
  * 4. PATCH OPTIMISTE (`appliquerAuSavoir`) : la règle de la base
@@ -57,10 +53,6 @@ export const savoirVide = (): SavoirEmetteur => ({
   montants: {},
 })
 
-/** Factures d'un émetteur sous lesquelles le repli vers l'ancien moteur reste permis. */
-export const REPLI_FACTURES = EMETTEUR_MUR
-/** Pourcentage minimal de l'imputation gardée du repli. */
-export const REPLI_SEUIL = REGLAGES_V2.seuil
 /** Imputations montrées avec leur pourcentage (hors proposées). */
 export const SCORES_MONTRES = 6
 
@@ -116,22 +108,7 @@ export function connaissance(
   }
 }
 
-/** Le repli vers l'ancien moteur est-il permis pour cette détection v2 ? */
-export function repliPermis(
-  v2: DetectionV2,
-  facturesEmetteur: number,
-): boolean {
-  return v2.codes.length === 0 && facturesEmetteur < REPLI_FACTURES
-}
-
 const borne = (p: number) => Math.min(1, Math.max(0, p))
-
-/** Pourcentage d'un code dans une ancienne détection (comme `probaFor`). */
-function probaAncienne(code: string, d: Detection): number {
-  const sc = d.scores?.find((s) => s.code === code)
-  if (sc) return borne(sc.proba)
-  return code === d.code ? borne(d.confidence) : 0
-}
 
 /** Adaptateur : détection v2 → forme `Detection` de l'écran. */
 export function depuisV2(ancienne: Detection, v2: DetectionV2): Detection {
@@ -156,31 +133,6 @@ export function depuisV2(ancienne: Detection, v2: DetectionV2): Detection {
     abstained: v2.abstention,
     fromIssuerOnly: v2.habitudeSeule,
   }
-}
-
-/** Repli : la meilleure imputation de l'ancien moteur, si elle atteint le seuil. */
-export function depuisRepli(ancienne: Detection): Detection {
-  const codes = ancienne.codes
-    .slice(0, 1)
-    .filter((c) => probaAncienne(c, ancienne) >= REPLI_SEUIL)
-  return {
-    ...ancienne,
-    code: codes.length ? codes[0] : ancienne.code,
-    codes,
-    abstained: codes.length === 0,
-    fromIssuerOnly: codes.length > 0 && !!ancienne.fromIssuerOnly,
-  }
-}
-
-/** Moteur combiné : v2, puis le repli réglé en tête. */
-export function detecterCombine(
-  ancienne: Detection,
-  v2: DetectionV2,
-  facturesEmetteur: number,
-): Detection {
-  return repliPermis(v2, facturesEmetteur)
-    ? depuisRepli(ancienne)
-    : depuisV2(ancienne, v2)
 }
 
 /**

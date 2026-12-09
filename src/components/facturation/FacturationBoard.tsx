@@ -43,7 +43,7 @@ import { detect, type IssuerHint } from '#/lib/facturation/detect.ts'
 import { detectV2 } from '#/lib/facturation/detectV2.ts'
 import {
   connaissance,
-  detecterCombine,
+  depuisV2,
   type SavoirEmetteur,
 } from '#/lib/facturation/connaissance.ts'
 import { log } from '#/lib/log.ts'
@@ -184,10 +184,10 @@ const montantsLus = (previews: PagePreview[]): number[] =>
 
 /**
  * Détection d'une facture lue : moteur v2 (chaque imputation jugée seule, plan
- * `facturation-apprentissage-par-ligne-2026-12-09`), avec l'ancien moteur en
- * repli quand v2 n'a rien et n'en sait pas assez (`detecterCombine`). L'ancienne
- * détection fournit aussi les indices de la facture (date, montant) et le guidage
- * par famille. Rend aussi la clé de l'émetteur reconnu.
+ * `facturation-apprentissage-par-ligne-2026-12-09`) SEUL : rien proposé plutôt
+ * qu'une devinette (le repli sur l'ancien moteur est retiré). L'ancienne détection
+ * ne fournit plus que les indices de la facture (date, montant), le fournisseur et
+ * le guidage par famille (`depuisV2`). Rend aussi la clé de l'émetteur reconnu.
  */
 function detecter(
   text: string,
@@ -214,7 +214,7 @@ function detecter(
     connaissance(m.pool, m.savoirs, m.issuerCodes, m.issuers),
   )
   return {
-    detection: detecterCombine(ancienne, v2, known?.count ?? 0),
+    detection: depuisV2(ancienne, v2),
     emetteur,
   }
 }
@@ -412,7 +412,14 @@ export function FacturationBoard() {
   // les changements ne doivent pas relancer la re-détection).
   useEffect(() => {
     for (const r of facturationStore.state.records) {
-      if (r.status !== 'ready' || r.learned || r.userEdited || !r.text) continue
+      if (
+        r.status !== 'ready' ||
+        r.stamped ||
+        r.learned ||
+        r.userEdited ||
+        !r.text
+      )
+        continue
       const { detection, emetteur } = detecter(r.text, r.previews, r.siren, {
         pool,
         issuers,

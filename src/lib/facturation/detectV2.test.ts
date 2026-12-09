@@ -5,6 +5,7 @@ import {
   detectV2,
   plafondProba,
   REGLAGES_V2,
+  retraitRefus,
 } from '#/lib/facturation/detectV2.ts'
 import type { ConnaissanceV2 } from '#/lib/facturation/detectV2.ts'
 import { ISSUER_ONLY_MAX } from '#/lib/facturation/detect.ts'
@@ -135,11 +136,71 @@ describe('detectV2 — chaque imputation jugée seule', () => {
           refus: ['B'],
         })),
       ])
+    // B a 3 factures : 1 et 3 refus ne retirent rien (seule l'habitude bouge),
+    // 8 refus (5 en trop) la font tomber.
     const p = [1, 3, 8].map((n) => pB(detectV2(entree, refusee(n))))
     expect(p[0]).toBeLessThanOrEqual(pB(sans))
-    expect(p[1]).toBeLessThan(p[0])
+    expect(p[1]).toBeLessThanOrEqual(p[0])
+    expect(detectV2(entree, refusee(3)).codes).toContain('B')
     expect(p[2]).toBeLessThan(p[1])
     expect(detectV2(entree, refusee(8)).codes).toEqual(['A'])
+  })
+
+  it('un refus ne fait tomber que si les refus dépassent les confirmations', () => {
+    // Retrait nul tant que refus ≤ factures de l'imputation chez l'émetteur.
+    expect(retraitRefus(1, 2, REGLAGES_V2)).toBe(0)
+    expect(retraitRefus(2, 2, REGLAGES_V2)).toBe(0)
+    expect(retraitRefus(3, 2, REGLAGES_V2)).toBeGreaterThan(2)
+    expect(retraitRefus(-4, 0, REGLAGES_V2)).toBe(0)
+    // Imputation jeune (vue 2 fois), refusée une fois : toujours proposée.
+    const vue2 = [
+      { lignes: [['B', 'fendrape molquin']] as [string, string][] },
+      { lignes: [['B', 'fendrape molquin']] as [string, string][] },
+      { lignes: [['A', 'bravolin castiron']] as [string, string][] },
+      {
+        lignes: [['A', 'bravolin castiron']] as [string, string][],
+        refus: ['B'],
+      },
+    ]
+    const entree = { texte: 'fendrape molquin', emetteur: 'ombrelune' }
+    expect(detectV2(entree, connaissance(vue2)).codes).toEqual(['B'])
+    const sans = detectV2(entree, connaissance(vue2)).scores[0].proba
+    // Trois refus pour deux confirmations : elle baisse ; huit : plus proposée.
+    const plus = (n: number) => [
+      ...vue2,
+      ...Array.from({ length: n }, () => ({
+        lignes: [['A', 'bravolin castiron']] as [string, string][],
+        refus: ['B'],
+      })),
+    ]
+    const pB = (n: number) =>
+      detectV2(entree, connaissance(plus(n))).scores.find(
+        (x) => x.code === 'B',
+      )!.proba
+    expect(pB(2)).toBeLessThan(sans)
+    expect(detectV2(entree, connaissance(plus(7))).codes).toEqual([])
+  })
+
+  it('comptes incohérents (imputation vue plus souvent que son émetteur) : % fini', () => {
+    const c = connaissance([
+      { lignes: [['A', 'bravolin castiron']] as [string, string][] },
+    ])
+    c.emetteurs.facturesCode.ombrelune = { A: 9 }
+    c.emetteurs.factures.ombrelune = 2
+    c.global.facturesCode = { A: 9 }
+    c.global.factures = 2
+    const d = detectV2({ texte: 'bravolin castiron', emetteur: 'ombrelune' }, c)
+    const a = d.scores.find((x) => x.code === 'A')!
+    expect(Number.isFinite(a.detail.habitude)).toBe(true)
+    expect(a.proba).toBeGreaterThan(0.5)
+    expect(d.codes).toEqual(['A'])
+    // Comptes négatifs : rien de non fini non plus.
+    c.emetteurs.facturesCode.ombrelune = { A: -1 }
+    c.emetteurs.factures.ombrelune = -3
+    for (const x of detectV2({ texte: 'bravolin', emetteur: 'ombrelune' }, c)
+      .scores)
+      for (const v of Object.values(x.detail))
+        if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true)
   })
 
   it('un montant habituel aide un peu, jamais seul', () => {
@@ -182,6 +243,17 @@ describe('detectV2 — chaque imputation jugée seule', () => {
     const d = detectV2({ texte: '', emetteur: 'ombrelune' }, mur)
     expect(d).toMatchObject({ codes: ['A'], habitudeSeule: true })
     expect(d.scores[0].proba).toBeLessThanOrEqual(ISSUER_ONLY_MAX)
+    // Plusieurs imputations habituelles à égalité (émetteur toujours à 4
+    // imputations, aucune ligne claire) : pas de devinette.
+    const quatre = connaissance(
+      Array.from({ length: 25 }, () => ({ lignes: QUATRE })),
+    )
+    const q = detectV2({ texte: 'zorglub', emetteur: 'ombrelune' }, quatre)
+    expect(q).toMatchObject({
+      codes: [],
+      abstention: true,
+      habitudeSeule: false,
+    })
   })
 
   it('l émetteur mûr restreint les imputations possibles ; un émetteur inconnu les voit toutes', () => {

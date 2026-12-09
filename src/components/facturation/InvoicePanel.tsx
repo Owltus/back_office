@@ -48,8 +48,11 @@ import { countTokens } from '#/lib/facturation/wordpool.ts'
 import { lignesApprises } from '#/lib/facturation/designations.ts'
 import type { DocumentAppris } from '#/lib/facturation/nuagesEmetteur.ts'
 import {
+  instantaneAJour,
   patcherApresOubli,
   patcherApresTampon,
+  relireApprentissage,
+  relireApresOubli,
 } from '#/components/facturation/apprentissageCaches.ts'
 import { cleEmetteur, type Issuer } from '#/lib/facturation/issuers.ts'
 import {
@@ -591,6 +594,14 @@ export function InvoicePanel({
               nommerLearnedDoc(record.hash, record.fileName).catch(
                 (err: unknown) => log.warn('facturation', err),
               )
+          } else {
+            // Déjà au journal (réponse perdue après l'écriture, autre onglet, ou
+            // apprise par l'ancien chemin) : rien n'a été réappris ICI, mais la
+            // facture L'EST. On la marque apprise SANS instantané : l'annulation
+            // oubliera par le hash et relira. Les caches, qui n'ont pas vu
+            // l'écriture, sont relus. Message existant du doublon.
+            relireApprentissage(queryClient)
+            onPatch({ learned: true, duplicate: true, learnedDoc: undefined })
           }
         } catch {
           // Échec RPC (rôle, table, réseau) → rien appris, learned reste false (pas
@@ -631,16 +642,20 @@ export function InvoicePanel({
       const journal = queryClient.getQueryData<{ entries: JournalEntry[] }>(
         facturationKeys.journal(),
       )
-      if (
-        !record.hash ||
-        (journal && !journal.entries.some((e) => e.hash === record.hash))
-      ) {
+      const entree = journal?.entries.find((e) => e.hash === record.hash)
+      // Sans instantané (facture trouvée déjà apprise au tampon), le journal en
+      // cache peut être en retard : on oublie par le hash quoi qu'il dise.
+      if (!record.hash || (record.learnedDoc && journal && !entree)) {
         refermer()
         return
       }
-      await forgetLearnedDoc(record.hash)
+      const oublie = await forgetLearnedDoc(record.hash)
       const doc = record.learnedDoc
-      if (doc) {
+      // Patch symétrique SEULEMENT si la base dit avoir oublié ET que l'entrée du
+      // journal est encore l'instantané du tampon (ni corrigée, ni regroupée depuis
+      // l'historique). Sinon (déjà oubliée dans un autre onglet, état corrigé,
+      // journal pas lu, réponse muette), le serveur fait foi : on relit.
+      if (doc && oublie === true && instantaneAJour(entree, doc)) {
         patcherApresOubli(
           queryClient,
           {
@@ -651,19 +666,7 @@ export function InvoicePanel({
           record.hash,
         )
       } else {
-        // Sans instantané : le serveur fait foi, on relit.
-        queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
-        queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
-        queryClient.invalidateQueries({
-          queryKey: facturationKeys.issuerCodes(),
-        })
-        queryClient.setQueryData<{ entries: JournalEntry[] }>(
-          facturationKeys.journal(),
-          (old) =>
-            old
-              ? { entries: old.entries.filter((e) => e.hash !== record.hash) }
-              : old,
-        )
+        relireApresOubli(queryClient, record.hash)
       }
       refermer()
     } catch (err) {

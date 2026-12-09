@@ -3,7 +3,7 @@
  * (étape 3 du plan `facturation-apprentissage-par-ligne-2026-12-09`). Logique PURE.
  *
  * - D2 : une facture à UNE imputation reçoit d'office le total HT lu sur la
- *   facture, tant que rien n'a été saisi pour elle. Le pré-remplissage n'est pas
+ *   facture (zone désignée HT, jamais TTC), tant que rien n'a été saisi pour elle. Le pré-remplissage n'est pas
  *   écrit dans la facture : il se calcule (`montantsEffectifs`). Un second code
  *   ajouté le fait disparaître, aucun montant faux ne reste derrière.
  * - Couleurs stables : chaque code reçoit un rang de couleur à son arrivée et le
@@ -13,7 +13,6 @@
  *   désignations corrigées de ceux-ci (`accorderAuxCodes`, appliqué par le store).
  */
 
-import { lireMontant } from '#/lib/facturation/montant.ts'
 import { termeMontant } from '#/lib/facturation/zonesMontants.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 
@@ -23,27 +22,29 @@ const TOTAL_HT =
 const TTC = /\bt\s?\.?\s?t\s?\.?\s?c\b/i
 
 /**
- * Total HT lu sur la facture : le plus grand montant dont la désignation dit
- * « total HT » ; à défaut, le total repéré dans le texte (`hints.amount`).
+ * Total HT lu sur la facture : un montant dont la désignation dit « total HT »
+ * (jamais TTC). Le plus grand ; sur un avoir (que des totaux négatifs), celui de
+ * plus grande valeur absolue, signe gardé. Aucun repli sur le total repéré dans le
+ * texte (`hints.amount`) : c'est le plus gros montant de la facture, souvent le
+ * TTC. Sans total HT désigné, rien n'est pré-rempli : l'utilisateur clique.
  */
-export function totalHtLu(
-  r: Pick<InvoiceRecord, 'previews' | 'detection'>,
-): number | null {
-  let meilleur: number | null = null
+export function totalHtLu(r: Pick<InvoiceRecord, 'previews'>): number | null {
+  let positif: number | null = null
+  let negatif: number | null = null
   for (const p of r.previews) {
     for (const z of p.montants ?? []) {
       const t = z.designation?.texte ?? ''
       if (!TOTAL_HT.test(t) || TTC.test(t)) continue
-      if (meilleur === null || z.valeur > meilleur) meilleur = z.valeur
+      if (!Number.isFinite(z.valeur) || z.valeur === 0) continue
+      if (z.valeur > 0) {
+        if (positif === null || z.valeur > positif) positif = z.valeur
+      } else if (negatif === null || z.valeur < negatif) negatif = z.valeur
     }
   }
-  return meilleur ?? lireMontant(r.detection?.hints.amount ?? undefined)
+  return positif ?? negatif
 }
 
-type AvecMontants = Pick<
-  InvoiceRecord,
-  'codes' | 'montants' | 'previews' | 'detection'
->
+type AvecMontants = Pick<InvoiceRecord, 'codes' | 'montants' | 'previews'>
 
 /** Montant pré-rempli (D2) : une seule imputation, rien saisi pour elle, et un
  *  total HT lu. `null` sinon. */

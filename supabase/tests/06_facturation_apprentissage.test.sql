@@ -35,6 +35,8 @@ insert into public.facturation_issuers (name, display, count) values
   ('siren:essai111', 'Essai 111', 1),
   ('siren:essai222', 'Essai 222', 1);
 insert into public.facturation_issuer_codes (issuer, code, count) values ('siren:essai111', 'ESSAI_A', 1);
+-- Les refus doivent être des codes du référentiel des imputations (20261209120000).
+insert into public.facturation_ref_imputations (code_analytique, compte) values ('ESSAI_C', '601');
 set local session_replication_role = origin;
 
 create function pg_temp.en_tant_que(p_sub text) returns void
@@ -169,7 +171,7 @@ select is((select count(*)::int from public.facturation_wordpool where code = 'E
   2, 'l''ancien apprentissage est inchangé (produit codes × mots)');
 select is((select format('%s|%s|%s', jsonb_array_length(lignes), refus, montants)
              from public.facturation_learned_docs where hash = 'essai-h1-0000000000000000'),
-  '2|["ESSAI_C", "ESSAI_C"]|{"ESSAI_A": 10, "ESSAI_B": 5}', 'journal : lignes, refus et montants gardés');
+  '2|["ESSAI_C"]|{"ESSAI_A": 10, "ESSAI_B": 5}', 'journal : lignes, refus (dédoublonnés) et montants gardés');
 insert into t_photo values ('apres_h1', pg_temp.photo());
 
 select is(pg_temp.valeur('a6000000-0000-4000-8000-000000000001', pg_temp.apprendre_h1()),
@@ -217,7 +219,7 @@ select is(pg_temp.faire('a6000000-0000-4000-8000-000000000001',
     'Essai 111', array['ESSAI_D','ESSAI_B'], '{}'::jsonb)$$), 'ok', 'corriger A -> D');
 select is((select format('%s|%s|%s|%s|%s', lignes -> 0 ->> 'code', refus, montants, created_at = '2026-01-02 03:04:05+00', nom_fichier)
              from public.facturation_learned_docs where hash = 'essai-h1-0000000000000000'),
-  'ESSAI_D|["ESSAI_C", "ESSAI_C"]|{"ESSAI_B": 5, "ESSAI_D": 10}|t|h1.pdf',
+  'ESSAI_D|["ESSAI_C"]|{"ESSAI_B": 5, "ESSAI_D": 10}|t|h1.pdf',
   'corriger garde montants, lignes (passées au nouveau code), refus, date et nom');
 select is((select string_agg(format('%s/%s=%s', code, token, count), ',' order by code, token)
              from public.facturation_wordpool_emetteur where issuer = 'siren:essai111'),

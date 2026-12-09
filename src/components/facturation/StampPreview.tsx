@@ -518,6 +518,14 @@ export function StampPreview({
                       disabled={!zones.actif}
                       onClick={(e) => {
                         e.stopPropagation()
+                        // Alt + clic sur un montant : même geste qu'Alt + clic sur
+                        // une ligne (D9), la ligne de ce montant devient la
+                        // désignation ; le montant n'est pas basculé.
+                        if (e.altKey) {
+                          e.preventDefault()
+                          zones.onCorriger?.(i, z.x + z.w / 2, z.y + z.h / 2)
+                          return
+                        }
                         zones.onZone(cle, z.valeur)
                       }}
                       title={titre}

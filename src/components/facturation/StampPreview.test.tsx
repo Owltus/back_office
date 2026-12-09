@@ -142,4 +142,16 @@ describe('StampPreview : désignations', () => {
     fireEvent.click(img, { clientX: 100, clientY: 100 })
     expect(onPositionChange).toHaveBeenCalledTimes(1)
   })
+  it('Alt + clic sur un montant corrige sur sa ligne, sans basculer la zone', () => {
+    const onCorriger = vi.fn()
+    const onZone = vi.fn()
+    const { getByRole } = rendre(zones({ onCorriger, onZone }))
+    const bouton = getByRole('button', { name: /10,00 est dans A/ })
+    fireEvent.click(bouton, { altKey: true })
+    expect(onZone).not.toHaveBeenCalled()
+    // Milieu du montant (points PDF) : la ligne de ce montant.
+    expect(onCorriger).toHaveBeenCalledWith(0, 420, 105)
+    fireEvent.click(bouton)
+    expect(onZone).toHaveBeenCalledWith('0:0', 10)
+  })
 })

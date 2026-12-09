@@ -30,6 +30,9 @@ insert into public.user_page_permissions (user_id, page, level) values
 -- Un reste périmé (sans facture au journal) : la reconstruction doit l'effacer.
 insert into public.facturation_wordpool_emetteur (issuer, code, token, count) values
   ('siren:recons111', 'RECONS_Z', 'perime', 9);
+-- Les refus doivent être des codes du référentiel des imputations (20261209120000).
+insert into public.facturation_ref_imputations (code_analytique, compte) values
+  ('RECONS_B', '601'), ('RECONS_C', '601');
 set local session_replication_role = origin;
 
 create function pg_temp.en_tant_que(p_sub text) returns void

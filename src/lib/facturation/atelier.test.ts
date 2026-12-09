@@ -103,24 +103,51 @@ describe('raisonBlocageTampon : montant obligatoire', () => {
       ),
     ).toBeNull()
   })
-  it('une seule imputation : le total lu suffit (D2), plusieurs : non', () => {
+  it('une seule imputation : le total HT lu suffit (D2), plusieurs : non', () => {
     const detection = {
       hints: { amount: '1 488,60', date: null, invoiceNumber: null },
       codes: [],
     } as unknown as InvoiceRecord['detection']
+    const previews = [
+      {
+        dataUrl: '',
+        width: 1,
+        height: 1,
+        montants: [
+          {
+            x: 0,
+            y: 0,
+            w: 1,
+            h: 1,
+            valeur: 1240.5,
+            texte: '1 240,50',
+            designation: {
+              texte: 'Total HT',
+              mots: {},
+              boite: { x: 0, y: 0, w: 1, h: 1 },
+              claire: true,
+            },
+          },
+        ],
+      },
+    ]
+    // Le total du texte (souvent le TTC) ne suffit plus : il faut un total HT désigné.
     expect(
       raisonBlocageTampon(imput({ montants: {}, detection }), unCompte),
+    ).toBe(MSG)
+    expect(
+      raisonBlocageTampon(imput({ montants: {}, previews }), unCompte),
     ).toBeNull()
     expect(
       raisonBlocageTampon(
-        imput({ codes: ['FMMATTECHo', 'FMENTRo'], montants: {}, detection }),
+        imput({ codes: ['FMMATTECHo', 'FMENTRo'], montants: {}, previews }),
         unCompte,
       ),
     ).toBe(MSG)
     // Une saisie effacée n'est pas re-remplie : la personne l'a vidée.
     expect(
       raisonBlocageTampon(
-        imput({ montants: { FMMATTECHo: '' }, detection }),
+        imput({ montants: { FMMATTECHo: '' }, previews }),
         unCompte,
       ),
     ).toBe(MSG)

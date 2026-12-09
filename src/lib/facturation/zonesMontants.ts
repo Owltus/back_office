@@ -396,7 +396,11 @@ export function basculerZone(
   const choix = { ...etat.choix }
   const avant = choix[cle]
   if (avant) {
-    montants[avant] = retirerTerme(montants[avant] ?? '', valeur)
+    const reste = retirerTerme(montants[avant] ?? '', valeur)
+    // Dernier terme retiré : la clé part, pour que le pré-remplissage d'une
+    // facture à une imputation (D2) revienne. Une saisie vidée À LA MAIN reste ''.
+    if (reste.trim()) montants[avant] = reste
+    else delete montants[avant]
     delete choix[cle]
     if (avant === code) return { montants, choix }
   }

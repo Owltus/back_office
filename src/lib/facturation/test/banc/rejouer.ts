@@ -23,7 +23,7 @@ import type {
 } from '#/lib/facturation/nuagesEmetteur.ts'
 import { detectV2, REGLAGES_V2 } from '#/lib/facturation/detectV2.ts'
 import type { ReglagesV2 } from '#/lib/facturation/detectV2.ts'
-import { detecterCombine } from '#/lib/facturation/connaissance.ts'
+import { depuisV2 } from '#/lib/facturation/connaissance.ts'
 
 /*
  * Banc de mesure — REJEU « une facture à la fois » (pur, en mémoire, rien n'est écrit).
@@ -274,11 +274,12 @@ export function moteurV2Avec(r: ReglagesV2 = REGLAGES_V2): Moteur {
 export const moteurV2: Moteur = moteurV2Avec()
 
 /**
- * Moteur COMBINÉ, tel que l'écran l'appelle (étape 8) : `detectV2`, repli sur
- * l'ancien moteur par `detecterCombine` (même adaptateur que `FacturationBoard`).
- * Le pourcentage d'un code proposé est celui que l'écran affiche (`scores`).
+ * Moteur tel que l'ÉCRAN l'appelle : `detectV2` passé par l'adaptateur `depuisV2`
+ * (comme `FacturationBoard`), sans repli sur l'ancien moteur (retiré le
+ * 2026-12-09). Le pourcentage d'un code proposé est celui que l'écran affiche
+ * (`scores`). Doit rendre exactement ce que rend `moteurV2`.
  */
-export const moteurCombine: Moteur = (f, etat) => {
+export const moteurEcran: Moteur = (f, etat) => {
   const pool = mergePools(seedPool(), etat.pool)
   const texte = texteDe(f)
   const ancienne = detect(
@@ -294,11 +295,7 @@ export const moteurCombine: Moteur = (f, etat) => {
       global: { pool, facturesCode: etat.facturesCode, factures: etat.vues },
     },
   )
-  const d = detecterCombine(
-    ancienne,
-    v2,
-    etat.emetteurs.factures[f.emetteur ?? ''] ?? 0,
-  )
+  const d = depuisV2(ancienne, v2)
   const probas: Record<string, number> = {}
   for (const code of d.codes)
     probas[code] = d.scores?.find((s) => s.code === code)?.proba ?? d.confidence

@@ -305,9 +305,15 @@ describe('basculerZone', () => {
     let e = basculerZone(vide, '0:1', 100, 'A')
     e = basculerZone(e, '0:1', 100, 'B')
     expect(e).toEqual({
-      montants: { A: '', B: '100,00' },
+      montants: { B: '100,00' },
       choix: { '0:1': 'B' },
     })
+  })
+  it('clic puis déclic : la clé part, le pré-remplissage (D2) peut revenir', () => {
+    let e = basculerZone(vide, '0:1', 100, 'A')
+    e = basculerZone(e, '0:1', 100, 'A')
+    expect(e).toEqual({ montants: {}, choix: {} })
+    expect(Object.hasOwn(e.montants, 'A')).toBe(false)
   })
   it('s’ajoute à ce qui a été tapé à la main, et retire le bon terme', () => {
     let e = basculerZone({ montants: { A: '7' }, choix: {} }, '1:0', 12, 'A')

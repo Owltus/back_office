@@ -434,6 +434,7 @@ export function choixControles(e) {
 export const TESTS_SUR_COPIE = [
   'supabase/tests/05_planning.test.sql',
   'supabase/tests/06_facturation_apprentissage.test.sql',
+  'supabase/tests/06_facturation_garde.test.sql',
   'supabase/tests/90_audit_fonctions_sql.test.sql',
   'supabase/tests/91_audit_rls.test.sql',
   'supabase/tests/92_audit_auth.test.sql',

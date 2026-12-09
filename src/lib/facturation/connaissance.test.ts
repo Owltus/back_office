@@ -5,14 +5,10 @@ import { probaFor } from '#/components/facturation/confidence.ts'
 import {
   appliquerAuSavoir,
   connaissance,
-  depuisRepli,
   depuisV2,
-  detecterCombine,
   oublierDesCodes,
   oublierDuPool,
   oublierEmetteur,
-  REPLI_FACTURES,
-  repliPermis,
   savoirVide,
 } from '#/lib/facturation/connaissance.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
@@ -116,36 +112,6 @@ describe('adaptateur v2 → Detection', () => {
     )
     expect(d.fromIssuerOnly).toBe(true)
     expect(d.scores?.[0]).toMatchObject({ code: 'A', source: 'issuer' })
-  })
-})
-
-describe('règle de repli', () => {
-  it('seulement si v2 ne propose rien ET l émetteur est jeune', () => {
-    const rien = v2({ codes: [], abstention: true })
-    expect(repliPermis(rien, 0)).toBe(true)
-    expect(repliPermis(rien, REPLI_FACTURES - 1)).toBe(true)
-    expect(repliPermis(rien, REPLI_FACTURES)).toBe(false)
-    expect(repliPermis(v2(), 0)).toBe(false)
-  })
-
-  it('du repli, la meilleure imputation seule, et seulement à 50 % ou plus', () => {
-    expect(depuisRepli(ancienne()).codes).toEqual(['VIEUX'])
-    const faible = depuisRepli(
-      ancienne({
-        confidence: 0.3,
-        scores: [{ code: 'VIEUX', proba: 0.3, words: [], source: 'words' }],
-      }),
-    )
-    expect(faible.codes).toEqual([])
-    expect(faible.abstained).toBe(true)
-    expect(depuisRepli(ancienne({ codes: [] })).codes).toEqual([])
-  })
-
-  it('detecterCombine suit la règle', () => {
-    const rien = v2({ codes: [], abstention: true })
-    expect(detecterCombine(ancienne(), rien, 0).codes).toEqual(['VIEUX'])
-    expect(detecterCombine(ancienne(), rien, REPLI_FACTURES).codes).toEqual([])
-    expect(detecterCombine(ancienne(), v2(), 0).codes).toEqual(['A', 'B'])
   })
 })
 

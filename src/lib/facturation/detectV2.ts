@@ -31,8 +31,8 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *      sans échelle : il vaut autant pour une facture de 10 mots que de 300 ;
  *    - habitude de l'émetteur (part de ses factures qui portent l'imputation) en
  *      log-cote ; elle déplace le score d'UNE imputation, jamais le nombre proposé ;
- *    - refus (proposée puis retirée chez cet émetteur), rapportés aux factures qui la
- *      portent : − 4 × ln(1 + refus / (factures + 1)) ;
+ *    - refus (proposée puis retirée chez cet émetteur) : rien tant qu'ils ne
+ *      dépassent pas les factures qui la portent, puis − 4 × ln(1 + refus en trop) ;
  *    - montant proche d'un montant habituel (± 3 %) : petit appoint borné, seulement
  *      si au moins un mot parle déjà pour l'imputation (jamais suffisant seul) ;
  *    - mot-clé d'une règle livrée (`SEED_RULES`) : couche prioritaire de l'ancien
@@ -44,8 +44,9 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  * 4. Est proposée CHAQUE imputation au-dessus du seuil et soutenue par au moins un mot
  *    (pas de comparaison au meilleur, pas de plafond à 3 ; borne `PROPOSITIONS_MAX`).
  * 5. Abstention : aucun mot parlant pour aucune imputation → rien, sauf un émetteur
- *    mûr (en factures) et concentré, dont l'imputation habituelle est proposée à
- *    `ISSUER_ONLY_MAX` au plus (« à vérifier »).
+ *    mûr (en factures) et concentré sur UNE imputation (une seule à `CONCENTRE_PART`
+ *    ou plus), proposée à `ISSUER_ONLY_MAX` au plus. Plusieurs imputations
+ *    habituelles à égalité : rien (pas de devinette).
  */
 
 /** Nuage global (ancien, graine + appris) et ses comptes de factures. */
@@ -113,7 +114,7 @@ export interface ReglagesV2 {
   aCouverture: number
   aHabitude: number
   constante: number
-  /** Retrait par refus : refus × ln(1 + refus / (factures de l'imputation + 1)). */
+  /** Retrait par refus en trop : refus × ln(1 + refus − factures), voir `retraitRefus`. */
   refus: number
   /** Appoint du montant habituel (log-cote). */
   montant: number
@@ -128,9 +129,9 @@ export interface ReglagesV2 {
  * `aPresents`, `aCouverture`, `constante`. Fixés à la main (le banc n'en a pas assez
  * pour les apprendre, ou les apprend à contresens) : `aHabitude` (laissée libre, elle
  * sortait NÉGATIVE, l'habitude aurait fait baisser une imputation fréquente),
- * `refus` (retrait 4 × ln(1 + refus / (factures + 1)) : négligeable pour une
- * imputation confirmée bien plus souvent que refusée, décisif quand les refus
- * dépassent les confirmations ; 8 refus pour 3 factures : plus proposée),
+ * `refus` (retrait 4 × ln(1 + refus en trop), `retraitRefus` : nul tant que les
+ * refus ne dépassent pas les confirmations, décisif au-delà ; 8 refus pour 3
+ * factures : plus proposée),
  * `montant` (appoint borné, sous l'effet d'un seul mot fort).
  * Seuil 0,5 : proposée si plus probable que non (0,4 et 0,6 font à peine mieux sur
  * une mesure et pire sur l'autre).
@@ -172,6 +173,12 @@ const CONCENTRE_PART = 0.8
 
 const borner = (x: number, a: number, b: number) =>
   Math.min(b, Math.max(a, Number.isFinite(x) ? x : a))
+/** Compte lu en base : entier positif ou nul (un compte négatif ou absent vaut 0). */
+const compte = (x: number | undefined) =>
+  x !== undefined && Number.isFinite(x) && x > 0 ? x : 0
+/** Part stricte dans ]0, 1[, pour tout logarithme (comptes incohérents compris). */
+const PART_MIN = 1e-4
+const part = (x: number) => borner(x, PART_MIN, 1 - PART_MIN)
 const sigmoide = (x: number) => 1 / (1 + Math.exp(-x))
 
 /** Somme des comptes par mot sur toutes les imputations d'un nuage, en cache par objet. */
@@ -198,10 +205,23 @@ interface Source {
   autres: number
 }
 
-/** Part de présence dans l'imputation (q) et dans le fond (b), lissées. */
+/**
+ * Part de présence dans l'imputation (q) et dans le fond (b), lissées.
+ *
+ * ⚠ Mélange connu (relecture du 2026-12-09) : les nuages comptent des
+ * OCCURRENCES (un mot répété sur trois lignes d'une même facture compte trois),
+ * les dénominateurs des FACTURES. La présence 0/1 par facture exigerait de compter
+ * autrement à l'écriture (`facturation_learn_document_v2`, base). q et b peuvent
+ * donc dépasser leur sens de « part » ; `Q_MIN` / `Q_MAX` les bornent à l'usage,
+ * et les réglages ont été appris avec ce biais. Borner les occurrences au nombre
+ * de factures a été essayé : neutre au banc (+2 factures justes sur une graine,
+ * +1 imputation en trop sur une autre) et +1 en trop sur le journal réel, donc
+ * écarté. Les comptes négatifs (base incohérente) valent 0.
+ */
 function parts(s: Source, t: string): { q: number; b: number } {
-  const nc = s.cellule[t] ?? 0
-  const b = ((s.tot[t] ?? 0) - nc + BETA * FOND_MIN) / (s.autres + BETA)
+  const nc = compte(s.cellule[t])
+  const fond = Math.max(0, compte(s.tot[t]) - nc)
+  const b = (fond + BETA * FOND_MIN) / (s.autres + BETA)
   const q = (nc + ALPHA * b) / (s.n + ALPHA)
   return { q, b }
 }
@@ -270,8 +290,11 @@ export function caracteristiques(
 } {
   const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
   const E = c.emetteurs
-  const nE = e ? (E.facturesCode[e]?.[code] ?? 0) : 0
-  const totalE = e ? (E.factures[e] ?? 0) : 0
+  // Comptes lus en base : jamais négatifs, et une imputation n'a jamais plus de
+  // factures que son émetteur (deux tables écrites ensemble, mais lues à part).
+  const totalBrutE = e ? compte(E.factures[e]) : 0
+  const nE = e ? compte(E.facturesCode[e]?.[code]) : 0
+  const totalE = Math.max(totalBrutE, nE)
   const nuagesE = e ? (E.nuages[e] ?? {}) : {}
   const sourceE: Source = {
     cellule: nuagesE[code] ?? {},
@@ -280,14 +303,15 @@ export function caracteristiques(
     autres: Math.max(0, totalE - nE),
   }
   const g = c.global
-  const nG = g.facturesCode[code] ?? 0
+  const nG = compte(g.facturesCode[code])
+  const facturesG = Math.max(compte(g.factures), nG)
   const celluleG = g.pool.perCode[code] ?? {}
   const sourceG: Source = {
     cellule: celluleG,
     tot: totaux(g.pool.perCode),
     // Une imputation semée sans facture compte pour une (la graine pèse déjà).
     n: Math.max(nG, Object.keys(celluleG).length ? 1 : 0),
-    autres: Math.max(0, g.factures - nG),
+    autres: Math.max(0, facturesG - nG),
   }
   const w = nE / (nE + REPLI)
 
@@ -339,13 +363,13 @@ export function caracteristiques(
 
   // Habitude : part (lissée) des factures de l'émetteur qui portent l'imputation,
   // repliée vers la part globale tant que l'émetteur est jeune.
-  const pE = (nE + 0.5) / (totalE + 1)
-  const pG = (nG + 0.5) / (g.factures + 1)
+  const pE = part((nE + 0.5) / (totalE + 1))
+  const pG = part((nG + 0.5) / (facturesG + 1))
   const wE = totalE / (totalE + REPLI)
-  const p = wE * pE + (1 - wE) * pG
+  const p = part(wE * pE + (1 - wE) * pG)
   const habitude = Math.log(p / (1 - p))
 
-  const refus = e ? (E.refus[e]?.[code] ?? 0) : 0
+  const refus = e ? compte(E.refus[e]?.[code]) : 0
   const habituels = e ? (E.montants[e]?.[code] ?? []) : []
   const montant =
     presents > 0 &&
@@ -371,6 +395,22 @@ export function caracteristiques(
   }
 }
 
+/**
+ * Retrait des refus (log-cote) : RIEN tant que les refus ne dépassent pas les
+ * confirmations (factures de l'imputation chez l'émetteur), puis
+ * `r.refus × ln(1 + refus en trop)`. Un refus isolé ne fait donc jamais tomber
+ * une imputation confirmée autant ou plus souvent ; 3 refus pour 2 factures
+ * retirent 2,8 ; 8 refus pour 3 factures 7,2 (plus proposée).
+ */
+export function retraitRefus(
+  refus: number,
+  confirmations: number,
+  r: Pick<ReglagesV2, 'refus'>,
+): number {
+  const enTrop = compte(refus) - compte(confirmations)
+  return enTrop > 0 ? r.refus * Math.log1p(enTrop) : 0
+}
+
 /** Log-cote calibrée d'une imputation (Platt sur les caractéristiques). */
 export function logitV2(d: Caracteristiques, r: ReglagesV2): number {
   return (
@@ -378,7 +418,7 @@ export function logitV2(d: Caracteristiques, r: ReglagesV2): number {
     r.aPresents * Math.log1p(d.presents) +
     r.aCouverture * d.couverture +
     r.aHabitude * d.habitude -
-    r.refus * Math.log1p(d.refus / (d.facturesEmetteur + 1)) +
+    retraitRefus(d.refus, d.facturesEmetteur, r) +
     (d.montant ? r.montant : 0)
   )
 }
@@ -440,17 +480,21 @@ export function detectV2(
   if (!parlant) {
     // Aucun mot parlant : l'habitude d'un émetteur concentré, plafonnée, sinon rien.
     const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
-    const total = e ? (c.emetteurs.factures[e] ?? 0) : 0
-    const habituelle = e
-      ? Object.entries(c.emetteurs.facturesCode[e] ?? {})
-          .filter(([code]) => !entree.deny?.has(code))
-          .sort((a, b) => b[1] - a[1])[0]
-      : undefined
-    if (
-      habituelle &&
-      total >= CONCENTRE_MIN &&
-      habituelle[1] / total >= CONCENTRE_PART
-    ) {
+    const total = e ? compte(c.emetteurs.factures[e]) : 0
+    // UNE imputation, et une seule, au-dessus de `CONCENTRE_PART` : un émetteur
+    // dont plusieurs imputations le sont porte d'habitude plusieurs imputations
+    // ensemble, et choisir l'une d'elles serait une devinette (ex. 25 factures à
+    // 4 imputations puis une à une seule, sans mot parlant).
+    const concentrees = e
+      ? Object.entries(c.emetteurs.facturesCode[e] ?? {}).filter(
+          ([code, n]) =>
+            !entree.deny?.has(code) &&
+            total > 0 &&
+            compte(n) / total >= CONCENTRE_PART,
+        )
+      : []
+    const habituelle = concentrees.length === 1 ? concentrees[0] : undefined
+    if (habituelle && total >= CONCENTRE_MIN) {
       const proba = Math.min(habituelle[1] / total, ISSUER_ONLY_MAX)
       const autres = scores.filter((s) => s.code !== habituelle[0])
       const sienne = scores.find((s) => s.code === habituelle[0])

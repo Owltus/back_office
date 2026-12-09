@@ -167,10 +167,14 @@ describe('lignesApprises', () => {
   it('le total pré-rempli d’une facture à une imputation (D2)', () => {
     const lignes = lignesApprises(
       facture({
-        detection: {
-          hints: { amount: '88,00', date: null, invoiceNumber: null },
-        } as unknown as InvoiceRecord['detection'],
-        previews: [],
+        previews: [
+          {
+            dataUrl: '',
+            width: 1,
+            height: 1,
+            montants: [zone(88, 10, 'Total HT')],
+          },
+        ],
       }),
     )
     expect(lignes).toEqual([
