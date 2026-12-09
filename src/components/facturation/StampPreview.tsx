@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import {
   STAMP_BORDER,
@@ -18,7 +18,12 @@ import {
   stampBoxSize,
   stampLines,
 } from '#/lib/facturation/stampLayout.ts'
-import { computeGrid, pageAt } from '#/lib/facturation/grid.ts'
+import {
+  bornerZoom,
+  computeGrid,
+  pageAt,
+  zoomerGrille,
+} from '#/lib/facturation/grid.ts'
 import { PREVIEW_RASTER_SCALE } from '#/lib/facturation/constants.ts'
 import type {
   PagePreview,
@@ -50,6 +55,15 @@ export interface ZonesCliquables {
  * `{page,x,y}` se rejoue à l'identique sur le PDF (stamp.ts). Chaque page a une
  * boîte 2D (left/top en px) qui sert au placement du tampon et à la détection de
  * la page survolée au glisser / cliquée.
+ *
+ * ZOOM (demande utilisateur du 2026-12-09 : zoomer et se déplacer dans le PDF
+ * sans agrandir la page web) : Ctrl + molette (ou pincement du pavé tactile)
+ * zoome SOUS LE CURSEUR, de 100 % à 400 % ; Ctrl + 0 / + / − au-dessus de
+ * l'aperçu. Le zoom du navigateur est bloqué seulement là. Déplacement : molette
+ * (Maj + molette en largeur), barres de défilement, clic molette ou Espace
+ * maintenu + glisser, ou glisser sur le fond gris. Le zoom agrandit la grille
+ * (`zoomerGrille`), donc le tampon, les montants et les clics suivent. Il repart
+ * à 100 % à chaque nouvelle facture.
  */
 
 // Poignées de redimensionnement, une par coin (hissé : constant, sans dépendance).
@@ -95,10 +109,164 @@ export function StampPreview({
 
   // Agencement responsive des pages (logique pure, mémoïsée : stable pendant un
   // glisser de position — seul `position` change alors, pas la grille).
-  const grid = useMemo(
+  const grille = useMemo(
     () => computeGrid(previews, size.w, size.h, PREVIEW_RASTER_SCALE),
     [previews, size.w, size.h],
   )
+
+  // --- Zoom et déplacement dans l'aperçu ---------------------------------------
+  const [zoom, setZoom] = useState(1)
+  // Nouvelle facture : retour à 100 % (pendant le rendu, sans effet en cascade).
+  const [previewsZoom, setPreviewsZoom] = useState(previews)
+  if (previewsZoom !== previews) {
+    setPreviewsZoom(previews)
+    setZoom(1)
+  }
+  const grid = useMemo(() => zoomerGrille(grille, zoom), [grille, zoom])
+
+  // Point de la page à garder sous le curseur pendant un changement de zoom :
+  // fraction du contenu (fx, fy) et position à l'écran.
+  const ancre = useRef<{
+    fx: number
+    fy: number
+    cx: number
+    cy: number
+  } | null>(null)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  function zoomerVers(suivant: number, cx?: number, cy?: number) {
+    const el = containerRef.current
+    const contenu = contentRef.current
+    if (!el || !contenu) return
+    const z = bornerZoom(suivant)
+    if (z === zoomRef.current) return
+    const r = contenu.getBoundingClientRect()
+    const cadre = el.getBoundingClientRect()
+    const x = cx ?? cadre.left + cadre.width / 2
+    const y = cy ?? cadre.top + cadre.height / 2
+    ancre.current = {
+      fx: r.width > 0 ? (x - r.left) / r.width : 0.5,
+      fy: r.height > 0 ? (y - r.top) / r.height : 0.5,
+      cx: x,
+      cy: y,
+    }
+    zoomRef.current = z
+    setZoom(z)
+  }
+  // Après le rendu au nouveau zoom : faire défiler pour que le point visé
+  // revienne sous le curseur.
+  useLayoutEffect(() => {
+    const a = ancre.current
+    const el = containerRef.current
+    const contenu = contentRef.current
+    if (!a || !el || !contenu) return
+    ancre.current = null
+    const r = contenu.getBoundingClientRect()
+    el.scrollLeft += r.left + a.fx * r.width - a.cx
+    el.scrollTop += r.top + a.fy * r.height - a.cy
+  }, [zoom])
+
+  // Ctrl + molette : écouteur NON passif, seul moyen d'empêcher le zoom du
+  // navigateur. Molette seule : défilement normal du cadre.
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const surMolette = (e: WheelEvent) => {
+      if (!e.ctrlKey) return
+      e.preventDefault()
+      const lignes = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1
+      const delta = clamp(e.deltaY * lignes, -100, 100)
+      zoomerVers(
+        zoomRef.current * Math.exp(-delta * 0.002),
+        e.clientX,
+        e.clientY,
+      )
+    }
+    el.addEventListener('wheel', surMolette, { passive: false })
+    return () => el.removeEventListener('wheel', surMolette)
+  })
+
+  // Clavier, seulement quand la souris est au-dessus de l'aperçu (ailleurs, le
+  // Ctrl + / − du navigateur reste intact) : Ctrl + 0 / + / −, Espace = main.
+  const survol = useRef(false)
+  const [espace, setEspace] = useState(false)
+  useEffect(() => {
+    const champ = (t: EventTarget | null) =>
+      t instanceof HTMLElement &&
+      (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+    const bas = (e: KeyboardEvent) => {
+      if (!survol.current || champ(e.target)) return
+      if (e.ctrlKey && !e.altKey) {
+        if (e.key === '0') zoomerVers(1)
+        else if (e.key === '+' || e.key === '=')
+          zoomerVers(zoomRef.current * 1.25)
+        else if (e.key === '-') zoomerVers(zoomRef.current / 1.25)
+        else return
+        e.preventDefault()
+      } else if (e.key === ' ' && !e.repeat) {
+        e.preventDefault()
+        setEspace(true)
+      } else if (e.key === ' ') e.preventDefault()
+    }
+    const haut = (e: KeyboardEvent) => {
+      if (e.key === ' ') setEspace(false)
+    }
+    const perdu = () => setEspace(false)
+    window.addEventListener('keydown', bas, true)
+    window.addEventListener('keyup', haut, true)
+    window.addEventListener('blur', perdu)
+    return () => {
+      window.removeEventListener('keydown', bas, true)
+      window.removeEventListener('keyup', haut, true)
+      window.removeEventListener('blur', perdu)
+    }
+  })
+
+  // Main : clic molette, Espace + glisser, ou glisser sur le fond (hors pages).
+  const main = useRef<{
+    x: number
+    y: number
+    id: number
+    bouge: boolean
+  } | null>(null)
+  const [enMain, setEnMain] = useState(false)
+  const apresMain = useRef(false)
+  function onMainDown(e: React.PointerEvent<HTMLDivElement>) {
+    const fond = e.target === e.currentTarget || e.target === contentRef.current
+    if (!(e.button === 1 || (e.button === 0 && (espace || fond)))) return
+    e.preventDefault()
+    e.stopPropagation()
+    main.current = { x: e.clientX, y: e.clientY, id: e.pointerId, bouge: false }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setEnMain(true)
+  }
+  function onMainMove(e: React.PointerEvent<HTMLDivElement>) {
+    const m = main.current
+    if (!m || m.id !== e.pointerId) return
+    const dx = e.clientX - m.x
+    const dy = e.clientY - m.y
+    if (Math.abs(dx) + Math.abs(dy) > 2) m.bouge = true
+    e.currentTarget.scrollLeft -= dx
+    e.currentTarget.scrollTop -= dy
+    m.x = e.clientX
+    m.y = e.clientY
+  }
+  function onMainUp(e: React.PointerEvent<HTMLDivElement>) {
+    const m = main.current
+    if (!m || m.id !== e.pointerId) return
+    apresMain.current = m.bouge || espace
+    main.current = null
+    setEnMain(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId))
+      e.currentTarget.releasePointerCapture(e.pointerId)
+  }
+  // Un déplacement ne doit ni poser le tampon ni cocher un montant.
+  function onClicCapture(e: React.MouseEvent) {
+    if (!apresMain.current) return
+    apresMain.current = false
+    e.preventDefault()
+    e.stopPropagation()
+  }
   const { scale, boxes, contentW, contentH } = grid
 
   // Page + coordonnées effectives du tampon (bornées à la page).
@@ -226,165 +394,190 @@ export function StampPreview({
   }
 
   return (
-    <div
-      ref={containerRef}
-      className="flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-y-auto"
-    >
-      {scale > 0 && (
-        <div
-          ref={contentRef}
-          className="relative"
-          style={{ width: contentW, height: contentH }}
-        >
-          {previews.map((pg, i) => (
-            <img
-              key={i}
-              src={pg.dataUrl}
-              alt={`Page ${i + 1}`}
-              draggable={false}
-              onClick={(e) => onPageClick(i, e)}
-              className={cn(
-                'absolute cursor-crosshair rounded-md shadow-lg ring-1 select-none',
-                i === pos.page ? 'ring-2 ring-primary/50' : 'ring-border',
-              )}
-              style={{
-                left: boxes[i].left,
-                top: boxes[i].top,
-                width: boxes[i].w,
-                height: boxes[i].h,
-              }}
-            />
-          ))}
-
-          {/* Montants cliquables, SOUS le tampon (il garde la main au glisser). */}
-          {zones &&
-            previews.map((pg, i) =>
-              (pg.montants ?? []).map((z, j) => {
-                const cle = cleZone(i, j)
-                const code = zones.choix[cle]
-                const libre = !code
-                const montant = z.texte
-                const titre = !zones.actif
-                  ? `${montant} : choisissez d'abord une imputation`
-                  : libre
-                    ? `Ajouter ${montant} à ${zones.libelle(zones.actif)}`
-                    : code === zones.actif
-                      ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer.`
-                      : `${montant} est dans ${zones.libelle(code)}. Cliquer pour le passer à ${zones.libelle(zones.actif)}.`
-                return (
-                  <button
-                    key={cle}
-                    type="button"
-                    disabled={!zones.actif}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      zones.onZone(cle, z.valeur)
-                    }}
-                    title={titre}
-                    aria-label={titre}
-                    aria-pressed={!libre}
-                    className={cn(
-                      'absolute cursor-pointer transition-colors disabled:cursor-not-allowed',
-                      libre &&
-                        'hover:bg-[var(--zone-survol)] hover:outline hover:outline-1 hover:outline-[var(--zone-trait)]',
-                    )}
-                    style={{
-                      ...(zones.actif && {
-                        '--zone-survol': teinte(
-                          zones.couleur(zones.actif),
-                          0.25,
-                        ),
-                        '--zone-trait': zones.couleur(zones.actif),
-                      }),
-                      // Surligneur : la couleur de l'imputation qui a pris ce montant.
-                      // Surligneur carré, SOUS le texte : en mode « produit », le
-                      // blanc du papier prend la couleur et l'encre reste noire.
-                      mixBlendMode: 'multiply',
-                      ...(code && {
-                        backgroundColor: teinte(zones.couleur(code), 0.6),
-                      }),
-                      left: boxes[i].left + z.x * scale - 2,
-                      top: boxes[i].top + z.y * scale - 2,
-                      width: z.w * scale + 4,
-                      height: z.h * scale + 4,
-                    }}
-                  />
-                )
-              }),
-            )}
-
-          {/* Cartouche déplaçable ET redimensionnable — réplique HTML de pdf-lib. */}
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <div
+        ref={containerRef}
+        onPointerEnter={() => (survol.current = true)}
+        onPointerLeave={() => (survol.current = false)}
+        onPointerDownCapture={onMainDown}
+        onPointerMove={onMainMove}
+        onPointerUp={onMainUp}
+        onPointerCancel={onMainUp}
+        onClickCapture={onClicCapture}
+        onAuxClick={(e) => e.preventDefault()}
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col items-center-safe overflow-auto',
+          enMain ? 'cursor-grabbing' : espace && 'cursor-grab',
+        )}
+      >
+        {scale > 0 && (
           <div
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            className="absolute flex cursor-move flex-col"
-            style={{
-              left: boxes[pos.page].left + pos.x * scale,
-              top: boxes[pos.page].top + pos.y * scale,
-              width: box.width * scale,
-              height: box.height * scale,
-              padding: STAMP_PAD * ss * scale,
-              backgroundColor: 'rgba(255,255,255,0.33)',
-              backdropFilter: `blur(${2 * scale}px)`,
-              WebkitBackdropFilter: `blur(${2 * scale}px)`,
-              border: `${STAMP_BORDER * ss * scale}px solid ${STAMP_COLORS.red}`,
-              borderRadius: STAMP_RADIUS * ss * scale,
-              touchAction: 'none',
-              boxSizing: 'border-box',
-            }}
+            ref={contentRef}
+            className="relative shrink-0"
+            style={{ width: contentW, height: contentH }}
           >
-            {/* Cadre intérieur (double filet du cartouche). */}
-            <div
-              className="pointer-events-none absolute"
-              style={{
-                inset: STAMP_INNER_GAP * ss * scale,
-                border: `${STAMP_INNER_BORDER * ss * scale}px solid ${STAMP_COLORS.red}`,
-                borderRadius: STAMP_INNER_RADIUS * ss * scale,
-              }}
-            />
-            {lines.map((line, i) => (
-              <span
+            {previews.map((pg, i) => (
+              <img
                 key={i}
+                src={pg.dataUrl}
+                alt={`Page ${i + 1}`}
+                draggable={false}
+                onClick={(e) => onPageClick(i, e)}
+                className={cn(
+                  'absolute rounded-md shadow-lg ring-1 select-none',
+                  !espace && !enMain && 'cursor-crosshair',
+                  i === pos.page ? 'ring-2 ring-primary/50' : 'ring-border',
+                )}
                 style={{
-                  fontSize: line.size * ss * scale,
-                  lineHeight: STAMP_LINE_H,
-                  flexShrink: 0,
-                  marginTop: i ? STAMP_LINE_GAP * ss * scale : 0,
-                  fontWeight: line.bold ? 700 : 400,
-                  color: STAMP_COLORS[line.color],
-                  fontFamily: 'Helvetica, Arial, sans-serif',
-                  // Sans crénage, comme pdf-lib : colonnes au même endroit.
-                  fontKerning: 'none',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  textAlign: line.align === 'right' ? 'right' : 'left',
-                  ...((line.right || line.col2) && {
-                    display: 'flex',
-                    gap: 6 * ss * scale,
-                  }),
-                  // Surlignage de l'imputation (aperçu seulement, jamais imprimé).
-                  ...(line.code &&
-                    zones && {
-                      backgroundColor: teinte(zones.couleur(line.code), 0.6),
-                    }),
+                  left: boxes[i].left,
+                  top: boxes[i].top,
+                  width: boxes[i].w,
+                  height: boxes[i].h,
                 }}
-              >
-                {line.right || line.col2 ? (
-                  <>
-                    {line.col2 && line.tab !== undefined ? (
-                      <>
-                        <span
-                          style={{
-                            width: line.tab * ss * scale,
-                            flexShrink: 0,
-                            overflow: 'hidden',
-                            marginRight: -6 * ss * scale,
-                          }}
-                        >
-                          {line.text}
-                        </span>
+              />
+            ))}
+
+            {/* Montants cliquables, SOUS le tampon (il garde la main au glisser). */}
+            {zones &&
+              previews.map((pg, i) =>
+                (pg.montants ?? []).map((z, j) => {
+                  const cle = cleZone(i, j)
+                  const code = zones.choix[cle]
+                  const libre = !code
+                  const montant = z.texte
+                  const titre = !zones.actif
+                    ? `${montant} : choisissez d'abord une imputation`
+                    : libre
+                      ? `Ajouter ${montant} à ${zones.libelle(zones.actif)}`
+                      : code === zones.actif
+                        ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer.`
+                        : `${montant} est dans ${zones.libelle(code)}. Cliquer pour le passer à ${zones.libelle(zones.actif)}.`
+                  return (
+                    <button
+                      key={cle}
+                      type="button"
+                      disabled={!zones.actif}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        zones.onZone(cle, z.valeur)
+                      }}
+                      title={titre}
+                      aria-label={titre}
+                      aria-pressed={!libre}
+                      className={cn(
+                        'absolute cursor-pointer transition-colors disabled:cursor-not-allowed',
+                        libre &&
+                          'hover:bg-[var(--zone-survol)] hover:outline hover:outline-1 hover:outline-[var(--zone-trait)]',
+                      )}
+                      style={{
+                        ...(zones.actif && {
+                          '--zone-survol': teinte(
+                            zones.couleur(zones.actif),
+                            0.25,
+                          ),
+                          '--zone-trait': zones.couleur(zones.actif),
+                        }),
+                        // Surligneur : la couleur de l'imputation qui a pris ce montant.
+                        // Surligneur carré, SOUS le texte : en mode « produit », le
+                        // blanc du papier prend la couleur et l'encre reste noire.
+                        mixBlendMode: 'multiply',
+                        ...(code && {
+                          backgroundColor: teinte(zones.couleur(code), 0.6),
+                        }),
+                        left: boxes[i].left + z.x * scale - 2,
+                        top: boxes[i].top + z.y * scale - 2,
+                        width: z.w * scale + 4,
+                        height: z.h * scale + 4,
+                      }}
+                    />
+                  )
+                }),
+              )}
+
+            {/* Cartouche déplaçable ET redimensionnable — réplique HTML de pdf-lib. */}
+            <div
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              className="absolute flex cursor-move flex-col"
+              style={{
+                left: boxes[pos.page].left + pos.x * scale,
+                top: boxes[pos.page].top + pos.y * scale,
+                width: box.width * scale,
+                height: box.height * scale,
+                padding: STAMP_PAD * ss * scale,
+                backgroundColor: 'rgba(255,255,255,0.33)',
+                backdropFilter: `blur(${2 * scale}px)`,
+                WebkitBackdropFilter: `blur(${2 * scale}px)`,
+                border: `${STAMP_BORDER * ss * scale}px solid ${STAMP_COLORS.red}`,
+                borderRadius: STAMP_RADIUS * ss * scale,
+                touchAction: 'none',
+                boxSizing: 'border-box',
+              }}
+            >
+              {/* Cadre intérieur (double filet du cartouche). */}
+              <div
+                className="pointer-events-none absolute"
+                style={{
+                  inset: STAMP_INNER_GAP * ss * scale,
+                  border: `${STAMP_INNER_BORDER * ss * scale}px solid ${STAMP_COLORS.red}`,
+                  borderRadius: STAMP_INNER_RADIUS * ss * scale,
+                }}
+              />
+              {lines.map((line, i) => (
+                <span
+                  key={i}
+                  style={{
+                    fontSize: line.size * ss * scale,
+                    lineHeight: STAMP_LINE_H,
+                    flexShrink: 0,
+                    marginTop: i ? STAMP_LINE_GAP * ss * scale : 0,
+                    fontWeight: line.bold ? 700 : 400,
+                    color: STAMP_COLORS[line.color],
+                    fontFamily: 'Helvetica, Arial, sans-serif',
+                    // Sans crénage, comme pdf-lib : colonnes au même endroit.
+                    fontKerning: 'none',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    textAlign: line.align === 'right' ? 'right' : 'left',
+                    ...((line.right || line.col2) && {
+                      display: 'flex',
+                      gap: 6 * ss * scale,
+                    }),
+                    // Surlignage de l'imputation (aperçu seulement, jamais imprimé).
+                    ...(line.code &&
+                      zones && {
+                        backgroundColor: teinte(zones.couleur(line.code), 0.6),
+                      }),
+                  }}
+                >
+                  {line.right || line.col2 ? (
+                    <>
+                      {line.col2 && line.tab !== undefined ? (
+                        <>
+                          <span
+                            style={{
+                              width: line.tab * ss * scale,
+                              flexShrink: 0,
+                              overflow: 'hidden',
+                              marginRight: -6 * ss * scale,
+                            }}
+                          >
+                            {line.text}
+                          </span>
+                          <span
+                            style={{
+                              flex: 1,
+                              minWidth: 0,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {line.col2}
+                          </span>
+                        </>
+                      ) : (
                         <span
                           style={{
                             flex: 1,
@@ -393,46 +586,48 @@ export function StampPreview({
                             textOverflow: 'ellipsis',
                           }}
                         >
-                          {line.col2}
+                          {line.text}
                         </span>
-                      </>
-                    ) : (
-                      <span
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
-                        {line.text}
-                      </span>
-                    )}
-                    {line.right && (
-                      <span style={{ flexShrink: 0 }}>{line.right}</span>
-                    )}
-                  </>
-                ) : (
-                  line.text
-                )}
-              </span>
-            ))}
+                      )}
+                      {line.right && (
+                        <span style={{ flexShrink: 0 }}>{line.right}</span>
+                      )}
+                    </>
+                  ) : (
+                    line.text
+                  )}
+                </span>
+              ))}
 
-            {/* Poignées de redimensionnement (coins) */}
-            {HANDLES.map((h, i) => (
-              <div
-                key={i}
-                onPointerDown={(e) => onResizeDown(e, h.isLeft, h.isTop)}
-                onPointerMove={onResizeMove}
-                onPointerUp={onResizeUp}
-                className={cn(
-                  'absolute size-2.5 rounded-sm border border-white bg-primary shadow',
-                  h.cls,
-                )}
-                style={{ touchAction: 'none' }}
-              />
-            ))}
+              {/* Poignées de redimensionnement (coins) */}
+              {HANDLES.map((h, i) => (
+                <div
+                  key={i}
+                  onPointerDown={(e) => onResizeDown(e, h.isLeft, h.isTop)}
+                  onPointerMove={onResizeMove}
+                  onPointerUp={onResizeUp}
+                  className={cn(
+                    'absolute size-2.5 rounded-sm border border-white bg-primary shadow',
+                    h.cls,
+                  )}
+                  style={{ touchAction: 'none' }}
+                />
+              ))}
+            </div>
           </div>
+        )}
+      </div>
+      {/* Niveau de zoom, seulement quand l'aperçu est agrandi. */}
+      {zoom > 1 && (
+        <div className="pointer-events-none absolute right-3 bottom-3 flex justify-end">
+          <button
+            type="button"
+            onClick={() => zoomerVers(1)}
+            title="Revenir à la taille d'origine (Ctrl + 0)"
+            className="pointer-events-auto rounded-full border border-border bg-background/90 px-3 py-1 text-xs text-muted-foreground tabular-nums shadow-sm backdrop-blur transition-colors hover:text-foreground"
+          >
+            {Math.round(zoom * 100)} % · Ajuster
+          </button>
         </div>
       )}
     </div>

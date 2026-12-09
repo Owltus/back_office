@@ -93,3 +93,39 @@ export function pageAt(grid: GridLayout, px: number, py: number): number {
   const r = clamp(Math.floor(py / (grid.cellH + GRID_GAP)), 0, grid.rows - 1)
   return clamp(r * grid.cols + c, 0, grid.boxes.length - 1)
 }
+
+/** Zoom de l'aperçu : bornes et pas (Ctrl + molette, Ctrl + / −). */
+export const ZOOM_MIN = 1
+export const ZOOM_MAX = 4
+
+/** Borne un niveau de zoom ; 1 = la grille qui tient dans le cadre. */
+export function bornerZoom(z: number): number {
+  if (!Number.isFinite(z)) return ZOOM_MIN
+  return clamp(z, ZOOM_MIN, ZOOM_MAX)
+}
+
+/**
+ * La même grille agrandie de `zoom` : pages, cellules et échelle multipliées,
+ * nombre de colonnes et écarts inchangés (`pageAt` reste juste). Le zoom ne
+ * change jamais l'agencement, seulement la taille.
+ */
+export function zoomerGrille(grid: GridLayout, zoom: number): GridLayout {
+  const z = bornerZoom(zoom)
+  if (z === 1) return grid
+  const cellW = grid.cellW * z
+  const cellH = grid.cellH * z
+  return {
+    ...grid,
+    scale: grid.scale * z,
+    cellW,
+    cellH,
+    contentW: grid.cols * cellW + (grid.cols - 1) * GRID_GAP,
+    contentH: grid.rows * cellH + (grid.rows - 1) * GRID_GAP,
+    boxes: grid.boxes.map((b, i) => ({
+      left: (i % grid.cols) * (cellW + GRID_GAP),
+      top: Math.floor(i / grid.cols) * (cellH + GRID_GAP),
+      w: b.w * z,
+      h: b.h * z,
+    })),
+  }
+}

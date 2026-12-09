@@ -59,7 +59,12 @@ import {
 import { buildGalaxy } from '#/lib/facturation/galaxy.ts'
 import { buildStampedPdf } from '#/lib/facturation/stamp.ts'
 import { stampBoxSize, stampLines } from '#/lib/facturation/stampLayout.ts'
-import { computeGrid, pageAt } from '#/lib/facturation/grid.ts'
+import {
+  bornerZoom,
+  computeGrid,
+  pageAt,
+  zoomerGrille,
+} from '#/lib/facturation/grid.ts'
 import { SEED_RULES } from '#/lib/facturation/constants.ts'
 import {
   budgetLabel,
@@ -1008,6 +1013,29 @@ describe('pageAt', () => {
     expect(pageAt(g, g.boxes[1].left + 10, 10)).toBe(1)
     // hors grille → borné à une page existante.
     expect(pageAt(g, 99999, 99999)).toBe(1)
+  })
+})
+
+describe('zoomerGrille (zoom de l’aperçu)', () => {
+  it('agrandit pages et échelle, garde colonnes et écarts', () => {
+    const g = computeGrid([A4(), A4()], 1400, 800, 1.5)
+    const z = zoomerGrille(g, 2)
+    expect(z.cols).toBe(g.cols)
+    expect(z.scale).toBeCloseTo(g.scale * 2)
+    expect(z.boxes[0].w).toBeCloseTo(g.boxes[0].w * 2)
+    // L'écart entre pages ne grandit pas : la 2e page commence à 2 cellules + 1 écart.
+    expect(z.boxes[1].left - z.boxes[0].w).toBeCloseTo(
+      g.boxes[1].left - g.boxes[0].w,
+    )
+    expect(pageAt(z, z.boxes[1].left + 5, 5)).toBe(1)
+  })
+
+  it('zoom 1 rend la même grille ; bornes 1 à 4', () => {
+    const g = computeGrid([A4()], 1000, 700, 1.5)
+    expect(zoomerGrille(g, 1)).toBe(g)
+    expect(bornerZoom(0.3)).toBe(1)
+    expect(bornerZoom(9)).toBe(4)
+    expect(bornerZoom(Number.NaN)).toBe(1)
   })
 })
 
