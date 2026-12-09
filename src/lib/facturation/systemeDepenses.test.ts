@@ -6,8 +6,8 @@ import {
   hash01,
   NOM_SANS_COMPTE,
   NOM_SANS_FOURNISSEUR,
-  plusGros,
-  positionsAuTemps,
+  positionsFixes,
+  SECTEUR_LIBELLE,
   type LigneDepense,
 } from '#/lib/facturation/systemeDepenses.ts'
 
@@ -144,16 +144,65 @@ describe('construireSysteme', () => {
     expect(b.soleils).toEqual(a.soleils)
   })
 
-  it('aucune position non finie, à tout instant', () => {
+  it('positions fixes : finies, dans la scène, enfant à son orbite', () => {
     const s = construireSysteme(jeuFictif(400))
-    const pos = new Float32Array(s.astres.length * 3)
-    for (const t of [0, 1.5, 1000]) {
-      positionsAuTemps(s, t, pos)
-      for (const v of pos) expect(Number.isFinite(v)).toBe(true)
-      for (let i = 0; i < s.astres.length; i++)
-        expect(Math.hypot(pos[i * 3], pos[i * 3 + 1])).toBeLessThanOrEqual(
-          s.rayonScene + 1e-3,
-        )
+    const pos = positionsFixes(s)
+    for (const v of pos) expect(Number.isFinite(v)).toBe(true)
+    for (let i = 0; i < s.astres.length; i++) {
+      expect(Math.hypot(pos[i * 2], pos[i * 2 + 1])).toBeLessThanOrEqual(
+        s.rayonScene + 1e-6,
+      )
+      const a = s.astres[i]
+      if (a.parent < 0) continue
+      const d = Math.hypot(
+        pos[i * 2] - pos[a.parent * 2],
+        pos[i * 2 + 1] - pos[a.parent * 2 + 1],
+      )
+      expect(proche(d, a.orbite)).toBe(true)
+    }
+    // Immobile : deux appels, mêmes positions.
+    expect([...positionsFixes(s)]).toEqual([...pos])
+  })
+
+  it('aucune planète dans le secteur du libellé, sous son soleil', () => {
+    const s = construireSysteme(jeuFictif(400))
+    const pos = positionsFixes(s)
+    for (let i = s.nbSoleils; i < s.nbSoleils + s.nbPlanetes; i++) {
+      const p = s.astres[i].parent
+      const ang = Math.atan2(
+        pos[i * 2 + 1] - pos[p * 2 + 1],
+        pos[i * 2] - pos[p * 2],
+      )
+      const d = Math.abs(
+        ((ang + Math.PI / 2 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI,
+      )
+      expect(d).toBeGreaterThanOrEqual(SECTEUR_LIBELLE - 1e-9)
+    }
+  })
+
+  it('boîte englobante : chaque système y tient', () => {
+    const s = construireSysteme(jeuFictif(400))
+    for (let i = 0; i < s.nbSoleils; i++) {
+      const e = s.astres[i].etendue
+      expect(Math.abs(s.soleils[i].x) + e).toBeLessThanOrEqual(
+        s.demiLargeur + 1e-9,
+      )
+      expect(Math.abs(s.soleils[i].y) + e).toBeLessThanOrEqual(
+        s.demiHauteur + 1e-9,
+      )
+    }
+  })
+
+  it('les planètes d’un soleil partent dans des directions différentes', () => {
+    const s = construireSysteme(jeuFictif(400))
+    for (let si = 0; si < s.nbSoleils; si++) {
+      const angles = s.astres[si].enfants.map(
+        (i) =>
+          ((s.astres[i].angle0 % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI),
+      )
+      angles.sort((a, b) => a - b)
+      for (let k = 1; k < angles.length; k++)
+        expect(angles[k] - angles[k - 1]).toBeGreaterThan(0.05)
     }
   })
 
@@ -194,7 +243,7 @@ describe('construireSysteme', () => {
     const s = construireSysteme([])
     expect(s.astres).toHaveLength(0)
     expect(s.total).toBe(0)
-    expect(plusGros(s, 20)).toEqual([])
+    expect(positionsFixes(s)).toHaveLength(0)
   })
 })
 

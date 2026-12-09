@@ -1,35 +1,58 @@
 import { useEffect, useRef } from 'react'
 
+import { positionsFixes } from '#/lib/facturation/systemeDepenses.ts'
+import type { SystemeDepenses } from '#/lib/facturation/systemeDepenses.ts'
 import {
-  plusGros,
-  positionsAuTemps,
-  type SystemeDepenses,
-} from '#/lib/facturation/systemeDepenses.ts'
-import {
-  compteurImages,
-  LIBELLES_MAX,
+  mouvementReduit,
+  opacite,
   RAYON_SURVOL_MIN_PX,
   rgb,
   seChevauchent,
-  type Rect,
-  type VueGalaxieProps,
+  sortieDouce,
+} from '#/components/facturation/galaxieVue.ts'
+import type {
+  Rect,
+  VueGalaxieProps,
 } from '#/components/facturation/galaxieVue.ts'
 import { montantCourt } from '#/components/facturation/galaxieFormat.ts'
 
 /*
- * Repli PLAN (Canvas 2D) de la galaxie des dépenses : même modèle, même
- * allure (fond étoilé, halos, astres éclairés par leur soleil, orbites), vue
- * de dessus, donc des tailles exactement comparables. Sert quand WebGL manque
- * ou se perd, et à la demande (bascule « 3D / Plan »).
+ * La galaxie des dépenses, vue de dessus (Canvas 2D) : tailles exactement
+ * comparables, scène IMMOBILE (retour utilisateur du 2026-12-09 : « ça bouge
+ * dans tous les sens, c'est illisible »).
  *
- * Fond (étoiles, poussière, nébuleuses) peint UNE fois par taille dans un
- * canevas hors écran ; à chaque image, seuls les astres et les orbites. La
- * boucle s'arrête quand rien ne bouge et quand l'onglet est caché.
+ * Le dessin ne se refait que sur un geste : survol, clic, molette, glisser,
+ * changement de taille. Seules les réponses à un geste s'animent, brièvement
+ * (≤ 300 ms, sortie douce) : l'éclairage du système survolé, le recentrage
+ * sur l'astre choisi, le retour à la vue d'ensemble. Aucune boucle au repos ;
+ * `prefers-reduced-motion` : aucune transition.
+ *
+ * Fond (dégradé, étoiles fixes) peint UNE fois par taille dans sa couche ;
+ * astres posés par des sprites en cache (aucun dégradé créé par image).
  */
 
-const DPR_MAX = 1
-const ZOOM_MIN = 0.7
-const ZOOM_MAX = 14
+const DPR_MAX = 2
+const ZOOM_MIN = 0.6
+const ZOOM_MAX = 16
+/** Zoom le plus fort qu'un clic impose (la molette peut aller au-delà). */
+const ZOOM_SELECTION = 7
+const DUREE_VUE = 280
+const DUREE_FOYER = 180
+/** Largeur occupée à droite par le panneau de détail (w-80 + marges). */
+const PANNEAU_PX = 352
+const POLICE = "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif"
+
+type Rgb = [number, number, number]
+type Vue = [number, number, number] // cx, cy (modèle), échelle (px / unité)
+
+const rgba = (c: Rgb, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
+const vers = (c: Rgb, d: Rgb, t: number): Rgb => [
+  Math.round(c[0] + (d[0] - c[0]) * t),
+  Math.round(c[1] + (d[1] - c[1]) * t),
+  Math.round(c[2] + (d[2] - c[2]) * t),
+]
+const BLANC: Rgb = [255, 255, 255]
+const NUIT: Rgb = [6, 9, 22]
 
 function alea(graine: number) {
   let a = graine >>> 0
@@ -42,18 +65,8 @@ function alea(graine: number) {
   }
 }
 
-const css = (c: [number, number, number], a = 1, k = 1) =>
-  `rgba(${Math.min(255, Math.round(c[0] * 255 * k))},${Math.min(255, Math.round(c[1] * 255 * k))},${Math.min(255, Math.round(c[2] * 255 * k))},${a})`
-
-const melange = (
-  c: [number, number, number],
-  d: [number, number, number],
-  t: number,
-): [number, number, number] => [
-  c[0] + (d[0] - c[0]) * t,
-  c[1] + (d[1] - c[1]) * t,
-  c[2] + (d[2] - c[2]) * t,
-]
+const tronquer = (s: string, n: number) =>
+  s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s
 
 export function GalaxieDepenses2D(props: VueGalaxieProps) {
   const hote = useRef<HTMLDivElement>(null)
@@ -62,71 +75,72 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
   const commande = useRef<{
     setSysteme: (s: SystemeDepenses) => void
     setSelection: (i: number) => void
-    setMouvement: (m: boolean) => void
     vueEnsemble: () => void
   } | null>(null)
 
   useEffect(() => {
     const el = hote.current
     if (!el) return
+    const fond = document.createElement('canvas')
+    fond.className = 'pointer-events-none absolute inset-0 block h-full w-full'
     const canvas = document.createElement('canvas')
     canvas.className = 'absolute inset-0 block h-full w-full touch-none'
     canvas.style.cursor = 'grab'
-    el.appendChild(canvas)
+    el.append(fond, canvas)
     const ctx = canvas.getContext('2d')
     if (!ctx) {
+      fond.remove()
       canvas.remove()
       return
     }
-    // Fond peint une fois dans sa propre couche, sous la toile animée :
-    // le recopier à chaque image coûtait l'essentiel du temps de dessin.
-    const fond = document.createElement('canvas')
-    fond.className = 'pointer-events-none absolute inset-0 block h-full w-full'
-    el.insertBefore(fond, canvas)
-    const ratio = Math.min(window.devicePixelRatio || 1, DPR_MAX)
+    const reduit = mouvementReduit()
+    let ratio = Math.min(window.devicePixelRatio || 1, DPR_MAX)
     let largeur = 0
     let hauteur = 0
     let sys = propsRef.current.systeme
-    let pos = new Float32Array(sys.astres.length * 3)
-    let libelles = plusGros(sys, LIBELLES_MAX)
-    let couleurs = sys.astres.map((a) => {
-      const c = rgb(a.couleur)
-      return a.niveau === 'fournisseur' ? melange(c, [1, 1, 1], 0.32) : c
-    })
+    let pos = positionsFixes(sys)
+    let couleurs: Rgb[] = []
+    const preparer = () => {
+      couleurs = sys.astres.map((a) => rgb(a.couleur))
+    }
+    preparer()
+
     let selection = -1
     let survol = -1
-    let mouvement = propsRef.current.mouvement
-    let temps = 0
-    let precedent = 0
-    let raf = 0
-    let visible = !document.hidden
-    let mesureJusqua = performance.now() + 2100
-    // Vue : centre (modèle) et échelle (px par unité).
-    let cx = 0
-    let cy = 0
-    let echelle = 1
+    // Foyer (astre regardé) : transition douce de l'ancien au nouveau.
+    let foyer = -1
+    let foyerAvant = -1
+    let foyerDebut = 0
+    let foyerT = 1
+    // Vue : centre (modèle) et échelle.
+    let vue: Vue = [0, 0, 1]
     let echelleBase = 1
-    let anim: {
-      debut: number
-      de: [number, number, number]
-      a: [number, number, number]
-    } | null = null
+    let anim: { debut: number; de: Vue; a: Vue } | null = null
+    let raf = 0
+    let images = 0
     let pointeur = { x: 0, y: 0, dedans: false }
-    let survolDemande = false
-    const compteur = compteurImages((fps) => {
-      el.dataset.fps = fps.toFixed(1)
-      propsRef.current.onMesure?.({ fps, bloom: false, constructionMs: 0 })
-    })
 
-    const ensemble = (): [number, number, number] => {
-      const R = sys.rayonScene
-      return [0, 0, (Math.min(largeur, hauteur) / 2 / R) * 0.94]
-    }
-    const versEcran = (x: number, y: number): [number, number] => [
-      largeur / 2 + (x - cx) * echelle,
-      hauteur / 2 - (y - cy) * echelle,
+    /** Vue d'ensemble : la boîte englobante cadrée dans la toile. */
+    const ensemble = (): Vue => [
+      0,
+      0,
+      Math.min(
+        largeur / 2 / sys.demiLargeur,
+        hauteur / 2 / (sys.demiHauteur + 1.5),
+      ) * 0.88,
     ]
+    const versEcran = (i: number): [number, number] => [
+      largeur / 2 + (pos[i * 2] - vue[0]) * vue[2],
+      hauteur / 2 - (pos[i * 2 + 1] - vue[1]) * vue[2],
+    ]
+    /** Rayon à l'écran, borné en bas par niveau (rien ne disparaît). */
+    const rayonEcran = (i: number) => {
+      const a = sys.astres[i]
+      const min = a.niveau === 'compte' ? 5 : a.niveau === 'code' ? 3 : 2
+      return Math.max(min, a.rayon * vue[2])
+    }
 
+    // ── Fond : dégradé sombre et étoiles fixes, une fois par taille. ──
     function peindreFond() {
       fond.width = Math.round(largeur * ratio)
       fond.height = Math.round(hauteur * ratio)
@@ -134,53 +148,41 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
       if (!f) return
       f.setTransform(ratio, 0, 0, ratio, 0, 0)
       const g = f.createRadialGradient(
-        largeur / 2,
-        hauteur / 2,
+        largeur * 0.5,
+        hauteur * 0.42,
         0,
-        largeur / 2,
-        hauteur / 2,
-        Math.max(largeur, hauteur) * 0.75,
+        largeur * 0.5,
+        hauteur * 0.5,
+        Math.hypot(largeur, hauteur) * 0.62,
       )
-      g.addColorStop(0, '#070b18')
+      g.addColorStop(0, '#0b1226')
+      g.addColorStop(0.55, '#060a18')
       g.addColorStop(1, '#03050c')
       f.fillStyle = g
       f.fillRect(0, 0, largeur, hauteur)
-      const rnd = alea(7)
-      const teintes = ['29,78,216', '124,58,237', '14,116,144', '190,24,93']
-      f.globalCompositeOperation = 'lighter'
-      for (let i = 0; i < 6; i++) {
-        const x = rnd() * largeur
-        const y = rnd() * hauteur
-        const r = (0.25 + 0.3 * rnd()) * Math.max(largeur, hauteur)
-        const n = f.createRadialGradient(x, y, 0, x, y, r)
-        n.addColorStop(0, `rgba(${teintes[i % 4]},0.06)`)
-        n.addColorStop(1, `rgba(${teintes[i % 4]},0)`)
-        f.fillStyle = n
-        f.fillRect(0, 0, largeur, hauteur)
-      }
-      const r2 = alea(42)
-      for (let i = 0; i < 900; i++) {
-        const b = 0.25 + 0.75 * Math.pow(r2(), 3)
-        f.fillStyle = `rgba(255,255,255,${b * 0.8})`
-        const t = 0.4 + Math.pow(r2(), 6) * 1.4
+      const r = alea(42)
+      const n = Math.round((largeur * hauteur) / 2600)
+      for (let i = 0; i < n; i++) {
+        const x = r() * largeur
+        const y = r() * hauteur
+        const p = r()
+        const t = 0.35 + Math.pow(p, 8) * 0.9
+        const a = 0.12 + Math.pow(r(), 2.5) * 0.55
+        f.fillStyle =
+          r() < 0.2 ? `rgba(186,210,255,${a})` : `rgba(255,255,255,${a})`
         f.beginPath()
-        f.arc(r2() * largeur, r2() * hauteur, t, 0, Math.PI * 2)
+        f.arc(x, y, t, 0, Math.PI * 2)
         f.fill()
       }
-      f.globalCompositeOperation = 'source-over'
     }
 
-    // Sprites par (genre, couleur) : dessinés une fois, posés par drawImage.
+    // ── Sprites par (genre, couleur), dessinés une fois. ──
     const sprites = new Map<string, HTMLCanvasElement>()
-    function sprite(
-      genre: 'halo' | 'soleil' | 'corps',
-      i: number,
-    ): HTMLCanvasElement {
-      const c = couleurs[i]
+    function sprite(genre: 'halo' | 'soleil' | 'planete' | 'lune', c: Rgb) {
       const cle = `${genre}|${c.join(',')}`
       const deja = sprites.get(cle)
       if (deja) return deja
-      const T = 96
+      const T = genre === 'lune' ? 64 : 256
       const cv = document.createElement('canvas')
       cv.width = T
       cv.height = T
@@ -190,21 +192,26 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         let g: CanvasGradient
         if (genre === 'halo') {
           g = g2.createRadialGradient(m, m, 0, m, m, m)
-          g.addColorStop(0, css(c, 1))
-          g.addColorStop(0.22, css(c, 0.4))
-          g.addColorStop(0.55, css(c, 0.1))
-          g.addColorStop(1, css(c, 0))
+          g.addColorStop(0, rgba(c, 0.55))
+          g.addColorStop(0.3, rgba(c, 0.2))
+          g.addColorStop(0.65, rgba(c, 0.05))
+          g.addColorStop(1, rgba(c, 0))
         } else if (genre === 'soleil') {
-          g = g2.createRadialGradient(m, m, 0, m, m, m)
-          g.addColorStop(0, css(melange(c, [1, 0.97, 0.9], 0.6)))
-          g.addColorStop(0.75, css(c, 1, 1.1))
-          g.addColorStop(1, css(c, 1, 0.85))
+          // Cœur clair, bord à la couleur : lumineux sans éblouir.
+          g = g2.createRadialGradient(m * 0.85, m * 0.8, 0, m, m, m)
+          g.addColorStop(0, rgba(vers(c, BLANC, 0.75), 1))
+          g.addColorStop(0.45, rgba(vers(c, BLANC, 0.25), 1))
+          g.addColorStop(1, rgba(c, 1))
+        } else if (genre === 'planete') {
+          // Éclairée d'en haut à gauche, ombre douce en bas à droite.
+          g = g2.createRadialGradient(m * 0.7, m * 0.62, 0, m, m, m)
+          g.addColorStop(0, rgba(vers(c, BLANC, 0.45), 1))
+          g.addColorStop(0.55, rgba(c, 1))
+          g.addColorStop(1, rgba(vers(c, NUIT, 0.55), 1))
         } else {
-          // Éclairé depuis la droite (+x) : tourné vers le soleil au dessin.
-          g = g2.createRadialGradient(m + m * 0.45, m, m * 0.05, m, m, m)
-          g.addColorStop(0, css(melange(c, [1, 1, 1], 0.3)))
-          g.addColorStop(0.55, css(c, 1, 0.8))
-          g.addColorStop(1, css(c, 1, 0.18))
+          g = g2.createRadialGradient(m * 0.75, m * 0.7, 0, m, m, m)
+          g.addColorStop(0, rgba(vers(c, BLANC, 0.7), 1))
+          g.addColorStop(1, rgba(vers(c, BLANC, 0.2), 1))
         }
         g2.fillStyle = g
         g2.beginPath()
@@ -215,157 +222,339 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
       return cv
     }
 
+    /** Opacité courante (transition du foyer comprise). */
+    const alphaDe = (i: number) => {
+      const b = opacite(sys, i, foyer)
+      if (foyerT >= 1) return b
+      const a = opacite(sys, i, foyerAvant)
+      return a + (b - a) * sortieDouce(foyerT)
+    }
+
+    // ── Dessin. ──
     function dessiner() {
       if (!ctx) return
+      const t0 = performance.now()
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       ctx.clearRect(0, 0, largeur, hauteur)
-      const { astres, soleils } = sys
-      const eclat = (i: number) => {
-        let e = 1
-        if (selection >= 0 && astres[i].soleil !== astres[selection].soleil)
-          e = 0.3
-        if (i === survol || i === selection) e *= 1.25
-        return e
+      const { astres } = sys
+      const n = astres.length
+      const alpha = new Float32Array(n)
+      const ecran = new Float32Array(n * 3)
+      for (let i = 0; i < n; i++) {
+        alpha[i] = alphaDe(i)
+        const [x, y] = versEcran(i)
+        ecran[i * 3] = x
+        ecran[i * 3 + 1] = y
+        ecran[i * 3 + 2] = rayonEcran(i)
       }
-      ctx.globalCompositeOperation = 'lighter'
-      // Orbites.
+      const horsCadre = (x: number, y: number, r: number) =>
+        x < -r || y < -r || x > largeur + r || y > hauteur + r
+
+      // Orbites : traits très fins, à peine visibles ; celle du foyer ressort.
       ctx.lineWidth = 1
-      const vusAnneaux = new Set<string>()
-      for (let i = sys.nbSoleils; i < astres.length; i++) {
+      const anneaux = new Set<string>()
+      for (let i = sys.nbSoleils; i < n; i++) {
         const a = astres[i]
+        if (alpha[i] <= 0.01) continue
         if (a.niveau === 'fournisseur') {
           const cle = `${a.parent}|${a.orbite}`
-          if (vusAnneaux.has(cle)) continue
-          vusAnneaux.add(cle)
+          if (anneaux.has(cle)) continue
+          anneaux.add(cle)
         }
         const p = a.parent
-        const [x, y] = versEcran(pos[p * 3], pos[p * 3 + 1])
-        const rx = a.orbite * echelle
-        if (rx < 2) continue
-        const plan = soleils[a.soleil]
-        ctx.strokeStyle = css(
-          couleurs[i],
-          (a.niveau === 'code' ? 0.3 : 0.1) * Math.min(eclat(i), 1.4),
-        )
+        const r = a.orbite * vue[2]
+        if (r < 3) continue
+        const regarde = i === foyer || i === selection
+        const base = a.niveau === 'code' ? 0.075 : 0.06
+        ctx.strokeStyle = regarde
+          ? rgba(couleurs[i], 0.4)
+          : `rgba(200,214,255,${base * Math.min(1, alpha[a.parent] + 0.15)})`
         ctx.beginPath()
-        ctx.ellipse(
-          x,
-          y,
-          rx,
-          rx * Math.cos(plan.inclinaison),
-          -plan.noeud,
+        ctx.arc(ecran[p * 3], ecran[p * 3 + 1], r, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+
+      // Halos statiques, légers (additifs).
+      ctx.globalCompositeOperation = 'lighter'
+      for (let i = 0; i < sys.nbSoleils + sys.nbPlanetes; i++) {
+        const x = ecran[i * 3]
+        const y = ecran[i * 3 + 1]
+        const soleil = astres[i].niveau === 'compte'
+        const r = ecran[i * 3 + 2] * (soleil ? 2.6 : 2)
+        if (horsCadre(x, y, r)) continue
+        ctx.globalAlpha = alpha[i] * (soleil ? 0.75 : 0.35)
+        ctx.drawImage(sprite('halo', couleurs[i]), x - r, y - r, r * 2, r * 2)
+      }
+      ctx.globalCompositeOperation = 'source-over'
+
+      // Corps : soleils, planètes, lunes (ordre du tableau = du plus gros au
+      // plus petit niveau ; les enfants passent au-dessus).
+      for (let i = 0; i < n; i++) {
+        if (alpha[i] <= 0.01) continue
+        const x = ecran[i * 3]
+        const y = ecran[i * 3 + 1]
+        const r = ecran[i * 3 + 2]
+        if (horsCadre(x, y, r)) continue
+        const niv = astres[i].niveau
+        ctx.globalAlpha = alpha[i]
+        ctx.drawImage(
+          sprite(
+            niv === 'compte' ? 'soleil' : niv === 'code' ? 'planete' : 'lune',
+            couleurs[i],
+          ),
+          x - r,
+          y - r,
+          r * 2,
+          r * 2,
+        )
+      }
+      ctx.globalAlpha = 1
+
+      // Anneau fin autour de l'astre choisi, plus discret autour du survolé
+      // (une seule fois s'il est aussi le choisi).
+      const anneauxFins: [number, number][] = [[selection, 0.85]]
+      if (survol !== selection) anneauxFins.push([survol, 0.45])
+      for (const [i, a] of anneauxFins) {
+        if (i < 0) continue
+        ctx.strokeStyle = `rgba(226,232,255,${a})`
+        ctx.lineWidth = 1.25
+        ctx.beginPath()
+        ctx.arc(
+          ecran[i * 3],
+          ecran[i * 3 + 1],
+          ecran[i * 3 + 2] + 4,
           0,
           Math.PI * 2,
         )
         ctx.stroke()
       }
-      // Halos (sprites mis en cache : aucun dégradé créé par image).
-      for (let i = 0; i < astres.length; i++) {
-        const a = astres[i]
-        if (a.niveau === 'fournisseur') continue
-        const [x, y] = versEcran(pos[i * 3], pos[i * 3 + 1])
-        const r = a.rayon * echelle * (a.niveau === 'compte' ? 5 : 2.6)
-        if (r < 2 || x < -r || y < -r || x > largeur + r || y > hauteur + r)
-          continue
-        ctx.globalAlpha = Math.min(
-          1,
-          (a.niveau === 'compte' ? 0.6 : 0.2) * Math.min(eclat(i), 1.15),
-        )
-        ctx.drawImage(sprite('halo', i), x - r, y - r, r * 2, r * 2)
-      }
-      ctx.globalCompositeOperation = 'source-over'
-      // Astres : soleils lumineux, corps éclairés du côté de leur soleil.
-      const petits = new Map<
-        string,
-        { couleur: [number, number, number]; rects: number[] }
-      >()
-      for (let i = 0; i < astres.length; i++) {
-        const a = astres[i]
-        const [x, y] = versEcran(pos[i * 3], pos[i * 3 + 1])
-        const r = Math.max(0.8, a.rayon * echelle)
-        if (x < -r || y < -r || x > largeur + r || y > hauteur + r) continue
-        ctx.globalAlpha = Math.min(1, eclat(i))
-        if (a.niveau === 'compte') {
-          ctx.drawImage(sprite('soleil', i), x - r, y - r, r * 2, r * 2)
-        } else if (r < 2.5) {
-          // Petits corps regroupés par couleur : un seul remplissage par teinte.
-          const cle = couleurs[i].join(',')
-          let lot = petits.get(cle)
-          if (!lot) {
-            lot = { couleur: couleurs[i], rects: [] }
-            petits.set(cle, lot)
-          }
-          lot.rects.push(x - r, y - r, r * 2)
-        } else {
-          const so = a.soleil * 3
-          const [sx, sy] = versEcran(pos[so], pos[so + 1])
-          ctx.save()
-          ctx.translate(x, y)
-          ctx.rotate(Math.atan2(sy - y, sx - x))
-          ctx.drawImage(sprite('corps', i), -r, -r, r * 2, r * 2)
-          ctx.restore()
-        }
-        if (i === selection) {
-          ctx.globalAlpha = 1
-          ctx.strokeStyle = 'rgba(220,230,255,0.85)'
-          ctx.setLineDash([4, 4])
-          ctx.beginPath()
-          ctx.arc(x, y, r * 1.8, 0, Math.PI * 2)
-          ctx.stroke()
-          ctx.setLineDash([])
-        }
-      }
-      ctx.globalAlpha = 1
-      for (const { couleur, rects } of petits.values()) {
-        ctx.fillStyle = css(couleur)
-        ctx.beginPath()
-        for (let k = 0; k < rects.length; k += 3)
-          ctx.rect(rects[k], rects[k + 1], rects[k + 2], rects[k + 2])
-        ctx.fill()
-      }
-      // Libellés des plus gros astres, sans chevauchement.
-      const occupes: Rect[] = []
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'top'
-      for (const i of libelles) {
-        const a = astres[i]
-        const [x, y] = versEcran(pos[i * 3], pos[i * 3 + 1])
-        const r = a.rayon * echelle
-        if (r < 3) continue
-        const nom = a.nom.length > 34 ? `${a.nom.slice(0, 32)}…` : a.nom
-        ctx.font =
-          a.niveau === 'compte'
-            ? '600 12px Inter, sans-serif'
-            : '500 11px Inter, sans-serif'
-        const l = Math.max(ctx.measureText(nom).width, 40)
-        const rect = { x: x - l / 2, y: y + r + 5, l, h: 26 }
-        if (occupes.some((o) => seChevauchent(o, rect))) continue
-        occupes.push(rect)
-        const alpha = eclat(i) < 0.5 ? 0.35 : 1
-        ctx.lineWidth = 3
-        ctx.lineJoin = 'round'
-        ctx.strokeStyle = 'rgba(3,5,12,0.85)'
-        ctx.strokeText(nom, x, rect.y)
-        ctx.fillStyle = `rgba(241,245,249,${alpha})`
-        ctx.fillText(nom, x, rect.y)
-        ctx.font = '400 10px Inter, sans-serif'
-        const m = montantCourt(a.montant)
-        ctx.strokeText(m, x, rect.y + 14)
-        ctx.fillStyle = `rgba(148,163,184,${alpha})`
-        ctx.fillText(m, x, rect.y + 14)
-        ctx.lineWidth = 1
+
+      dessinerLibelles(ecran, alpha)
+      const ms = performance.now() - t0
+      if (el) {
+        el.dataset.images = String(++images)
+        el.dataset.dessinMs = ms.toFixed(2)
       }
     }
 
+    /**
+     * Libellés : seulement ceux qui ont la place, jamais deux qui se
+     * recouvrent, jamais sur un soleil. Ordre de priorité : l'astre regardé,
+     * les soleils (du plus gros au plus petit), les planètes et lunes du
+     * foyer, puis les planètes assez grandes à l'écran (zoom).
+     */
+    function dessinerLibelles(ecran: Float32Array, alpha: Float32Array) {
+      if (!ctx) return
+      const { astres } = sys
+      // Obstacles : les corps dessinés (un libellé ne couvre jamais un astre).
+      const obstacles: Rect[] = []
+      for (let i = 0; i < astres.length; i++) {
+        // Soleils et planètes, toujours (un libellé ne saute pas d'un côté à
+        // l'autre au survol) ; les lunes, petites, ne repoussent rien.
+        if (astres[i].niveau === 'fournisseur') continue
+        const r = ecran[i * 3 + 2] + 2
+        obstacles.push({
+          x: ecran[i * 3] - r,
+          y: ecran[i * 3 + 1] - r,
+          l: r * 2,
+          h: r * 2,
+        })
+      }
+      const occupes: Rect[] = []
+      const vus = new Set<number>()
+      const ordre: number[] = []
+      const ajouter = (i: number) => {
+        if (i >= 0 && !vus.has(i)) {
+          vus.add(i)
+          ordre.push(i)
+        }
+      }
+      ajouter(foyer >= 0 ? foyer : -1)
+      for (let i = 0; i < sys.nbSoleils; i++) ajouter(i)
+      if (foyer >= 0) {
+        const f = astres[foyer]
+        const soleil = f.soleil
+        const planete =
+          f.niveau === 'code'
+            ? foyer
+            : f.niveau === 'fournisseur'
+              ? f.parent
+              : -1
+        if (planete >= 0) for (const l of astres[planete].enfants) ajouter(l)
+        for (const p of astres[soleil].enfants) ajouter(p)
+      }
+      // Vue d'ensemble : pas de libellé de planète ; zoomé, ceux qui ont la place.
+      if (vue[2] >= echelleBase * 1.8)
+        for (let i = sys.nbSoleils; i < sys.nbSoleils + sys.nbPlanetes; i++)
+          if (ecran[i * 3 + 2] >= 6) ajouter(i)
+
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'top'
+      ctx.lineJoin = 'round'
+      for (const i of ordre) {
+        const a = astres[i]
+        const al = alpha[i]
+        if (al < 0.15) continue
+        const x = ecran[i * 3]
+        const y = ecran[i * 3 + 1]
+        const r = ecran[i * 3 + 2]
+        const soleil = a.niveau === 'compte'
+        const lune = a.niveau === 'fournisseur'
+        const tNom = soleil ? 12.5 : lune ? 10.5 : 11.5
+        const tMontant = soleil ? 11.5 : 10
+        const nom = tronquer(a.nom, soleil ? 30 : 26)
+        const montant = montantCourt(a.montant)
+        ctx.font = `${soleil ? 600 : 500} ${tNom}px ${POLICE}`
+        const lNom = ctx.measureText(nom).width
+        ctx.font = `500 ${tMontant}px ${POLICE}`
+        const lMontant = ctx.measureText(montant).width
+        const l = Math.max(lNom, lMontant) + 6
+        const h = tNom + tMontant + 6
+        const ecart = soleil ? 8 : 5
+        const essais: [number, number][] = [
+          [x - l / 2, y + r + ecart],
+          [x - l / 2, y - r - ecart - h],
+          [x + r + ecart, y - h / 2],
+          [x - r - ecart - l, y - h / 2],
+        ]
+        const force = i === foyer || i === selection
+        let rect: Rect | null = null
+        for (const [rx, ry] of essais) {
+          const c = { x: rx, y: ry, l, h }
+          if (
+            c.x < 4 ||
+            c.y < 4 ||
+            c.x + l > largeur - 4 ||
+            c.y + h > hauteur - 4
+          )
+            continue
+          if (occupes.some((o) => seChevauchent(o, c))) continue
+          if (obstacles.some((o) => seChevauchent(o, c))) continue
+          rect = c
+          break
+        }
+        if (!rect && force) rect = { x: essais[0][0], y: essais[0][1], l, h }
+        if (!rect) continue
+        occupes.push(rect)
+        const cx = rect.x + l / 2
+        const lisible = al < 0.5 ? 0.45 : 1
+        ctx.lineWidth = 3.5
+        ctx.strokeStyle = 'rgba(4,7,18,0.85)'
+        ctx.font = `${soleil ? 600 : 500} ${tNom}px ${POLICE}`
+        ctx.strokeText(nom, cx, rect.y)
+        ctx.fillStyle = `rgba(241,245,249,${(soleil ? 0.96 : 0.86) * lisible})`
+        ctx.fillText(nom, cx, rect.y)
+        ctx.font = `500 ${tMontant}px ${POLICE}`
+        ctx.strokeText(montant, cx, rect.y + tNom + 3)
+        ctx.fillStyle = soleil
+          ? rgba(vers(couleurs[i], BLANC, 0.35), 0.95 * lisible)
+          : `rgba(148,163,184,${lisible})`
+        ctx.fillText(montant, cx, rect.y + tNom + 3)
+      }
+    }
+
+    // ── Images : seulement à la demande, et tant qu'une transition court. ──
+    function demander() {
+      if (raf) return
+      raf = requestAnimationFrame(image)
+    }
+    function image(now: number) {
+      raf = 0
+      let encore = false
+      if (anim) {
+        const k = reduit ? 1 : Math.min(1, (now - anim.debut) / DUREE_VUE)
+        const e = sortieDouce(k)
+        // Échelle interpolée en logarithme : le zoom paraît régulier.
+        vue = [
+          anim.de[0] + (anim.a[0] - anim.de[0]) * e,
+          anim.de[1] + (anim.a[1] - anim.de[1]) * e,
+          Math.exp(
+            Math.log(anim.de[2]) +
+              (Math.log(anim.a[2]) - Math.log(anim.de[2])) * e,
+          ),
+        ]
+        if (k >= 1) {
+          anim = null
+          // La scène a glissé sous le pointeur : l'astre survolé a changé.
+          if (pointeur.dedans && !glisse) majSurvol()
+        } else encore = true
+      }
+      if (foyerT < 1) {
+        foyerT = reduit ? 1 : Math.min(1, (now - foyerDebut) / DUREE_FOYER)
+        if (foyerT < 1) encore = true
+      }
+      dessiner()
+      if (encore) demander()
+    }
+
+    const changerFoyer = () => {
+      const f = survol >= 0 ? survol : selection
+      if (f === foyer) return
+      // Repart de l'état affiché (une transition interrompue ne saute pas).
+      foyerAvant = foyerT >= 0.5 ? foyer : foyerAvant
+      foyer = f
+      foyerDebut = performance.now()
+      foyerT = reduit ? 1 : 0
+      demander()
+    }
+
+    const animerVers = (cible: Vue) => {
+      anim = { debut: performance.now(), de: [...vue], a: cible }
+      demander()
+    }
+
+    /** Vue qui cadre l'astre `i` et ce qui tourne autour, à gauche du panneau. */
+    const cadrage = (i: number): Vue => {
+      const a = sys.astres[i]
+      const cadre = a.niveau === 'fournisseur' ? a.parent : i
+      const ca = sys.astres[cadre]
+      const panneau = largeur >= 640 ? PANNEAU_PX : 0
+      const l = largeur - panneau
+      // Un soleil : tout son système. Une planète : elle, ses lunes et un peu
+      // de son voisinage (on garde le contexte, jamais un astre plein écran).
+      const champ =
+        ca.niveau === 'compte' ? ca.etendue * 1.15 + 1 : ca.etendue * 3 + 2
+      const e = Math.min(
+        echelleBase * ZOOM_SELECTION,
+        Math.max(echelleBase * 1.2, (Math.min(l, hauteur) / 2 / champ) * 0.92),
+      )
+      return [pos[cadre * 2] + panneau / 2 / e, pos[cadre * 2 + 1], e]
+    }
+
+    // ── Taille. ──
+    const redimensionner = () => {
+      const l = Math.max(1, el.clientWidth)
+      const h = Math.max(1, el.clientHeight)
+      const r = Math.min(window.devicePixelRatio || 1, DPR_MAX)
+      if (l === largeur && h === hauteur && r === ratio) return
+      const premier = largeur === 0
+      largeur = l
+      hauteur = h
+      ratio = r
+      canvas.width = Math.round(l * ratio)
+      canvas.height = Math.round(h * ratio)
+      peindreFond()
+      echelleBase = ensemble()[2]
+      if (premier) vue = ensemble()
+      demander()
+    }
+    const ro = new ResizeObserver(redimensionner)
+    ro.observe(el)
+    redimensionner()
+
+    // ── Gestes. ──
     function viser(px: number, py: number): number {
       let meilleur = -1
       let score = Infinity
       for (let i = 0; i < sys.astres.length; i++) {
-        const [x, y] = versEcran(pos[i * 3], pos[i * 3 + 1])
-        const r = Math.max(sys.astres[i].rayon * echelle, RAYON_SURVOL_MIN_PX)
+        if (opacite(sys, i, foyer) <= 0) continue
+        const [x, y] = versEcran(i)
+        const r = Math.max(rayonEcran(i), RAYON_SURVOL_MIN_PX)
         const d = Math.hypot(x - px, y - py)
         if (d > r) continue
-        const sc = d / r + r * 0.001
+        // Le plus proche de son centre ; à égalité, le plus petit (une lune
+        // posée sur sa planète reste attrapable).
+        const sc = d / r + r * 0.002
         if (sc < score) {
           score = sc
           meilleur = i
@@ -373,103 +562,36 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
       }
       return meilleur
     }
-
-    function demander() {
-      if (raf || !visible) return
-      raf = requestAnimationFrame(image)
-    }
-
-    function image(now: number) {
-      raf = 0
-      const dt = precedent ? Math.min((now - precedent) / 1000, 0.1) : 0
-      precedent = now
-      let continuer = false
-      if (mouvement) {
-        temps += dt
-        continuer = true
-      }
-      positionsAuTemps(sys, temps, pos)
-      if (anim) {
-        const k = Math.min(1, (now - anim.debut) / 650)
-        const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
-        cx = anim.de[0] + (anim.a[0] - anim.de[0]) * e
-        cy = anim.de[1] + (anim.a[1] - anim.de[1]) * e
-        echelle = anim.de[2] + (anim.a[2] - anim.de[2]) * e
-        if (k >= 1) anim = null
-        continuer = true
-      }
-      if (survolDemande || (survol >= 0 && mouvement)) {
-        survolDemande = false
-        const i = pointeur.dedans ? viser(pointeur.x, pointeur.y) : -1
-        if (i !== survol) {
-          survol = i
-          canvas.style.cursor = i >= 0 ? 'pointer' : 'grab'
-        }
-        propsRef.current.onSurvol(survol, pointeur.x, pointeur.y)
-      }
-      dessiner()
-      compteur.image(now)
-      if (now < mesureJusqua) continuer = true
-      if (continuer) demander()
-      else {
-        precedent = 0
-        compteur.remettre()
-      }
-    }
-
-    const redimensionner = () => {
-      const l = Math.max(1, el.clientWidth)
-      const h = Math.max(1, el.clientHeight)
-      if (l === largeur && h === hauteur) return
-      const premier = largeur === 0
-      largeur = l
-      hauteur = h
-      canvas.width = Math.round(l * ratio)
-      canvas.height = Math.round(h * ratio)
-      peindreFond()
-      echelleBase = ensemble()[2]
-      if (premier) echelle = echelleBase
-      demander()
-    }
-    const ro = new ResizeObserver(redimensionner)
-    ro.observe(el)
-    redimensionner()
-    const surVisibilite = () => {
-      visible = !document.hidden
-      if (visible) {
-        precedent = 0
-        demander()
-      } else if (raf) {
-        cancelAnimationFrame(raf)
-        raf = 0
-      }
-    }
-    document.addEventListener('visibilitychange', surVisibilite)
-
-    const local = (e: PointerEvent | MouseEvent | WheelEvent) => {
+    const local = (e: MouseEvent) => {
       const r = canvas.getBoundingClientRect()
       return { x: e.clientX - r.left, y: e.clientY - r.top }
     }
-    let glisse: {
-      x: number
-      y: number
-      cx: number
-      cy: number
-      bouge: boolean
-    } | null = null
-    const borner = () => {
-      const R = sys.rayonScene
-      const d = Math.hypot(cx, cy)
-      if (d > R) {
-        cx = (cx / d) * R
-        cy = (cy / d) * R
+    const majSurvol = () => {
+      const i =
+        pointeur.dedans && !glisse?.bouge ? viser(pointeur.x, pointeur.y) : -1
+      if (i !== survol) {
+        survol = i
+        canvas.style.cursor = glisse?.bouge
+          ? 'grabbing'
+          : i >= 0
+            ? 'pointer'
+            : 'grab'
+        changerFoyer()
+        demander()
       }
+      propsRef.current.onSurvol(survol, pointeur.x, pointeur.y)
     }
+    const borner = () => {
+      const d = Math.hypot(vue[0], vue[1])
+      const R = sys.rayonScene
+      if (d > R) vue = [(vue[0] / d) * R, (vue[1] / d) * R, vue[2]]
+    }
+    let glisse: { x: number; y: number; vue: Vue; bouge: boolean } | null = null
     const surAppui = (e: PointerEvent) => {
+      if (e.button !== 0) return
       const p = local(e)
-      glisse = { ...p, cx, cy, bouge: false }
+      glisse = { ...p, vue: [...vue], bouge: false }
       canvas.setPointerCapture(e.pointerId)
-      canvas.style.cursor = 'grabbing'
       anim = null
     }
     const surDeplacement = (e: PointerEvent) => {
@@ -478,114 +600,88 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
       if (glisse) {
         const dx = p.x - glisse.x
         const dy = p.y - glisse.y
-        if (Math.hypot(dx, dy) > 4) glisse.bouge = true
+        if (!glisse.bouge && Math.hypot(dx, dy) > 4) {
+          glisse.bouge = true
+          canvas.style.cursor = 'grabbing'
+        }
         if (glisse.bouge) {
-          cx = glisse.cx - dx / echelle
-          cy = glisse.cy + dy / echelle
+          vue = [
+            glisse.vue[0] - dx / vue[2],
+            glisse.vue[1] + dy / vue[2],
+            vue[2],
+          ]
           borner()
+          demander()
+          return
         }
       }
-      survolDemande = true
-      demander()
+      majSurvol()
     }
     const surRelache = (e: PointerEvent) => {
-      canvas.style.cursor = survol >= 0 ? 'pointer' : 'grab'
       const g = glisse
       glisse = null
-      if (!g || g.bouge || e.button !== 0) return
+      if (canvas.hasPointerCapture(e.pointerId))
+        canvas.releasePointerCapture(e.pointerId)
+      if (!g) return
+      if (g.bouge) {
+        majSurvol()
+        return
+      }
       const p = local(e)
       propsRef.current.onSelection(viser(p.x, p.y))
     }
     const surSortie = () => {
       pointeur = { ...pointeur, dedans: false }
-      survolDemande = true
-      demander()
+      if (!glisse) majSurvol()
     }
     const surMolette = (e: WheelEvent) => {
       e.preventDefault()
       const p = local(e)
-      const avant = [
-        cx + (p.x - largeur / 2) / echelle,
-        cy - (p.y - hauteur / 2) / echelle,
-      ]
-      const k = Math.exp(-e.deltaY * 0.0015)
-      echelle = Math.min(
+      const ax = vue[0] + (p.x - largeur / 2) / vue[2]
+      const ay = vue[1] - (p.y - hauteur / 2) / vue[2]
+      const e2 = Math.min(
         echelleBase * ZOOM_MAX,
-        Math.max(echelleBase * ZOOM_MIN, echelle * k),
+        Math.max(echelleBase * ZOOM_MIN, vue[2] * Math.exp(-e.deltaY * 0.0015)),
       )
-      cx = avant[0] - (p.x - largeur / 2) / echelle
-      cy = avant[1] + (p.y - hauteur / 2) / echelle
+      vue = [ax - (p.x - largeur / 2) / e2, ay + (p.y - hauteur / 2) / e2, e2]
       borner()
       anim = null
       demander()
-    }
-    const centrer = (i: number) => {
-      const a = sys.astres[i]
-      const e = Math.min(
-        echelleBase * ZOOM_MAX,
-        Math.max(
-          echelleBase,
-          Math.min(largeur, hauteur) / 2 / (a.etendue * 1.4),
-        ),
-      )
-      anim = {
-        debut: performance.now(),
-        de: [cx, cy, echelle],
-        a: [pos[i * 3], pos[i * 3 + 1], e],
-      }
-      demander()
-    }
-    const surDoubleClic = (e: MouseEvent) => {
-      const p = local(e)
-      const i = viser(p.x, p.y)
-      if (i >= 0) centrer(i)
-      else {
-        anim = {
-          debut: performance.now(),
-          de: [cx, cy, echelle],
-          a: ensemble(),
-        }
-        demander()
-      }
+      majSurvol()
     }
     canvas.addEventListener('pointerdown', surAppui)
     canvas.addEventListener('pointermove', surDeplacement)
     canvas.addEventListener('pointerup', surRelache)
+    canvas.addEventListener('pointercancel', surRelache)
     canvas.addEventListener('pointerleave', surSortie)
     canvas.addEventListener('wheel', surMolette, { passive: false })
-    canvas.addEventListener('dblclick', surDoubleClic)
 
     commande.current = {
       setSysteme(s) {
         sys = s
-        pos = new Float32Array(s.astres.length * 3)
-        libelles = plusGros(s, LIBELLES_MAX)
-        couleurs = s.astres.map((a) => {
-          const c = rgb(a.couleur)
-          return a.niveau === 'fournisseur' ? melange(c, [1, 1, 1], 0.32) : c
-        })
+        pos = positionsFixes(s)
+        preparer()
         selection = -1
         survol = -1
+        foyer = -1
+        foyerAvant = -1
+        foyerT = 1
+        anim = null
         echelleBase = ensemble()[2]
-        ;[cx, cy, echelle] = ensemble()
+        vue = ensemble()
         demander()
       },
       setSelection(i) {
+        if (i === selection) return
+        const avant = selection
         selection = i
-        demander()
-      },
-      setMouvement(m) {
-        mouvement = m
-        precedent = 0
+        changerFoyer()
+        if (i >= 0) animerVers(cadrage(i))
+        else if (avant >= 0) animerVers(ensemble())
         demander()
       },
       vueEnsemble() {
-        anim = {
-          debut: performance.now(),
-          de: [cx, cy, echelle],
-          a: ensemble(),
-        }
-        demander()
+        animerVers(ensemble())
       },
     }
     commande.current.setSelection(propsRef.current.selection)
@@ -594,26 +690,24 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
     return () => {
       if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
-      document.removeEventListener('visibilitychange', surVisibilite)
       canvas.remove()
       fond.remove()
       commande.current = null
     }
   }, [])
 
-  const { systeme, selection, mouvement, vueEnsemble } = props
+  const { systeme, selection, vueEnsemble } = props
   const systemeVu = useRef(systeme)
   useEffect(() => {
     if (systemeVu.current === systeme) return
     systemeVu.current = systeme
     commande.current?.setSysteme(systeme)
+    if (hote.current)
+      hote.current.dataset.astres = String(systeme.astres.length)
   }, [systeme])
   useEffect(() => {
     commande.current?.setSelection(selection)
   }, [selection])
-  useEffect(() => {
-    commande.current?.setMouvement(mouvement)
-  }, [mouvement])
   const vueVue = useRef(vueEnsemble)
   useEffect(() => {
     if (vueVue.current === vueEnsemble) return

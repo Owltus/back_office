@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { GalaxieDepenses2D } from '#/components/facturation/GalaxieDepenses2D.tsx'
 import type { VueGalaxieProps } from '#/components/facturation/galaxieVue.ts'
@@ -10,41 +10,13 @@ import { formatMontant } from '#/lib/facturation/montant.ts'
 import { formatPart } from '#/lib/facturation/systemeDepenses.ts'
 
 /*
- * Coquille de la galaxie des dépenses : choisit le rendu (three.js chargé à
- * la demande, ou le plan en Canvas 2D), bascule sur le plan si WebGL manque
- * ou se perd, et porte l'infobulle (positionnée par référence : aucun rendu
- * React tant que l'astre survolé ne change pas).
- *
- * ⚠ Ce module ne doit JAMAIS importer `three` : il est chargé avec la page.
+ * Coquille de la galaxie des dépenses : le plan en Canvas 2D et l'infobulle
+ * (positionnée par référence : aucun rendu React tant que l'astre survolé ne
+ * change pas).
  */
-const GalaxieDepenses3D = lazy(() =>
-  import('#/components/facturation/GalaxieDepenses.render.tsx').then((m) => ({
-    default: m.GalaxieDepenses3D,
-  })),
-)
+export type GalaxieDepensesProps = Omit<VueGalaxieProps, 'onSurvol'>
 
-export type ModeGalaxie = '3d' | 'plan'
-
-export interface GalaxieDepensesProps extends Omit<
-  VueGalaxieProps,
-  'onSurvol' | 'onEchec'
-> {
-  mode: ModeGalaxie
-  /** Le rendu 3D est impossible (raison écrite pour l'utilisateur). */
-  onEchec3D: (raison: string) => void
-}
-
-const ATTENTE = (
-  <div className="flex h-full w-full items-center justify-center">
-    <div className="size-40 animate-pulse rounded-full bg-white/5" />
-  </div>
-)
-
-export function GalaxieDepenses({
-  mode,
-  onEchec3D,
-  ...vue
-}: GalaxieDepensesProps) {
+export function GalaxieDepenses(vue: GalaxieDepensesProps) {
   const [survol, setSurvol] = useState(-1)
   const bulle = useRef<HTMLDivElement>(null)
   const hote = useRef<HTMLDivElement>(null)
@@ -54,23 +26,15 @@ export function GalaxieDepenses({
     const b = bulle.current
     const h = hote.current
     if (!b || !h || i < 0) return
-    // À droite du pointeur, retournée près des bords.
+    // Au-dessus à droite du pointeur (le libellé de l'astre est dessous),
+    // retournée près des bords.
     const l = b.offsetWidth
     const ht = b.offsetHeight
     const px = x + 16 + l > h.clientWidth ? x - 16 - l : x + 16
-    const py = Math.min(Math.max(8, y - ht / 2), h.clientHeight - ht - 8)
+    const haut = y - ht - 14
+    const py = Math.min(haut >= 8 ? haut : y + 18, h.clientHeight - ht - 8)
     b.style.transform = `translate3d(${px}px,${py}px,0)`
   }, [])
-
-  const onEchec = useCallback(
-    (raison: string) =>
-      onEchec3D(
-        raison === 'contexte'
-          ? 'Le rendu 3D s’est interrompu : vue en plan.'
-          : 'Le rendu 3D n’est pas disponible sur ce poste : vue en plan.',
-      ),
-    [onEchec3D],
-  )
 
   const a = survol >= 0 ? vue.systeme.astres[survol] : undefined
   const niveau =
@@ -86,13 +50,7 @@ export function GalaxieDepenses({
       className="absolute inset-0"
       onPointerLeave={() => setSurvol(-1)}
     >
-      {mode === '3d' ? (
-        <Suspense fallback={ATTENTE}>
-          <GalaxieDepenses3D {...vue} onSurvol={onSurvol} onEchec={onEchec} />
-        </Suspense>
-      ) : (
-        <GalaxieDepenses2D {...vue} onSurvol={onSurvol} />
-      )}
+      <GalaxieDepenses2D {...vue} onSurvol={onSurvol} />
       <div
         ref={bulle}
         role="tooltip"

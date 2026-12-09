@@ -4,7 +4,7 @@ import type { LigneDepense } from '#/lib/facturation/types.ts'
 /*
  * Modèle PUR du « système des dépenses » (plan facturation-galaxie-depenses,
  * étape 2) : lignes de dépenses → astres positionnés. Aucun React, aucun DOM,
- * aucun WebGL : testable en Node, partagé par le rendu three.js et le repli 2D.
+ * aucun canvas : testable en Node, dessiné par `GalaxieDepenses2D`.
  *
  * Hiérarchie (D1) : comptes comptables = SOLEILS, codes analytiques =
  * PLANÈTES, fournisseurs = LUNES.
@@ -20,15 +20,14 @@ import type { LigneDepense } from '#/lib/facturation/types.ts'
  *  - lunes sur orbites concentriques autour de leur planète, même règle ;
  *  - soleils sur une spirale d'Archimède triée par montant (le plus gros au
  *    centre), pas d'une spire supérieur au plus grand système : deux systèmes
- *    ne se recouvrent jamais, quelle que soit la rotation des orbites ;
- *  - angles de départ tirés d'un hachage stable (FNV-1a) : mêmes données =
- *    même dessin, aucun Math.random.
+ *    ne se recouvrent jamais ;
+ *  - planètes réparties à l'angle d'or autour de leur soleil (jamais deux
+ *    dans la même direction), décalage de départ tiré d'un hachage stable
+ *    (FNV-1a) : mêmes données = même dessin, aucun Math.random.
  *
- * Positions dans le temps : `positionsAuTemps(systeme, t, sortie)` remplit un
- * tableau (x, y, z) pour tous les astres, parents avant enfants (ordre du
- * tableau : soleils, puis planètes, puis lunes). Le plan des orbites d'un
- * système est légèrement incliné (hachage) pour donner du relief en 3D ; z
- * est l'axe « vers le haut ».
+ * La scène est IMMOBILE (retour utilisateur du 2026-12-09 : « ça bouge dans
+ * tous les sens, c'est illisible ») : `positionsFixes(systeme)` rend (x, y)
+ * pour tous les astres, parents avant enfants (soleils, planètes, lunes).
  */
 
 export type { LigneDepense }
@@ -60,9 +59,8 @@ export interface Astre {
   rayon: number
   /** Rayon de l'orbite autour du parent (0 pour un soleil). */
   orbite: number
+  /** Angle sur l'orbite (rad). */
   angle0: number
-  /** Vitesse angulaire (rad/s), plus lente au large. */
-  vitesse: number
   /** Rayon du système de l'astre (lui et tout ce qui tourne autour). */
   etendue: number
   /** Indices des enfants (planètes d'un soleil, lunes d'une planète). */
@@ -70,12 +68,9 @@ export interface Astre {
 }
 
 export interface SystemeSoleil {
-  /** Centre du soleil (immobile). */
+  /** Centre du soleil. */
   x: number
   y: number
-  /** Inclinaison et nœud du plan des orbites (rad). */
-  inclinaison: number
-  noeud: number
 }
 
 export interface SystemeDepenses {
@@ -89,6 +84,9 @@ export interface SystemeDepenses {
   sansMontant: number
   /** Rayon englobant toute la scène (centre en 0, 0). */
   rayonScene: number
+  /** Demi-largeur et demi-hauteur de la boîte englobante (centrée en 0, 0). */
+  demiLargeur: number
+  demiHauteur: number
 }
 
 // Palette par SECTION (famille du plan analytique), clé en MAJUSCULES : tolère la
@@ -141,9 +139,21 @@ const RAYON_MIN: Record<NiveauAstre, number> = {
 /** Écart entre deux orbites voisines, relatif au rayon du parent. */
 const ECART_ORBITE = { code: 1.4 }
 const ECART_SYSTEMES = 4
-/** Vitesse angulaire de référence (rad/s) à l'orbite de référence. */
-const VITESSE_REF = 0.12
-const ORBITE_REF = 10
+/** Angle d'or (rad) : répartit les planètes sans alignement. */
+const ANGLE_OR = Math.PI * (3 - Math.sqrt(5))
+/** Demi-ouverture du secteur sous un soleil gardé libre pour son libellé. */
+export const SECTEUR_LIBELLE = 0.95
+
+/**
+ * Ramène un angle dans l'arc qui évite le secteur sous le soleil
+ * (−π/2 ± SECTEUR_LIBELLE), par une compression linéaire : deux angles
+ * distincts le restent. Le nom et le montant du compte s'écrivent sous le
+ * soleil sans couvrir de planète.
+ */
+export function horsSecteurLibelle(angle: number): number {
+  const f = (((angle % TAU) + TAU) % TAU) / TAU
+  return -Math.PI / 2 + SECTEUR_LIBELLE + f * (TAU - 2 * SECTEUR_LIBELLE)
+}
 
 interface Groupe<T> {
   cle: string
@@ -177,10 +187,19 @@ const parMontant = (
 
 const finiPositif = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0)
 
+/**
+ * Étirement horizontal de la spirale des soleils par défaut : les écrans sont
+ * plus larges que hauts. Étirer en x ne fait qu'ÉLOIGNER deux soleils : la
+ * garantie « deux systèmes ne se recouvrent jamais » tient toujours.
+ */
+export const ETIREMENT_DEFAUT = 1.5
+
 /** Construit le système. Les lignes en double (même triplet) s'additionnent. */
 export function construireSysteme(
   lignes: readonly LigneDepense[],
+  options: { etirement?: number } = {},
 ): SystemeDepenses {
+  const etirement = Math.max(1, options.etirement ?? ETIREMENT_DEFAUT)
   // 1. Regroupement compte > code > fournisseur (Maps : linéaire).
   const soleils = new Map<string, Soleil>()
   for (const l of lignes) {
@@ -266,10 +285,6 @@ export function construireSysteme(
       RAYON_MAX * FACTEUR[niveau],
       Math.max(RAYON_MIN[niveau], k * Math.sqrt(m) * FACTEUR[niveau]),
     )
-  const vitesseDe = (orbite: number, cle: string) =>
-    VITESSE_REF *
-    Math.pow(ORBITE_REF / Math.max(orbite, 1), 1.5) *
-    (0.85 + 0.3 * hash01(`${cle}#v`))
   const part = (m: number, de: number) => (de > 0 ? m / de : 0)
 
   // 2. Astres, ordre : soleils, planètes, lunes (parents avant enfants).
@@ -288,6 +303,7 @@ export function construireSysteme(
     // Section du soleil : celle de sa plus grosse planète.
     const sectionS = planetes[0]?.section ?? ''
     const indicesP: number[] = []
+    const departP = hash01(idS) * TAU
     let orbiteP = rS
     for (const p of planetes) {
       const idP = `p:${s.cle}|${p.cle}`
@@ -295,8 +311,8 @@ export function construireSysteme(
       const lunes = [...p.enfants.values()].sort(parMontant)
       const indicesL: number[] = []
       // Lunes sur des ANNEAUX partagés (une ceinture, pas une orbite par lune) :
-      // un anneau en porte autant que sa circonférence le permet, et tourne
-      // d'un bloc (les lunes d'un anneau ne se rattrapent jamais).
+      // un anneau en porte autant que sa circonférence le permet, réparties
+      // régulièrement.
       let rLmax = 0
       for (const l of lunes)
         rLmax = Math.max(rLmax, rayonDe('fournisseur', l.montant))
@@ -309,7 +325,6 @@ export function construireSysteme(
         const surAnneau = Math.min(capacite, lunes.length - j)
         const idAnneau = `a:${s.cle}|${p.cle}|${anneau.toFixed(3)}`
         const decalage = hash01(idAnneau) * TAU
-        const vitesse = vitesseDe(anneau * 3, idAnneau)
         for (let k = 0; k < surAnneau; k++, j++) {
           const l = lunes[j]
           const rL = rayonDe('fournisseur', l.montant)
@@ -332,7 +347,6 @@ export function construireSysteme(
             rayon: rL,
             orbite: anneau,
             angle0: decalage + (TAU * k) / surAnneau,
-            vitesse,
             etendue: rL,
             enfants: [],
           })
@@ -362,8 +376,7 @@ export function construireSysteme(
         sansMontant: p.sansMontant,
         rayon: rP,
         orbite,
-        angle0: hash01(idP) * TAU,
-        vitesse: vitesseDe(orbite, idP),
+        angle0: horsSecteurLibelle(departP + indicesP.length * ANGLE_OR),
         etendue: etendueP,
         enfants: [],
       })
@@ -386,7 +399,6 @@ export function construireSysteme(
       rayon: rS,
       orbite: 0,
       angle0: 0,
-      vitesse: 0,
       etendue: planetes.length > 0 ? orbiteP : rS,
       enfants: [],
     })
@@ -434,16 +446,10 @@ export function construireSysteme(
       )
     const r = b * theta
     const a = theta + 0.6 // orientation d'ensemble
-    const x = r * Math.cos(a)
+    const x = r * Math.cos(a) * etirement
     const y = r * Math.sin(a)
     rayonScene = Math.max(rayonScene, r + e)
-    const id = astresSoleils[si].id
-    centres.push({
-      x,
-      y,
-      inclinaison: 0.06 + 0.16 * hash01(`${id}#i`),
-      noeud: hash01(`${id}#n`) * TAU,
-    })
+    centres.push({ x, y })
   }
 
   // Recentrage : la spirale est décentrée (le plus gros soleil en son cœur) ;
@@ -473,9 +479,19 @@ export function construireSysteme(
     }
   }
 
+  let demiLargeur = RAYON_MAX
+  let demiHauteur = RAYON_MAX
+  for (let si = 0; si < nbS; si++) {
+    const e = astresSoleils[si].etendue
+    demiLargeur = Math.max(demiLargeur, Math.abs(centres[si].x) + e)
+    demiHauteur = Math.max(demiHauteur, Math.abs(centres[si].y) + e)
+  }
+
   return {
     astres,
     soleils: centres,
+    demiLargeur,
+    demiHauteur,
     nbSoleils: nbS,
     nbPlanetes: nbP,
     total,
@@ -486,54 +502,27 @@ export function construireSysteme(
 }
 
 /**
- * Positions de tous les astres à l'instant `t` (secondes) : (x, y, z) par
- * astre dans `sortie` (longueur ≥ 3 × astres). Linéaire, sans allocation.
+ * Positions (x, y) de tous les astres dans `sortie` (longueur ≥ 2 × astres),
+ * parents avant enfants. Linéaire. La scène est immobile : calculées une fois.
  */
-export function positionsAuTemps(
+export function positionsFixes(
   sys: SystemeDepenses,
-  t: number,
-  sortie: Float32Array,
-): Float32Array {
+  sortie: Float64Array = new Float64Array(sys.astres.length * 2),
+): Float64Array {
   const { astres, soleils } = sys
   for (let i = 0; i < astres.length; i++) {
     const a = astres[i]
-    const o = i * 3
+    const o = i * 2
     if (a.parent < 0) {
-      const c = soleils[i]
-      sortie[o] = c.x
-      sortie[o + 1] = c.y
-      sortie[o + 2] = 0
+      sortie[o] = soleils[i].x
+      sortie[o + 1] = soleils[i].y
       continue
     }
-    const plan = soleils[a.soleil]
-    const ang = a.angle0 + a.vitesse * t
-    // Orbite dans le plan, puis inclinaison autour de l'axe du nœud.
-    const px = a.orbite * Math.cos(ang)
-    const py = a.orbite * Math.sin(ang)
-    const cn = Math.cos(plan.noeud)
-    const sn = Math.sin(plan.noeud)
-    const ci = Math.cos(plan.inclinaison)
-    const s_ = Math.sin(plan.inclinaison)
-    // Coordonnées dans le repère du nœud.
-    const u = px * cn + py * sn
-    const v = -px * sn + py * cn
-    const vy = v * ci
-    const vz = v * s_
-    const po = a.parent * 3
-    sortie[o] = sortie[po] + u * cn - vy * sn
-    sortie[o + 1] = sortie[po + 1] + u * sn + vy * cn
-    sortie[o + 2] = sortie[po + 2] + vz
+    const po = a.parent * 2
+    sortie[o] = sortie[po] + a.orbite * Math.cos(a.angle0)
+    sortie[o + 1] = sortie[po + 1] + a.orbite * Math.sin(a.angle0)
   }
   return sortie
-}
-
-/** Plus gros astres d'abord (pour les libellés), au plus `n`. */
-export function plusGros(sys: SystemeDepenses, n: number): number[] {
-  return sys.astres
-    .map((a, i) => ({ i, m: a.montant, r: a.rayon, niv: a.niveau }))
-    .sort((a, b) => b.r - a.r || b.m - a.m)
-    .slice(0, n)
-    .map((x) => x.i)
 }
 
 /** Part en pourcentage lisible : « 12,4 % », « < 0,1 % ». */
@@ -541,29 +530,4 @@ export function formatPart(p: number): string {
   if (!(p > 0)) return '0 %'
   if (p < 0.001) return '< 0,1 %'
   return `${(p * 100).toFixed(1).replace('.', ',')} %`
-}
-
-/**
- * Axes du plan de l'orbite de l'astre `i` : (u, v) tels qu'un point de
- * l'orbite vaut parent + orbite × (cos a · u + sin a · v). Pour dessiner les
- * orbites (rendus 3D et plan).
- */
-export function axesOrbite(
-  sys: SystemeDepenses,
-  i: number,
-): [number, number, number, number, number, number] {
-  const plan = sys.soleils[sys.astres[i].soleil]
-  const cn = Math.cos(plan.noeud)
-  const sn = Math.sin(plan.noeud)
-  const ci = Math.cos(plan.inclinaison)
-  const si = Math.sin(plan.inclinaison)
-  // Image de (1, 0) puis de (0, 1) par la transformation de positionsAuTemps.
-  const f = (px: number, py: number) => {
-    const u = px * cn + py * sn
-    const v = -px * sn + py * cn
-    return [u * cn - v * ci * sn, u * sn + v * ci * cn, v * si] as const
-  }
-  const a = f(1, 0)
-  const b = f(0, 1)
-  return [a[0], a[1], a[2], b[0], b[1], b[2]]
 }

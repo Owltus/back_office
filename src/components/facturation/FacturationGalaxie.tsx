@@ -1,27 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import {
-  ArrowLeft,
-  Box,
-  Map as IconePlan,
-  Pause,
-  Play,
-  Scan,
-  Table2,
-} from 'lucide-react'
+import { ArrowLeft, Scan, Table2 } from 'lucide-react'
 
 import { PageContainer } from '#/components/shared/PageContainer.tsx'
-import {
-  GalaxieDepenses,
-  type ModeGalaxie,
-} from '#/components/facturation/GalaxieDepenses.tsx'
+import { GalaxieDepenses } from '#/components/facturation/GalaxieDepenses.tsx'
 import { PanneauDepense } from '#/components/facturation/PanneauDepense.tsx'
 import { TableauDepenses } from '#/components/facturation/TableauDepenses.tsx'
-import {
-  mouvementReduit,
-  webglDisponible,
-} from '#/components/facturation/galaxieVue.ts'
 import { nbFactures } from '#/components/facturation/galaxieFormat.ts'
 import { fetchDepenses } from '#/lib/facturation/cloudService.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
@@ -31,8 +16,10 @@ import { formatSection } from '#/lib/facturation/imputationFormat.ts'
 import {
   bornesPeriode,
   libellePeriode,
-  type ChoixPeriode,
-  type Periode,
+} from '#/lib/facturation/periodeDepenses.ts'
+import type {
+  ChoixPeriode,
+  Periode,
 } from '#/lib/facturation/periodeDepenses.ts'
 import { messageErreur } from '#/lib/facturation/erreurs.ts'
 
@@ -54,17 +41,6 @@ const CHOIX: { cle: ChoixPeriode; libelle: string }[] = [
 const bouton =
   'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-slate-50 focus-visible:ring-2 focus-visible:ring-sky-400/60 focus-visible:outline-none'
 
-function useMouvementReduit() {
-  const [reduit, setReduit] = useState(mouvementReduit)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const f = () => setReduit(mq.matches)
-    mq.addEventListener('change', f)
-    return () => mq.removeEventListener('change', f)
-  }, [])
-  return reduit
-}
-
 export function FacturationGalaxie() {
   const [periode, setPeriode] = useState<Periode>({ choix: 'tout' })
   const aujourdhui = useMemo(() => new Date(), [])
@@ -83,12 +59,6 @@ export function FacturationGalaxie() {
     return { systeme: s, modeleMs: performance.now() - t0 }
   }, [depensesQ.data])
 
-  const [mode, setMode] = useState<ModeGalaxie>(() =>
-    webglDisponible() ? '3d' : 'plan',
-  )
-  const [avis, setAvis] = useState<string | null>(null)
-  const [pause, setPause] = useState(false)
-  const reduit = useMouvementReduit()
   const [vueEnsemble, setVueEnsemble] = useState(0)
   const [tableau, setTableau] = useState(false)
   const [selectionId, setSelectionId] = useState<string | null>(null)
@@ -111,7 +81,6 @@ export function FacturationGalaxie() {
 
   const enLecture = depensesQ.isPending
   const vide = !enLecture && !depensesQ.isError && systeme.astres.length === 0
-  const mouvement = !pause && !reduit
 
   return (
     <PageContainer fillHeight>
@@ -141,17 +110,10 @@ export function FacturationGalaxie() {
             </div>
           ) : (
             <GalaxieDepenses
-              key={mode}
-              mode={mode}
               systeme={systeme}
               selection={selection}
-              mouvement={mouvement}
               vueEnsemble={vueEnsemble}
               onSelection={choisir}
-              onEchec3D={(m) => {
-                setAvis(m)
-                setMode('plan')
-              }}
             />
           )}
         </div>
@@ -240,52 +202,6 @@ export function FacturationGalaxie() {
           <div
             className={`absolute top-4 z-10 flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#0a0d1c]/90 p-1 shadow-xl backdrop-blur ${selection >= 0 ? 'right-[22rem] max-lg:hidden' : 'right-4'}`}
           >
-            <div
-              role="radiogroup"
-              aria-label="Rendu"
-              className="flex rounded-lg bg-white/5 p-0.5"
-            >
-              {(['3d', 'plan'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === m}
-                  onClick={() => {
-                    setAvis(null)
-                    setMode(m)
-                  }}
-                  className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${mode === m ? 'bg-white/15 text-slate-50' : 'text-slate-400 hover:text-slate-200'}`}
-                >
-                  {m === '3d' ? (
-                    <Box className="size-3.5" />
-                  ) : (
-                    <IconePlan className="size-3.5" />
-                  )}
-                  {m === '3d' ? '3D' : 'Plan'}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className={bouton}
-              onClick={() => setPause((p) => !p)}
-              disabled={reduit}
-              title={
-                reduit ? 'Mouvement réduit demandé par le système' : undefined
-              }
-              aria-label={
-                pause || reduit
-                  ? 'Reprendre le mouvement'
-                  : 'Mettre le mouvement en pause'
-              }
-            >
-              {pause || reduit ? (
-                <Play className="size-3.5" />
-              ) : (
-                <Pause className="size-3.5" />
-              )}
-            </button>
             <button
               type="button"
               className={bouton}
@@ -304,12 +220,6 @@ export function FacturationGalaxie() {
               Tableau
             </button>
           </div>
-        )}
-
-        {avis && (
-          <p className="absolute top-20 right-4 z-10 rounded-lg border border-amber-400/20 bg-[#0a0d1c]/90 px-3 py-1.5 text-xs text-amber-200">
-            {avis}
-          </p>
         )}
 
         {!enLecture && !vide && !depensesQ.isError && (
@@ -347,10 +257,8 @@ export function FacturationGalaxie() {
             )}
             <p className="text-slate-500">
               Soleils : comptes · planètes : codes · lunes : fournisseurs. La
-              surface suit le montant.
-              {mode === '3d'
-                ? ' Glisser pour tourner, molette pour zoomer, double clic pour centrer.'
-                : ' Glisser pour déplacer, molette pour zoomer, double clic pour centrer.'}
+              surface suit le montant. Survoler pour voir les fournisseurs,
+              cliquer pour zoomer, glisser pour déplacer.
             </p>
           </div>
         )}
