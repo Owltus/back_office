@@ -557,11 +557,133 @@ export async function learnInvoiceDocument(entry: {
   return data === true
 }
 
+/** Une ligne d'imputation telle qu'elle part au journal (`lignes`). */
+export interface LigneApprise {
+  code: string
+  /** Montant HT de la ligne (euros), `null` s'il n'est pas connu. */
+  montant: number | null
+  /** Mots de la désignation (mot normalisé -> nombre d'occurrences). */
+  mots: Record<string, number>
+  /** `true` : la ligne est sûre, ses mots sont appris à son code. */
+  claire: boolean
+  provenance: 'clique' | 'tape' | 'facture'
+}
+
+/**
+ * Apprentissage à la LIGNE (étape 4 du plan facturation-apprentissage-par-ligne).
+ * Même transaction et même idempotence que `learnInvoiceDocument` (l'ancien
+ * apprentissage est rejoué tel quel côté serveur), PUIS, seulement si la facture
+ * est nouvelle : lignes, refus et montants au journal, mots des lignes claires
+ * dans le nuage de l'émetteur, refus comptés. Renvoie `true` si la facture a été
+ * réellement apprise.
+ */
+export async function learnInvoiceDocumentV2(entry: {
+  hash: string
+  issuer: string
+  display: string
+  codes: string[]
+  deltas: Record<string, number>
+  comptes: Record<string, string>
+  method: 'native' | 'ocr'
+  lignes: LigneApprise[]
+  refus: string[]
+  montants: Record<string, number>
+}): Promise<boolean> {
+  const { data, error } = await supabase.rpc('facturation_learn_document_v2', {
+    p_hash: entry.hash,
+    p_issuer: entry.issuer,
+    p_display: entry.display,
+    p_codes: entry.codes,
+    p_deltas: entry.deltas,
+    p_comptes: entry.comptes,
+    p_method: entry.method,
+    p_lignes: entry.lignes,
+    p_refus: entry.refus,
+    p_montants: entry.montants,
+  })
+  if (error) throw error
+  return data === true
+}
+
+/** Taille d'un lot d'émetteurs dans un filtre `in` (longueur d'URL). */
+const LOT_EMETTEURS = 50
+
+/** Émetteurs uniques non vides, découpés en lots pour `.in('issuer', …)`. */
+function lotsEmetteurs(issuers: string[]): string[][] {
+  const uniques = [...new Set(issuers.filter((i) => i !== ''))]
+  const lots: string[][] = []
+  for (let i = 0; i < uniques.length; i += LOT_EMETTEURS)
+    lots.push(uniques.slice(i, i + LOT_EMETTEURS))
+  return lots
+}
+
+/** Nuages de mots par émetteur : émetteur -> code -> mot -> compte. */
+export type NuagesEmetteurs = Record<
+  string,
+  Record<string, Record<string, number>>
+>
+
+/**
+ * Nuages de mots des SEULS émetteurs donnés (jamais la table entière). Lecture
+ * par lot d'émetteurs, paginée sur la clé primaire (issuer, code, token).
+ */
+export async function fetchNuagesEmetteurs(
+  issuers: string[],
+): Promise<NuagesEmetteurs> {
+  const nuages: NuagesEmetteurs = {}
+  for (const lot of lotsEmetteurs(issuers)) {
+    const rows = await readAllPages<{
+      issuer: string
+      code: string
+      token: string
+      count: number
+    }>((from, to) =>
+      supabase
+        .from('facturation_wordpool_emetteur')
+        .select('issuer, code, token, count')
+        .in('issuer', lot)
+        .order('issuer', { ascending: true })
+        .order('code', { ascending: true })
+        .order('token', { ascending: true })
+        .range(from, to),
+    )
+    for (const r of rows)
+      ((nuages[r.issuer] ??= {})[r.code] ??= {})[r.token] = r.count
+  }
+  return nuages
+}
+
+/** Refus par émetteur : émetteur -> code -> nombre de refus. */
+export type RefusEmetteurs = Record<string, Record<string, number>>
+
+/** Refus des SEULS émetteurs donnés (imputation proposée puis retirée). */
+export async function fetchRefus(issuers: string[]): Promise<RefusEmetteurs> {
+  const refus: RefusEmetteurs = {}
+  for (const lot of lotsEmetteurs(issuers)) {
+    const rows = await readAllPages<{
+      issuer: string
+      code: string
+      count: number
+    }>((from, to) =>
+      supabase
+        .from('facturation_refus')
+        .select('issuer, code, count')
+        .in('issuer', lot)
+        .order('issuer', { ascending: true })
+        .order('code', { ascending: true })
+        .range(from, to),
+    )
+    for (const r of rows) (refus[r.issuer] ??= {})[r.code] = r.count
+  }
+  return refus
+}
+
 /**
  * Corrige une facture de l'historique sans le PDF : le serveur retire exactement ce
  * qu'elle avait appris, puis la réapprend avec ce nouvel émetteur et ces nouvelles
  * imputations, à partir des mots figés au tampon (même transaction). `issuer` vide =
- * sans émetteur. Date et nom de fichier conservés.
+ * sans émetteur. Date, nom de fichier, montants, lignes et refus conservés (un
+ * remplacement un pour un d'imputation fait suivre lignes et montant).
  */
 export async function corrigerLearnedDoc(entry: {
   hash: string
