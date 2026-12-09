@@ -43,6 +43,7 @@ import {
   type EmplacementTampon,
 } from '#/lib/facturation/emplacementTampon.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
+import { fetchDepenses } from '#/lib/facturation/cloudService.ts'
 import {
   LECTURES_ATELIER,
   emetteursTries,
@@ -412,7 +413,6 @@ export function FacturationBoard() {
     issuerMemory,
     savoirs,
     sirensHotel: sirensHotelListe,
-    chargement,
   } = useFacturationModel({
     lire: LECTURES_ATELIER,
     emetteurs: emetteursOuverts,
@@ -463,6 +463,12 @@ export function FacturationBoard() {
       ),
     [records, issuers],
   )
+  // Le bouton de la galaxie s'active dès qu'il y a des dépenses. Même lecture
+  // que la page à son ouverture (« Tout ») : déjà en cache en y arrivant.
+  const depensesQ = useQuery({
+    queryKey: facturationKeys.depenses(null, null),
+    queryFn: () => fetchDepenses(null, null),
+  })
   const { data: emplacements } = useQuery({
     queryKey: facturationKeys.emplacements(emetteursTampon),
     queryFn: () => fetchEmplacements(emetteursTampon),
@@ -885,8 +891,8 @@ export function FacturationBoard() {
 
         {/* COLONNE DROITE : galaxie (prévisualisation) au-dessus de l'imputation. */}
         <div className="flex min-h-0 w-full shrink-0 flex-col gap-3 lg:max-h-full lg:w-80">
-          {/* La galaxie montre les données APPRISES (serveur), pas la graine. */}
-          <GalaxyCard pool={serverPool} pending={chargement.pool} />
+          {/* La galaxie montre les dépenses tamponnées (montants HT). */}
+          <GalaxyCard depenses={depensesQ.data} pending={depensesQ.isPending} />
           {/* Conteneur TRANSPARENT : l'imputation apporte ses PROPRES cards (émetteur+imputations,
               dates+tampon) — pas de card externe, sinon card-dans-card (double marge). */}
           <aside className="flex min-h-0 flex-1 flex-col gap-3">

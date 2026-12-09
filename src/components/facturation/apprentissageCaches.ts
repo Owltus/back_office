@@ -38,6 +38,8 @@ export function patcherApresTampon(
   entree: JournalEntry,
 ): void {
   const { doc, emetteur, display } = a
+  // Dépenses (galaxie) : totaux calculés par la base, relus au besoin.
+  void qc.invalidateQueries({ queryKey: facturationKeys.depensesToutes() })
   // Nuage global : mêmes apports que la base (lignes claires, facture à une
   // imputation à moitié, rien pour plusieurs imputations sans ligne). Pas
   // encore lu : rien posé (il serait faux, une seule facture dedans).
@@ -78,6 +80,7 @@ export function patcherApresOubli(
   hash: string,
 ): void {
   const { doc, emetteur } = a
+  void qc.invalidateQueries({ queryKey: facturationKeys.depensesToutes() })
   qc.setQueryData<WordPool>(facturationKeys.clouds(), (old) =>
     old ? appliquerAuPool(old, doc, -1) : old,
   )

@@ -28,6 +28,8 @@ export const facturationKeys = {
   /** SIREN vus chez au moins 3 fournisseurs (celui de l'hôtel). */
   sirensHotel: () => ['facturation', 'sirensHotel'] as const,
   /** Totaux HT par compte, code et fournisseur sur la période (null = sans borne). */
+  /** Toutes les périodes de dépenses (invalidation après un tampon). */
+  depensesToutes: () => ['facturation', 'depenses'] as const,
   depenses: (du: string | null, au: string | null) =>
     ['facturation', 'depenses', du, au] as const,
 }

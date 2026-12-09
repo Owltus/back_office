@@ -1,167 +1,163 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Box,
+  Map as IconePlan,
+  Pause,
+  Play,
+  Scan,
+  Table2,
+} from 'lucide-react'
 
 import { PageContainer } from '#/components/shared/PageContainer.tsx'
-import { GalaxyChart } from '#/components/facturation/GalaxyChart.tsx'
-import { Starfield } from '#/components/facturation/Starfield.tsx'
-import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
-import { buildGalaxy, type GalaxyNodeType } from '#/lib/facturation/galaxy.ts'
-import { computeStats, rankWords } from '#/lib/facturation/wordpool.ts'
-import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
+import {
+  GalaxieDepenses,
+  type ModeGalaxie,
+} from '#/components/facturation/GalaxieDepenses.tsx'
+import { PanneauDepense } from '#/components/facturation/PanneauDepense.tsx'
+import { TableauDepenses } from '#/components/facturation/TableauDepenses.tsx'
+import {
+  mouvementReduit,
+  webglDisponible,
+} from '#/components/facturation/galaxieVue.ts'
+import { nbFactures } from '#/components/facturation/galaxieFormat.ts'
+import { fetchDepenses } from '#/lib/facturation/cloudService.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
+import { formatMontant } from '#/lib/facturation/montant.ts'
+import { construireSysteme } from '#/lib/facturation/systemeDepenses.ts'
+import { formatSection } from '#/lib/facturation/imputationFormat.ts'
+import {
+  bornesPeriode,
+  libellePeriode,
+  type ChoixPeriode,
+  type Periode,
+} from '#/lib/facturation/periodeDepenses.ts'
+import { messageErreur } from '#/lib/facturation/erreurs.ts'
 
 /*
- * Page pleine « Galaxie des imputations » : graphe ECharts (émetteurs → imputations
- * → mots) sur fond étoilé + nébuleuses. Lit le modèle APPRIS (nuages serveur +
- * dictionnaire d'émetteurs) en cache ; lecture seule.
+ * Page « Dépenses » (plan facturation-galaxie-depenses) : la quantité d'argent
+ * en système solaire. Comptes comptables = soleils, codes analytiques =
+ * planètes, fournisseurs = lunes (D1) ; l'aire de chaque astre suit le
+ * montant HT. Une seule lecture : l'agrégat calculé par la base pour la
+ * période (date du TAMPON, D4).
  */
 
-const WORDS_PER_CODE = 24 // plus de contenu réel des factures qu'à la valeur par défaut
-
-const NEBULAE = [
-  { cls: 'top-[12%] left-[8%] size-80 opacity-20', color: '#5B9BFF' },
-  { cls: 'top-[28%] right-[10%] size-96 opacity-[.15]', color: '#C77DFF' },
-  { cls: 'bottom-[8%] left-[36%] size-80 opacity-[.13]', color: '#4DD9E8' },
+const CHOIX: { cle: ChoixPeriode; libelle: string }[] = [
+  { cle: 'tout', libelle: 'Tout' },
+  { cle: 'mois', libelle: 'Ce mois' },
+  { cle: 'annee', libelle: 'Cette année' },
+  { cle: 'libre', libelle: 'Dates' },
 ]
 
-export function FacturationGalaxie() {
-  // Seules les quatre lectures que la galaxie affiche (pas le journal, ni les
-  // interdictions, ni la mémoire, ni le dictionnaire des comptes).
-  const { serverPool, issuers, issuerCodes, budgetLines, chargement } =
-    useFacturationModel({
-      lire: ['pool', 'issuers', 'issuerCodes', 'budgetLines'],
-    })
-  /* La galaxie se construit à partir de quatre lectures : tant que l'une
-     manque, le graphe est vide POUR UNE AUTRE RAISON que l'absence de
-     données apprises. Les distinguer est tout l'objet de ce drapeau. */
-  const enChargement =
-    chargement.pool ||
-    chargement.issuers ||
-    chargement.issuerCodes ||
-    chargement.budgetLines
-  // Poids de discriminance jugé sur TOUT le pool (comparaison inter-imputations), calculé une fois.
-  const stats = useMemo(() => computeStats(serverPool), [serverPool])
-  const { graph, counts } = useMemo(() => {
-    const g = buildGalaxy(
-      serverPool,
-      issuers,
-      WORDS_PER_CODE,
-      2,
-      issuerCodes,
-      budgetLines,
-    )
-    const c: Record<GalaxyNodeType, number> = { issuer: 0, code: 0, word: 0 }
-    for (const n of g.nodes) c[n.type]++
-    return { graph: g, counts: c }
-  }, [serverPool, issuers, issuerCodes, budgetLines])
-  const empty = graph.nodes.length === 0
+const bouton =
+  'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-slate-50 focus-visible:ring-2 focus-visible:ring-sky-400/60 focus-visible:outline-none'
 
-  // Code sélectionné (clic sur une nébuleuse) → panneau latéral listant SES mots, CLASSÉS par
-  // pouvoir discriminant (fort d'abord). Rien n'est masqué : les mots transverses (adresse,
-  // paiement…) descendent et s'estompent (opacité ∝ poids), au lieu d'être cachés.
-  const [selectedCode, setSelectedCode] = useState<string | null>(null)
-  const selected = useMemo(() => {
-    const cell = selectedCode ? serverPool.perCode[selectedCode] : undefined
-    if (!selectedCode || !cell) return null
-    const ranked = rankWords(cell, stats)
-    const maxWeight = ranked.reduce((m, w) => Math.max(m, w.weight), 0)
-    return { code: selectedCode, ranked, maxWeight }
-  }, [selectedCode, serverPool, stats])
+function useMouvementReduit() {
+  const [reduit, setReduit] = useState(mouvementReduit)
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const f = () => setReduit(mq.matches)
+    mq.addEventListener('change', f)
+    return () => mq.removeEventListener('change', f)
+  }, [])
+  return reduit
+}
+
+export function FacturationGalaxie() {
+  const [periode, setPeriode] = useState<Periode>({ choix: 'tout' })
+  const aujourdhui = useMemo(() => new Date(), [])
+  const { du, au } = bornesPeriode(periode, aujourdhui)
+
+  const depensesQ = useQuery({
+    queryKey: facturationKeys.depenses(du, au),
+    queryFn: () => fetchDepenses(du, au),
+    // Une autre période garde le dessin en place pendant la lecture.
+    placeholderData: keepPreviousData,
+  })
+
+  const { systeme, modeleMs } = useMemo(() => {
+    const t0 = performance.now()
+    const s = construireSysteme(depensesQ.data ?? [])
+    return { systeme: s, modeleMs: performance.now() - t0 }
+  }, [depensesQ.data])
+
+  const [mode, setMode] = useState<ModeGalaxie>(() =>
+    webglDisponible() ? '3d' : 'plan',
+  )
+  const [avis, setAvis] = useState<string | null>(null)
+  const [pause, setPause] = useState(false)
+  const reduit = useMouvementReduit()
+  const [vueEnsemble, setVueEnsemble] = useState(0)
+  const [tableau, setTableau] = useState(false)
+  const [selectionId, setSelectionId] = useState<string | null>(null)
+
+  const selection = useMemo(
+    () =>
+      selectionId ? systeme.astres.findIndex((a) => a.id === selectionId) : -1,
+    [selectionId, systeme],
+  )
+  const choisir = (i: number) =>
+    setSelectionId(i >= 0 ? systeme.astres[i].id : null)
+
+  const sections = useMemo(() => {
+    const vues = new Map<string, string>()
+    for (const a of systeme.astres)
+      if (a.niveau === 'code' && a.section && !vues.has(a.section))
+        vues.set(a.section, a.couleur)
+    return [...vues]
+  }, [systeme])
+
+  const enLecture = depensesQ.isPending
+  const vide = !enLecture && !depensesQ.isError && systeme.astres.length === 0
+  const mouvement = !pause && !reduit
 
   return (
     <PageContainer fillHeight>
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#070a18]">
-        <Starfield />
-
-        {/* Nébuleuses (fond flou décoratif). */}
-        <div className="pointer-events-none absolute inset-0 z-[1]">
-          {NEBULAE.map((n) => (
-            <div
-              key={n.cls}
-              className={`absolute rounded-full blur-3xl ${n.cls}`}
-              style={{
-                background: `radial-gradient(circle,${n.color},transparent 70%)`,
-              }}
-            />
-          ))}
-        </div>
-
-        {/* Le graphe (au-dessus des fonds). */}
-        <div className="absolute inset-0 z-[2]">
-          {enChargement ? (
-            /* ⚠ Pendant le chargement, cette zone affirmait « Pas encore de
-               données apprises » — une affirmation FAUSSE, et la plus
-               trompeuse de la page : elle laissait croire que le travail
-               d'apprentissage avait disparu. */
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#03050c]"
+        data-modele-ms={modeleMs.toFixed(2)}
+      >
+        <div className="absolute inset-0">
+          {enLecture ? (
             <div className="flex h-full w-full items-center justify-center">
               <div className="size-40 animate-pulse rounded-full bg-white/5" />
             </div>
-          ) : empty ? (
+          ) : depensesQ.isError ? (
+            <div className="flex h-full w-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-slate-400">
+              <p>{messageErreur(depensesQ.error, 'Lecture impossible')}</p>
+              <button
+                type="button"
+                className={`${bouton} border border-white/15`}
+                onClick={() => void depensesQ.refetch()}
+              >
+                Réessayer
+              </button>
+            </div>
+          ) : vide ? (
             <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm text-slate-400">
-              Pas encore de données apprises — tamponnez des factures pour
-              peupler la galaxie.
+              Aucune facture tamponnée sur cette période.
             </div>
           ) : (
-            <GalaxyChart graph={graph} onSelectCode={setSelectedCode} />
+            <GalaxieDepenses
+              key={mode}
+              mode={mode}
+              systeme={systeme}
+              selection={selection}
+              mouvement={mouvement}
+              vueEnsemble={vueEnsemble}
+              onSelection={choisir}
+              onEchec3D={(m) => {
+                setAvis(m)
+                setMode('plan')
+              }}
+            />
           )}
         </div>
 
-        {/* Panneau latéral droit : mots appris de la nébuleuse sélectionnée. */}
-        {selected && (
-          <div className="absolute top-4 right-4 bottom-10 z-10 flex w-72 max-w-[calc(100%-2rem)] flex-col rounded-2xl border border-white/10 bg-[#0a0d1c] shadow-xl">
-            <div className="flex items-start justify-between gap-2 border-b border-white/10 p-4">
-              <div className="min-w-0">
-                <p className="text-[10px] tracking-[0.22em] text-slate-400 uppercase">
-                  Nébuleuse
-                </p>
-                <h2 className="truncate text-sm font-bold text-slate-100">
-                  {budgetLabel(selected.code)}
-                </h2>
-                <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                  {selected.code}
-                </p>
-                <p className="mt-1 text-xs text-slate-400 tabular-nums">
-                  {selected.ranked.length} mots · les plus discriminants en tête
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCode(null)}
-                aria-label="Fermer"
-                className="shrink-0 rounded p-1 text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-200"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
-              {/* Nuage de mots trié par POIDS (pouvoir discriminant), fort d'abord. Aucun chiffre :
-                  le classement + l'opacité (∝ poids) suffisent — les transverses (parasites)
-                  finissent en bas, estompés. */}
-              <div className="flex flex-wrap gap-1.5">
-                {selected.ranked.map(({ token, weight }) => {
-                  const rel =
-                    selected.maxWeight > 0 ? weight / selected.maxWeight : 0
-                  return (
-                    <span
-                      key={token}
-                      style={{ opacity: 0.3 + 0.7 * rel }}
-                      className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-xs text-slate-200"
-                    >
-                      {token}
-                    </span>
-                  )
-                })}
-                {selected.ranked.length === 0 && (
-                  <p className="text-xs text-slate-500">Aucun mot appris.</p>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Panneau (au-dessus du graphe). Opaque : la nébuleuse ne doit pas transparaître à
-            travers (le fond flou translucide donnait un rendu « à travers la carte »). */}
-        <div className="absolute top-4 left-4 z-10 w-64 max-w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-[#0a0d1c] p-4 shadow-xl">
+        {/* En-tête : retour, total de la période, période. */}
+        <div className="absolute top-4 left-4 z-10 w-72 max-w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-[#0a0d1c]/90 p-4 shadow-xl backdrop-blur">
           <Link
             to="/facturation"
             className="mb-2 inline-flex items-center gap-1 text-xs text-slate-400 transition-colors hover:text-slate-200"
@@ -169,25 +165,195 @@ export function FacturationGalaxie() {
             <ArrowLeft className="size-3.5" />
             Retour
           </Link>
-          <p className="text-[10px] tracking-[0.22em] text-slate-400 uppercase">
-            Facturation
+          <p className="text-[10px] tracking-[0.22em] text-slate-500 uppercase">
+            Dépenses HT
           </p>
-          <h1 className="text-lg leading-tight font-bold text-slate-100">
-            Galaxie des imputations
-          </h1>
-          {/* Compteur HONNÊTE : les soleils sont des POSTES (codes), pas des couples
-              code+compte — l'ancien libellé « imputations » induisait en erreur. */}
-          {/* ⚠ Le compteur affichait « 0 émetteurs · 0 postes · 0 mots »
-              pendant le chargement. Trois zéros affirmés, aucun mesuré. */}
-          {enChargement ? (
-            <div className="mt-1 h-4 w-48 animate-pulse rounded bg-white/10" />
+          {enLecture ? (
+            <div className="mt-1 space-y-1.5" aria-busy="true">
+              <div className="h-7 w-40 animate-pulse rounded bg-white/10" />
+              <div className="h-3.5 w-32 animate-pulse rounded bg-white/10" />
+            </div>
           ) : (
-            <p className="mt-1 text-xs text-slate-400 tabular-nums">
-              {counts.issuer} émetteurs · {counts.code} postes · {counts.word}{' '}
-              mots
-            </p>
+            <div
+              className={
+                depensesQ.isPlaceholderData
+                  ? 'opacity-50 transition-opacity'
+                  : 'transition-opacity'
+              }
+            >
+              <h1 className="text-2xl leading-tight font-semibold text-slate-50 tabular-nums">
+                {formatMontant(systeme.total)}
+              </h1>
+              <p className="text-xs text-slate-400 tabular-nums">
+                {nbFactures(systeme.factures)} · {systeme.nbSoleils} compte
+                {systeme.nbSoleils > 1 ? 's' : ''}
+                {systeme.sansMontant > 0 &&
+                  ` · ${systeme.sansMontant} sans montant`}
+              </p>
+            </div>
           )}
+          <div
+            role="radiogroup"
+            aria-label="Période"
+            className="mt-3 grid grid-cols-4 gap-0.5 rounded-lg bg-white/5 p-0.5"
+          >
+            {CHOIX.map((c) => (
+              <button
+                key={c.cle}
+                type="button"
+                role="radio"
+                aria-checked={periode.choix === c.cle}
+                onClick={() => {
+                  setPeriode((p) => ({ ...p, choix: c.cle }))
+                  setSelectionId(null)
+                }}
+                className={`rounded-md px-1 py-1 text-[11px] font-medium transition-colors ${periode.choix === c.cle ? 'bg-white/15 text-slate-50 shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                {c.libelle}
+              </button>
+            ))}
+          </div>
+          {periode.choix === 'libre' && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {(['du', 'au'] as const).map((b) => (
+                <label key={b} className="text-[10px] text-slate-500">
+                  {b === 'du' ? 'Du' : 'Au'}
+                  <input
+                    type="date"
+                    value={periode[b] ?? ''}
+                    onChange={(e) =>
+                      setPeriode((p) => ({ ...p, [b]: e.target.value }))
+                    }
+                    className="mt-0.5 block h-7 w-full rounded-md border border-white/10 bg-white/5 px-1.5 text-xs text-slate-100 [color-scheme:dark]"
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-slate-500">
+            {libellePeriode(periode, aujourdhui)}, selon la date du tampon.
+          </p>
         </div>
+
+        {/* Commandes de la vue. */}
+        {!enLecture && !vide && !depensesQ.isError && (
+          <div
+            className={`absolute top-4 z-10 flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#0a0d1c]/90 p-1 shadow-xl backdrop-blur ${selection >= 0 ? 'right-[22rem] max-lg:hidden' : 'right-4'}`}
+          >
+            <div
+              role="radiogroup"
+              aria-label="Rendu"
+              className="flex rounded-lg bg-white/5 p-0.5"
+            >
+              {(['3d', 'plan'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === m}
+                  onClick={() => {
+                    setAvis(null)
+                    setMode(m)
+                  }}
+                  className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors ${mode === m ? 'bg-white/15 text-slate-50' : 'text-slate-400 hover:text-slate-200'}`}
+                >
+                  {m === '3d' ? (
+                    <Box className="size-3.5" />
+                  ) : (
+                    <IconePlan className="size-3.5" />
+                  )}
+                  {m === '3d' ? '3D' : 'Plan'}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={bouton}
+              onClick={() => setPause((p) => !p)}
+              disabled={reduit}
+              title={
+                reduit ? 'Mouvement réduit demandé par le système' : undefined
+              }
+              aria-label={
+                pause || reduit
+                  ? 'Reprendre le mouvement'
+                  : 'Mettre le mouvement en pause'
+              }
+            >
+              {pause || reduit ? (
+                <Play className="size-3.5" />
+              ) : (
+                <Pause className="size-3.5" />
+              )}
+            </button>
+            <button
+              type="button"
+              className={bouton}
+              onClick={() => setVueEnsemble((v) => v + 1)}
+              aria-label="Vue d’ensemble"
+            >
+              <Scan className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className={`${bouton} ${tableau ? 'bg-white/15 text-slate-50' : ''}`}
+              aria-pressed={tableau}
+              onClick={() => setTableau((t) => !t)}
+            >
+              <Table2 className="size-3.5" />
+              Tableau
+            </button>
+          </div>
+        )}
+
+        {avis && (
+          <p className="absolute top-20 right-4 z-10 rounded-lg border border-amber-400/20 bg-[#0a0d1c]/90 px-3 py-1.5 text-xs text-amber-200">
+            {avis}
+          </p>
+        )}
+
+        {!enLecture && !vide && !depensesQ.isError && (
+          <TableauDepenses
+            sys={systeme}
+            visible={tableau}
+            onChoisir={choisir}
+          />
+        )}
+
+        {selection >= 0 && (
+          <PanneauDepense
+            sys={systeme}
+            index={selection}
+            onChoisir={choisir}
+            onFermer={() => setSelectionId(null)}
+          />
+        )}
+
+        {/* Légende des familles et aide aux gestes. */}
+        {!enLecture && !vide && !depensesQ.isError && !tableau && (
+          <div className="pointer-events-none absolute bottom-4 left-4 z-10 max-w-[calc(100%-2rem)] space-y-2 text-[11px] text-slate-400">
+            {sections.length > 0 && (
+              <ul className="flex max-w-md flex-wrap gap-x-3 gap-y-1">
+                {sections.map(([s, c]) => (
+                  <li key={s} className="flex items-center gap-1.5">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ background: c, boxShadow: `0 0 6px ${c}` }}
+                    />
+                    {formatSection(s)}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-slate-500">
+              Soleils : comptes · planètes : codes · lunes : fournisseurs. La
+              surface suit le montant.
+              {mode === '3d'
+                ? ' Glisser pour tourner, molette pour zoomer, double clic pour centrer.'
+                : ' Glisser pour déplacer, molette pour zoomer, double clic pour centrer.'}
+            </p>
+          </div>
+        )}
       </div>
     </PageContainer>
   )

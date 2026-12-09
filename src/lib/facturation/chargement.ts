@@ -1,5 +1,3 @@
-import type { WordPool } from '#/lib/facturation/wordpool.ts'
-
 /*
  * Garde-fous d'affichage pendant le chargement des lectures facturation. Pur.
  *
@@ -7,15 +5,14 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  * terminée (`isPending`), on ne sait pas si la base est vide : on ne le dit pas.
  */
 
-/** La prévisualisation graphique n'est active qu'avec des données apprises lues. */
+/** La prévisualisation graphique (galaxie des dépenses) n'est active qu'avec
+ *  des dépenses lues : au moins une ligne (une facture tamponnée). */
 export function galaxieDisponible(
-  pool: WordPool,
-  poolEnAttente: boolean,
+  depenses: readonly unknown[] | undefined,
+  depensesEnAttente: boolean,
 ): boolean {
-  if (poolEnAttente) return false
-  return !Object.values(pool.perCode).every(
-    (cell) => Object.keys(cell).length === 0,
-  )
+  if (depensesEnAttente) return false
+  return (depenses?.length ?? 0) > 0
 }
 
 /**

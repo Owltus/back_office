@@ -40,18 +40,34 @@ export function FormeFacturation() {
  * de gauche (`w-64`). Pas d'en-tête.
  */
 export function FormeGalaxie() {
+  // Relevé sur FacturationGalaxie : toile sombre, carte du total en haut à
+  // gauche (retour, total, ligne de compte, 4 périodes, légende de date),
+  // barre de commandes en haut à droite, système qui se dessine au centre.
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#070a18]"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#03050c]"
       aria-hidden="true"
     >
       <div className="absolute inset-0 z-[2] flex items-center justify-center">
         <div className="size-40 animate-pulse rounded-full bg-white/5" />
       </div>
-      <div className="absolute top-4 left-4 z-10 w-64 max-w-[calc(100%-2rem)] space-y-3 rounded-2xl border border-white/10 bg-[#0a0d1c] p-4 shadow-xl">
-        <Skeleton className="h-4 w-32 bg-white/10" />
-        <Skeleton className="h-3 w-full bg-white/10" />
-        <Skeleton className="h-3 w-3/4 bg-white/10" />
+      <div className="absolute top-4 left-4 z-10 w-72 max-w-[calc(100%-2rem)] space-y-2 rounded-2xl border border-white/10 bg-[#0a0d1c] p-4 shadow-xl">
+        <Skeleton className="h-3 w-14 bg-white/10" />
+        <Skeleton className="h-2.5 w-20 bg-white/10" />
+        <Skeleton className="h-7 w-40 bg-white/10" />
+        <Skeleton className="h-3 w-48 bg-white/10" />
+        <div className="mt-3 grid grid-cols-4 gap-0.5 rounded-lg bg-white/5 p-0.5">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-8 bg-white/10" />
+          ))}
+        </div>
+        <Skeleton className="h-2.5 w-52 bg-white/10" />
+      </div>
+      <div className="absolute top-4 right-4 z-10 flex gap-1 rounded-xl border border-white/10 bg-[#0a0d1c] p-1">
+        <Skeleton className="h-7 w-24 bg-white/10" />
+        <Skeleton className="h-7 w-7 bg-white/10" />
+        <Skeleton className="h-7 w-7 bg-white/10" />
+        <Skeleton className="h-7 w-20 bg-white/10" />
       </div>
     </div>
   )
