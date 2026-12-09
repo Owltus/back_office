@@ -1,5 +1,6 @@
 import { Store } from '@tanstack/store'
 
+import { accorderAuxCodes } from '#/lib/facturation/imputations.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 import { surOubliSession } from '#/lib/auth/oubliSession.ts'
 
@@ -34,11 +35,18 @@ export function addInvoices(records: InvoiceRecord[]) {
   }))
 }
 
-/** Met à jour un ou plusieurs champs d'une facture (par id). */
+/** Met à jour un ou plusieurs champs d'une facture (par id). Un changement des
+ *  codes ou des montants cliqués remet la facture d'accord avec ses codes
+ *  (couleurs, plus rien d'une imputation retirée : voir `accorderAuxCodes`). */
 export function patchInvoice(id: string, next: Partial<InvoiceRecord>) {
+  const accorder = 'codes' in next || 'choixMontants' in next
   facturationStore.setState((s) => ({
     ...s,
-    records: s.records.map((r) => (r.id === id ? { ...r, ...next } : r)),
+    records: s.records.map((r) => {
+      if (r.id !== id) return r
+      const suivant = { ...r, ...next }
+      return accorder ? { ...suivant, ...accorderAuxCodes(suivant) } : suivant
+    }),
   }))
 }
 

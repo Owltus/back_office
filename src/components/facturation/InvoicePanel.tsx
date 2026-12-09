@@ -63,6 +63,8 @@ import {
   raisonBlocageTampon,
 } from '#/lib/facturation/atelier.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
+import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
+import { changerCodes, retirerCode } from '#/lib/facturation/refus.ts'
 import {
   estAddition,
   formatMontant,
@@ -94,6 +96,7 @@ import { facturationKeys } from '#/lib/facturation/keys.ts'
  */
 function ImputationList({
   codes,
+  couleursCodes,
   comptes,
   onCompteChange,
   montants,
@@ -108,6 +111,8 @@ function ImputationList({
   banningCode,
 }: {
   codes: string[]
+  /** Rang de couleur de chaque code (couleurs stables, voir imputations.ts). */
+  couleursCodes?: Record<string, number>
   /** Montant HT saisi par code (« 142,50 » ou « 120 + 45,50 »). */
   montants: Record<string, string>
   onMontantChange: (code: string, saisie: string) => void
@@ -161,7 +166,7 @@ function ImputationList({
             // surlignés sur la facture et que sa ligne dans le tampon.
             style={{
               borderLeftWidth: 4,
-              borderLeftColor: couleurImputation(codes, code),
+              borderLeftColor: couleurImputation(codes, code, couleursCodes),
             }}
           >
             {/* Haut : description + code (et compte) à gauche, le % à droite, retrait au bout. */}
@@ -579,11 +584,18 @@ export function InvoicePanel({
                   }),
               )
             }
-            onPatch({ learned: true, learnedCodes, learnedIssuer })
+            // Refus figés avec les codes (étape 5) : envoyés à l'étape 8.
+            const learnedRefus = [...(record.refuses ?? [])]
+            onPatch({
+              learned: true,
+              learnedCodes,
+              learnedIssuer,
+              learnedRefus,
+            })
             // Montant HT de chaque imputation, pour l'historique (absent = rien saisi).
             const { parCode: montantsAppris, nb: nbMontants } = montantsDes(
               learnedCodes,
-              record.montants,
+              montantsEffectifs(record),
             )
             const entry: JournalEntry = {
               hash: record.hash,
@@ -670,6 +682,7 @@ export function InvoicePanel({
           learned: false,
           learnedCodes: undefined,
           learnedIssuer: null,
+          learnedRefus: undefined,
         })
         return
       }
@@ -698,7 +711,12 @@ export function InvoicePanel({
           // Entrée non retirée (best-effort) ; resync à la prochaine lecture.
         }
       }
-      onPatch({ learned: false, learnedCodes: undefined, learnedIssuer: null })
+      onPatch({
+        learned: false,
+        learnedCodes: undefined,
+        learnedIssuer: null,
+        learnedRefus: undefined,
+      })
     } catch {
       setLearnWarning(true)
     } finally {
@@ -735,10 +753,8 @@ export function InvoicePanel({
         cleEmetteur(record.supplierName, record.siren, issuers),
         code,
       )
-      onPatch({
-        codes: record.codes.filter((c) => c !== code),
-        userEdited: true,
-      })
+      // L'interdiction retire le code : un refus s'il était proposé (étape 5).
+      onPatch({ ...retirerCode(record, code), userEdited: true })
     } catch {
       setBanWarning(true)
     } finally {
@@ -798,6 +814,7 @@ export function InvoicePanel({
           <div className="min-h-0 flex-1 overflow-y-auto">
             <ImputationList
               codes={record.codes}
+              couleursCodes={record.couleursCodes}
               comptes={record.comptes}
               onCompteChange={(code, compte) =>
                 onPatch({
@@ -805,7 +822,8 @@ export function InvoicePanel({
                   userEdited: true,
                 })
               }
-              montants={record.montants ?? {}}
+              // Montant pré-rempli d'une facture à une imputation (D2) compris.
+              montants={montantsEffectifs(record)}
               active={imputationActive(record)}
               onActiver={(code) => onPatch({ imputationActive: code })}
               avecZones={record.previews.some((p) => p.montants?.length)}
@@ -820,10 +838,7 @@ export function InvoicePanel({
               detection={record.detection}
               immature={immature}
               onRemove={(code) =>
-                onPatch({
-                  codes: record.codes.filter((c) => c !== code),
-                  userEdited: true,
-                })
+                onPatch({ ...retirerCode(record, code), userEdited: true })
               }
               onBan={canBan ? handleBan : undefined}
               banningCode={banningCode}
@@ -923,7 +938,8 @@ export function InvoicePanel({
         onChange={(codes, comptes) => {
           const nouveau = codes.filter((c) => !record.codes.includes(c)).at(-1)
           onPatch({
-            codes,
+            // Diff avant / après : une proposition décochée est un refus.
+            ...changerCodes(record, codes),
             comptes,
             userEdited: true,
             ...(nouveau && { imputationActive: nouveau }),

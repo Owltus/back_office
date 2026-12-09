@@ -9,18 +9,24 @@
  * - Un nom inconnu est dit « nouveau » avant le tampon : une faute de frappe
  *   créerait sinon un second émetteur.
  * - Après un tampon, on passe à la facture suivante qui reste à tamponner.
+ * - Chaque imputation porte son montant HT (plan
+ *   `facturation-apprentissage-par-ligne-2026-12-09`, étape 3) : c'est lui qui
+ *   relie les mots d'une ligne de la facture à son imputation.
  */
 
 import { missingComptes } from '#/lib/facturation/budgetRegistry.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
+import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
 import { cleEmetteur } from '#/lib/facturation/issuers.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
+import { lireMontant } from '#/lib/facturation/montant.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 
 type Imputation = Pick<
   InvoiceRecord,
-  'supplierName' | 'siren' | 'codes' | 'comptes'
->
+  'supplierName' | 'siren' | 'codes' | 'comptes' | 'montants'
+> &
+  Partial<Pick<InvoiceRecord, 'previews' | 'detection'>>
 
 /** Ce qui empêche le tampon, en une phrase ; `null` si tout est prêt. */
 export function raisonBlocageTampon(
@@ -33,6 +39,15 @@ export function raisonBlocageTampon(
   if (r.codes.length === 0) return 'Choisissez au moins une imputation.'
   if (missingComptes(r.codes, r.comptes, comptesFor).length > 0)
     return 'Choisissez le compte de chaque imputation.'
+  // Montant obligatoire (étape 3) : tapé, cliqué, ou pré-rempli (D2). 0 et
+  // négatif (avoir) sont acceptés (D5).
+  const saisies = montantsEffectifs({
+    ...r,
+    previews: r.previews ?? [],
+    detection: r.detection ?? null,
+  })
+  if (r.codes.some((c) => lireMontant(saisies[c]) === null))
+    return 'Indiquez le montant de chaque imputation.'
   return null
 }
 

@@ -432,10 +432,16 @@ export const COULEURS_IMPUTATION = [
   '#bef264',
 ] as const
 
-/** Couleur d'une imputation : son rang dans la facture. Stable tant que la liste
- *  ne change pas ; le lien carte / montants / tampon passe tous par ici. */
-export function couleurImputation(codes: string[], code: string): string {
-  const i = codes.indexOf(code)
+/** Couleur d'une imputation : le rang de couleur posé à son arrivée
+ *  (`couleurs`, voir imputations.ts), sinon son rang dans la facture. Le lien
+ *  carte / montants / désignation / tampon passe tous par ici. */
+export function couleurImputation(
+  codes: string[],
+  code: string,
+  couleurs?: Record<string, number>,
+): string {
+  const rang = couleurs?.[code]
+  const i = rang ?? codes.indexOf(code)
   return COULEURS_IMPUTATION[(i < 0 ? 0 : i) % COULEURS_IMPUTATION.length]
 }
 
@@ -460,6 +466,7 @@ export interface Surlignage {
  *  dont l'imputation a été retirée, ou dont la zone n'existe plus, est ignoré. */
 export function surlignagesDe(r: {
   codes: string[]
+  couleursCodes?: Record<string, number>
   choixMontants?: Record<string, string>
   previews: { montants?: ZoneMontant[] }[]
 }): Surlignage[] {
@@ -475,7 +482,7 @@ export function surlignagesDe(r: {
       y: z.y,
       w: z.w,
       h: z.h,
-      couleur: couleurImputation(r.codes, code),
+      couleur: couleurImputation(r.codes, code, r.couleursCodes),
     })
   }
   return out

@@ -75,6 +75,11 @@ import {
   issuerFamilyPrior,
 } from '#/lib/facturation/issuerFamilies.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
+import {
+  corrigerDesignation,
+  dernierChoix,
+  designationDe,
+} from '#/lib/facturation/designations.ts'
 import { createLimiter } from '#/lib/facturation/limiter.ts'
 import {
   resteATamponner,
@@ -436,6 +441,9 @@ export function FacturationBoard() {
       selected?.stampScale,
       selected?.choixMontants,
       selected?.previews,
+      // Montant pré-rempli (D2) et couleurs stables.
+      selected?.detection,
+      selected?.couleursCodes,
     ],
   )
 
@@ -618,7 +626,26 @@ export function FacturationBoard() {
                   actif: imputationActive(selected),
                   choix: selected.choixMontants ?? {},
                   libelle: budgetLabel,
-                  couleur: (code) => couleurImputation(selected.codes, code),
+                  couleur: (code) =>
+                    couleurImputation(
+                      selected.codes,
+                      code,
+                      selected.couleursCodes,
+                    ),
+                  designation: (cle) => designationDe(selected, cle),
+                  corrigeable: (() => {
+                    const code = imputationActive(selected)
+                    return code
+                      ? dernierChoix(selected.choixMontants, code)
+                      : null
+                  })(),
+                  onCorriger: (page, x, y) => {
+                    const corr = corrigerDesignation(selected, page, x, y)
+                    if (corr)
+                      patchInvoice(selected.id, {
+                        designationsCorrigees: corr,
+                      })
+                  },
                   onZone: (cle, valeur) => {
                     const code = imputationActive(selected)
                     if (!code) return

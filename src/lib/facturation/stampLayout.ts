@@ -1,4 +1,5 @@
 import { imputationParts } from '#/lib/facturation/imputationFormat.ts'
+import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
 import { formatMontant, montantsDes } from '#/lib/facturation/montant.ts'
 import {
   couleurImputation,
@@ -119,13 +120,16 @@ export function stampDataOf(record: InvoiceRecord): StampData {
   return {
     codes: record.codes,
     comptes: record.comptes,
-    montants: montantsDes(record.codes, record.montants).parCode,
+    montants: montantsDes(record.codes, montantsEffectifs(record)).parCode,
     comment: record.comment,
     invoiceDate: record.invoiceDate,
     processedDate: record.processedDate,
     scale: record.stampScale,
     couleurs: Object.fromEntries(
-      record.codes.map((c) => [c, couleurImputation(record.codes, c)]),
+      record.codes.map((c) => [
+        c,
+        couleurImputation(record.codes, c, record.couleursCodes),
+      ]),
     ),
     surlignages: surlignagesDe(record),
   }

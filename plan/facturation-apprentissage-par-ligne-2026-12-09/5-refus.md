@@ -34,3 +34,14 @@ l'apprentissage (étape 4).
 ## Critère de validation
 
 - Tests verts, mutation « tout retrait est un refus » attrapée.
+
+## Fait (2026-12-09)
+
+- `refus.ts` (pur) : `changerCodes` (diff avant / après), `retirerCode`,
+  `ajouterCode`. Branchés sur la croix, le choix d'imputations (diff dans
+  `InvoicePanel`, `CodePicker` inchangé) et l'interdiction (`handleBan`).
+- Figé au tampon : `learnedRefus` à côté de `learnedCodes` (effacé par
+  l'annulation de l'apprentissage) ; envoi à `learn_document_v2` à l'étape 8.
+- Tests `refus.test.ts` : `refuses ∩ codes = ∅`, refuses = proposés absents à la
+  fin (donc indépendant de l'ordre), et la mutation « tout retrait est un refus »
+  attrapée (`fc.check(...).failed`).

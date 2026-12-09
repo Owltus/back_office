@@ -15,6 +15,7 @@ const imput = (o: Partial<InvoiceRecord> = {}) => ({
   siren: undefined,
   codes: ['FMMATTECHo'],
   comptes: {},
+  montants: { FMMATTECHo: '120,00' },
   ...o,
 })
 
@@ -56,6 +57,73 @@ describe('raisonBlocageTampon', () => {
         deuxComptes,
       ),
     ).toBeNull()
+  })
+})
+
+describe('raisonBlocageTampon : montant obligatoire', () => {
+  const MSG = 'Indiquez le montant de chaque imputation.'
+  it('refuse une imputation sans montant, après émetteur, imputation et compte', () => {
+    expect(raisonBlocageTampon(imput({ montants: {} }), unCompte)).toBe(MSG)
+    expect(
+      raisonBlocageTampon(imput({ montants: {}, supplierName: '' }), unCompte),
+    ).toBe("Indiquez l'émetteur de la facture.")
+    expect(raisonBlocageTampon(imput({ montants: {} }), deuxComptes)).toBe(
+      'Choisissez le compte de chaque imputation.',
+    )
+  })
+  it('une saisie illisible bloque', () => {
+    expect(
+      raisonBlocageTampon(
+        imput({ montants: { FMMATTECHo: '12,5,0' } }),
+        unCompte,
+      ),
+    ).toBe(MSG)
+    expect(
+      raisonBlocageTampon(imput({ montants: { FMMATTECHo: '  ' } }), unCompte),
+    ).toBe(MSG)
+  })
+  it('accepte 0, un avoir négatif et une addition (D5)', () => {
+    for (const m of ['0', '-45,50', '120 + 45,50'])
+      expect(
+        raisonBlocageTampon(imput({ montants: { FMMATTECHo: m } }), unCompte),
+      ).toBeNull()
+  })
+  it('chaque imputation doit avoir le sien', () => {
+    const codes = ['FMMATTECHo', 'FMENTRo']
+    expect(
+      raisonBlocageTampon(
+        imput({ codes, montants: { FMMATTECHo: '10' } }),
+        unCompte,
+      ),
+    ).toBe(MSG)
+    expect(
+      raisonBlocageTampon(
+        imput({ codes, montants: { FMMATTECHo: '10', FMENTRo: '5' } }),
+        unCompte,
+      ),
+    ).toBeNull()
+  })
+  it('une seule imputation : le total lu suffit (D2), plusieurs : non', () => {
+    const detection = {
+      hints: { amount: '1 488,60', date: null, invoiceNumber: null },
+      codes: [],
+    } as unknown as InvoiceRecord['detection']
+    expect(
+      raisonBlocageTampon(imput({ montants: {}, detection }), unCompte),
+    ).toBeNull()
+    expect(
+      raisonBlocageTampon(
+        imput({ codes: ['FMMATTECHo', 'FMENTRo'], montants: {}, detection }),
+        unCompte,
+      ),
+    ).toBe(MSG)
+    // Une saisie effacée n'est pas re-remplie : la personne l'a vidée.
+    expect(
+      raisonBlocageTampon(
+        imput({ montants: { FMMATTECHo: '' }, detection }),
+        unCompte,
+      ),
+    ).toBe(MSG)
   })
 })
 

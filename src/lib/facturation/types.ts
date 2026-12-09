@@ -6,11 +6,18 @@
  * navigateur. Seule donnée serveur : les nuages de mots d'imputation, agrégés
  * (compteurs de tokens) dans Supabase — ni PDF ni texte de facture n'y sont stockés.
  */
-import type { LignePdf } from '#/lib/facturation/lignes.ts'
+import type { Boite, LignePdf } from '#/lib/facturation/lignes.ts'
 import type {
   Surlignage,
   ZoneMontant,
 } from '#/lib/facturation/zonesMontants.ts'
+
+/** Désignation d'un montant corrigée à la main (D9) : la ligne du PDF choisie. */
+export interface DesignationCorrigee {
+  texte: string
+  mots: Record<string, number>
+  boite: Boite
+}
 
 /** Une ligne du référentiel = un COUPLE (code analytique + compte comptable).
  * Un même `code` peut porter PLUSIEURS comptes → plusieurs BudgetLine partagent le
@@ -189,6 +196,16 @@ export interface InvoiceRecord {
   choixMontants?: Record<string, string>
   /** Imputation qui reçoit les montants cliqués sur l'aperçu (défaut : la première). */
   imputationActive?: string
+  /** Rang de couleur de chaque code retenu (index dans COULEURS_IMPUTATION), posé
+   *  à l'arrivée du code et gardé tant qu'il reste : retirer une imputation ne
+   *  change plus la couleur des autres (voir imputations.ts). */
+  couleursCodes?: Record<string, number>
+  /** Désignation corrigée à la main d'un montant cliqué (clé de zone → ligne du
+   *  PDF choisie), voir designations.ts. Une correction est toujours claire. */
+  designationsCorrigees?: Record<string, DesignationCorrigee>
+  /** Imputations PROPOSÉES par la détection puis retirées par un geste (croix,
+   *  liste, interdiction), voir refus.ts. Jamais un code encore retenu. */
+  refuses?: string[]
   supplierName: string
   /** SIREN (9 chiffres) lu sur la facture (cf. extractSiren), calculé à la lecture. Quand il
    *  est présent, il sert de CLÉ ÉMETTEUR canonique (siren:<siren>) pour apprendre/curer/détecter,
@@ -210,6 +227,8 @@ export interface InvoiceRecord {
    *  `learnedIssuer` = clé émetteur apprise, ou null si l'émetteur n'a pas été mémorisé. */
   learnedCodes?: string[]
   learnedIssuer?: string | null
+  /** Refus figés au tampon, à côté de `learnedCodes`. */
+  learnedRefus?: string[]
   /** Vrai dès que l'utilisateur a modifié l'imputation/émetteur/date à la main — la
    *  re-détection en séance ne doit alors plus écraser ses choix. */
   userEdited?: boolean

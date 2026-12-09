@@ -32,6 +32,7 @@ import type {
 } from '#/lib/facturation/types.ts'
 import { clamp, cn } from '#/lib/utils.ts'
 import { cleZone, teinte } from '#/lib/facturation/zonesMontants.ts'
+import type { Designation } from '#/lib/facturation/zonesMontants.ts'
 
 /** Montants cliquables de l'aperçu : un clic ajoute le montant à l'imputation
  *  active, un second le retire (voir `basculerZone`). */
@@ -42,6 +43,28 @@ export interface ZonesCliquables {
   /** Couleur de surligneur d'une imputation (montants, tampon, carte). */
   couleur: (code: string) => string
   onZone: (cle: string, valeur: number) => void
+  /** Désignation d'un montant cliqué (corrigée ou lue), voir designations.ts. */
+  designation?: (cle: string) => Designation | undefined
+  /** Alt + clic sur une ligne de la page (points PDF) : corrige la désignation
+   *  du dernier montant cliqué de l'imputation active (D9). */
+  onCorriger?: (page: number, x: number, y: number) => void
+  /** Montant dont la désignation se corrige par Alt + clic (le dernier cliqué
+   *  de l'imputation active). */
+  corrigeable?: string | null
+}
+
+/** Infobulle d'un montant cliqué : sa désignation, ou pourquoi elle n'est pas
+ *  apprise et comment la corriger. */
+function aideDesignation(
+  d: Designation | undefined,
+  corrigeable: boolean,
+): string {
+  const corriger = corrigeable
+    ? 'Alt + clic sur la bonne ligne pour la corriger.'
+    : 'Cliquez-le en dernier pour la corriger.'
+  if (!d) return `Aucune désignation lue. ${corriger}`
+  if (d.claire) return `Désignation : ${d.texte}. ${corriger}`
+  return `Désignation non apprise (${d.raison ?? 'douteuse'}). ${corriger}`
 }
 
 /*
@@ -315,9 +338,20 @@ export function StampPreview({
 
   // Cliquer sur une page y pose le tampon (centré sur le clic) — permet de
   // l'envoyer sur une page non visible sans avoir à l'y faire glisser.
+  // Alt + clic : corriger une désignation (D9), le tampon ne bouge pas. Geste à
+  // part pour ne jamais confondre avec « poser le tampon ici ».
   function onPageClick(i: number, e: React.MouseEvent) {
     if (!contentRef.current || scale === 0) return
     const rect = contentRef.current.getBoundingClientRect()
+    if (e.altKey) {
+      e.preventDefault()
+      zones?.onCorriger?.(
+        i,
+        (e.clientX - rect.left - boxes[i].left) / scale,
+        (e.clientY - rect.top - boxes[i].top) / scale,
+      )
+      return
+    }
     const dims = previews[i]
     onPositionChange(
       clampStampPosition(
@@ -437,6 +471,31 @@ export function StampPreview({
               />
             ))}
 
+            {/* Désignations des montants cliqués, SOUS les montants et sans clic :
+                la couleur de l'imputation, plus pâle. Une désignation douteuse
+                n'est pas surlignée (elle ne sera pas apprise). */}
+            {zones?.designation &&
+              Object.entries(zones.choix).map(([cle, code]) => {
+                const d = zones.designation?.(cle)
+                const page = Number(cle.split(':')[0])
+                if (!d?.claire || !boxes[page]) return null
+                return (
+                  <div
+                    key={`d${cle}`}
+                    data-designation={cle}
+                    className="pointer-events-none absolute"
+                    style={{
+                      mixBlendMode: 'multiply',
+                      backgroundColor: teinte(zones.couleur(code), 0.3),
+                      left: boxes[page].left + d.boite.x * scale - 2,
+                      top: boxes[page].top + d.boite.y * scale - 2,
+                      width: d.boite.w * scale + 4,
+                      height: d.boite.h * scale + 4,
+                    }}
+                  />
+                )
+              })}
+
             {/* Montants cliquables, SOUS le tampon (il garde la main au glisser). */}
             {zones &&
               previews.map((pg, i) =>
@@ -450,7 +509,7 @@ export function StampPreview({
                     : libre
                       ? `Ajouter ${montant} à ${zones.libelle(zones.actif)}`
                       : code === zones.actif
-                        ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer.`
+                        ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer. ${aideDesignation(zones.designation?.(cle), zones.corrigeable === cle)}`
                         : `${montant} est dans ${zones.libelle(code)}. Cliquer pour le passer à ${zones.libelle(zones.actif)}.`
                   return (
                     <button
