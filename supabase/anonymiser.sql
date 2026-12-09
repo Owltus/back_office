@@ -44,9 +44,17 @@ update public.pdj_breakfasts
 set company = null
 where company is not null and lower(btrim(company)) = lower(btrim(guest_name));
 
--- Mots extraits des factures PDF (`lib/facturation/wordpool.ts` : « nom du
--- fournisseur, du client… ») : vidés, le jeu de mots se réapprend.
+-- Nuage de mots COMMUN des factures : RECONSTRUIT depuis le journal, avec la
+-- même définition des apports que l'apprentissage (2026-12-09). Il était vidé
+-- (« le jeu de mots se réapprend ») ; or les mêmes mots restent dans le journal
+-- (`deltas`, `lignes`) et dans le nuage par fournisseur, copiés tels quels :
+-- le vider ne protégeait rien et laissait la galaxie grise en dev.
 delete from public.facturation_wordpool;
+insert into public.facturation_wordpool (code, token, count)
+select a.code, a.token, sum(a.n)::int
+  from public.facturation_learned_docs d
+  cross join lateral private.facturation_apports_global(d.codes, d.deltas, d.lignes) a
+ group by a.code, a.token;
 
 -- Comptes copiés (D23) : les jetons à usage unique de la prod ne viennent
 -- pas avec (récupération, confirmation, changement d'adresse).
