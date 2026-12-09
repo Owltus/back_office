@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -31,10 +31,12 @@ import {
   probaFor,
 } from '#/components/facturation/confidence.ts'
 import {
+  budgetHint,
   budgetLabel,
   compteLabel,
   comptesForCode,
 } from '#/lib/facturation/budgetRegistry.ts'
+import { Tip } from '#/components/shared/Tip.tsx'
 import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
@@ -147,117 +149,117 @@ function ImputationList({
         const comptesList = comptesForCode(code)
         const estActive = code === active
         return (
-          <div
+          <CarteAvecDescription
             key={code}
-            // Un clic sur la carte la rend ACTIVE : les montants cliqués sur la
-            // facture s'y ajoutent. Les boutons et champs gardent leur rôle.
-            onClick={() => onActiver(code)}
-            className={cn(
-              'flex cursor-pointer flex-col gap-2 rounded-md border px-2.5 py-2 transition-colors',
-              estActive && avecZones
-                ? 'border-primary bg-primary/10 ring-1 ring-primary'
-                : 'border-border bg-secondary/40 hover:border-primary/40',
-            )}
-            // Bord gauche à la couleur de l'imputation : la même que ses montants
-            // surlignés sur la facture et que sa ligne dans le tampon.
-            style={{
-              borderLeftWidth: 4,
-              borderLeftColor: couleurImputation(codes, code, couleursCodes),
-            }}
+            description={budgetHint(code, comptes[code] ?? '')}
           >
-            {/* Haut : description + code (et compte) à gauche, le % à droite, retrait au bout. */}
-            <div className="flex items-center gap-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-sm text-foreground">
-                  {budgetLabel(code)}
-                </span>
-                <span className="flex items-center gap-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
-                  {code}
-                  {/* Numéro du compte retenu, à côté du code (la liste n'en montre que le nom). */}
-                  {(comptes[code] || comptesList.length === 1) && (
-                    <span>· {comptes[code] || comptesList[0]}</span>
-                  )}
-                </span>
-              </div>
-
-              <div className="shrink-0 text-right">
-                {pct === null ? null : (
-                  <span
-                    className={cn(
-                      'text-lg leading-none font-semibold tabular-nums',
-                      tone.text,
-                    )}
-                  >
-                    {pct}
-                    <span className="text-xs font-normal">%</span>
+            <div
+              // Un clic sur la carte la rend ACTIVE : les montants cliqués sur la
+              // facture s'y ajoutent. Les boutons et champs gardent leur rôle.
+              onClick={() => onActiver(code)}
+              className={cn(
+                'flex cursor-pointer flex-col gap-2 rounded-md border px-2.5 py-2 transition-colors',
+                estActive && avecZones
+                  ? 'border-primary bg-primary/10 ring-1 ring-primary'
+                  : 'border-border bg-secondary/40 hover:border-primary/40',
+              )}
+              // Bord gauche à la couleur de l'imputation : la même que ses montants
+              // surlignés sur la facture et que sa ligne dans le tampon.
+              style={{
+                borderLeftWidth: 4,
+                borderLeftColor: couleurImputation(codes, code, couleursCodes),
+              }}
+            >
+              {/* Haut : description + code (et compte) à gauche, le % à droite, retrait au bout. */}
+              <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-sm text-foreground">
+                    {budgetLabel(code)}
                   </span>
-                )}
-              </div>
+                  <span className="flex items-center gap-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
+                    {code}
+                    {/* Numéro du compte retenu, à côté du code (la liste n'en montre que le nom). */}
+                    {(comptes[code] || comptesList.length === 1) && (
+                      <span>· {comptes[code] || comptesList[0]}</span>
+                    )}
+                  </span>
+                </div>
 
-              <div className="flex shrink-0 flex-col items-center gap-0.5 self-start">
-                <button
-                  type="button"
-                  onClick={() => onRemove(code)}
-                  aria-label={`Retirer ${code}`}
-                  className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <X className="size-3.5" />
-                </button>
-                {onBan && (
+                <div className="shrink-0 text-right">
+                  {pct === null ? null : (
+                    <span
+                      className={cn(
+                        'text-lg leading-none font-semibold tabular-nums',
+                        tone.text,
+                      )}
+                    >
+                      {pct}
+                      <span className="text-xs font-normal">%</span>
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex shrink-0 flex-col items-center gap-0.5 self-start">
                   <button
                     type="button"
-                    onClick={() => onBan(code)}
-                    disabled={banningCode === code}
-                    aria-label={`Ne plus jamais imputer cet émetteur sur ${code}`}
-                    title="Ne plus jamais imputer cet émetteur sur ce code (interdiction)"
-                    className="rounded p-0.5 text-destructive/50 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                    onClick={() => onRemove(code)}
+                    aria-label={`Retirer ${code}`}
+                    className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                   >
-                    {banningCode === code ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Ban className="size-3.5" />
-                    )}
+                    <X className="size-3.5" />
                   </button>
-                )}
+                  {onBan && (
+                    <button
+                      type="button"
+                      onClick={() => onBan(code)}
+                      disabled={banningCode === code}
+                      aria-label={`Ne plus jamais imputer cet émetteur sur ${code}`}
+                      title="Ne plus jamais imputer cet émetteur sur ce code (interdiction)"
+                      className="rounded p-0.5 text-destructive/50 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                    >
+                      {banningCode === code ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <Ban className="size-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {/* Compte du couple, sur TOUTE la largeur de la carte (comme le montant) :
+                  liste si plusieurs comptes, sinon le compte affiché. Numéro puis nom. */}
+              {comptesList.length > 1 ? (
+                <Select
+                  value={comptes[code] ?? ''}
+                  onValueChange={(v) => onCompteChange(code, v)}
+                >
+                  <SelectTrigger size="sm" className="h-7 w-full text-xs">
+                    <SelectValue placeholder="Choisir un compte">
+                      {comptes[code] ? nomDuCompte(comptes[code]) : null}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    {comptesList.map((c) => (
+                      <SelectItem key={c} value={c} className="py-1.5">
+                        <CompteEnLignes compte={c} />
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : comptesList.length === 1 ? null : (
+                <span className="text-[11px] text-muted-foreground/50 italic">
+                  pas de compte
+                </span>
+              )}
+
+              <ChampMontant
+                code={code}
+                saisie={montants[code] ?? ''}
+                onChange={(v) => onMontantChange(code, v)}
+              />
             </div>
-
-            {/* Compte du couple, sur TOUTE la largeur de la carte (comme le montant) :
-                liste si plusieurs comptes, sinon le compte affiché. Numéro puis nom. */}
-            {comptesList.length > 1 ? (
-              <Select
-                value={comptes[code] ?? ''}
-                onValueChange={(v) => onCompteChange(code, v)}
-              >
-                <SelectTrigger size="sm" className="h-7 w-full text-xs">
-                  <SelectValue placeholder="Choisir un compte">
-                    {comptes[code] ? nomDuCompte(comptes[code]) : null}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  {comptesList.map((c) => (
-                    <SelectItem key={c} value={c} className="py-1.5">
-                      <CompteEnLignes compte={c} />
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : comptesList.length === 1 ? (
-              <span className="text-[11px] text-muted-foreground/70">
-                {nomDuCompte(comptes[code] || comptesList[0])}
-              </span>
-            ) : (
-              <span className="text-[11px] text-muted-foreground/50 italic">
-                pas de compte
-              </span>
-            )}
-
-            <ChampMontant
-              code={code}
-              saisie={montants[code] ?? ''}
-              onChange={(v) => onMontantChange(code, v)}
-            />
-          </div>
+          </CarteAvecDescription>
         )
       })}
     </div>
@@ -265,6 +267,26 @@ function ImputationList({
 }
 
 /** Nom seul d'un compte, sans la précision entre parenthèses ; le numéro à défaut. */
+/** Carte d'imputation : sa description (référentiel) en infobulle au survol,
+ *  au lieu d'une ligne de plus dans la carte. Sans description, la carte seule. */
+function CarteAvecDescription({
+  description,
+  children,
+}: {
+  description: string
+  children: ReactNode
+}) {
+  if (!description.trim()) return children
+  return (
+    <Tip
+      side="left"
+      label={<span className="block max-w-72">{description}</span>}
+    >
+      {children}
+    </Tip>
+  )
+}
+
 function nomDuCompte(compte: string): string {
   const libelle = compteLabel(compte)
   return libelle && libelle !== compte ? nomEtPrecision(libelle).nom : compte
