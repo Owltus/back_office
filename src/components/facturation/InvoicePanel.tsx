@@ -417,13 +417,11 @@ export function EmptyImputation() {
         </div>
       </div>
 
-      {/* CARD 2 — Tampon. */}
-      <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
-        <Button disabled className="w-full">
-          <Stamp className="size-4" />
-          Apposer le tampon & télécharger
-        </Button>
-      </div>
+      {/* Tampon : le bouton seul, sans carte autour. */}
+      <Button disabled className="w-full shrink-0">
+        <Stamp className="size-4" />
+        Apposer le tampon & télécharger
+      </Button>
     </div>
   )
 }
@@ -874,8 +872,8 @@ export function InvoicePanel({
         </div>
       </div>
 
-      {/* CARD 2 — Avertissements & tampon. */}
-      <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
+      {/* Avertissements & tampon, sans carte autour (le bouton prend la place). */}
+      <div className="flex shrink-0 flex-col gap-3">
         {stampError && (
           <div className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             <AlertTriangle className="size-4 shrink-0" />
