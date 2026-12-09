@@ -5,6 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '#/components/ui/tooltip.tsx'
+import { cn } from '#/lib/utils.ts'
 
 /**
  * Infobulle d'un bouton de barre.
@@ -33,10 +34,15 @@ import {
 export function Tip({
   label,
   side = 'bottom',
+  ton = 'inverse',
   children,
 }: {
   label: ReactNode
   side?: 'top' | 'right' | 'bottom' | 'left'
+  /** `inverse` (défaut) : bulle inversée, claire sur le thème sombre. `theme` :
+   *  bulle aux couleurs du thème (fond de popover, bordure), sombre en sombre,
+   *  claire en clair — pour une bulle de texte plutôt qu'un libellé de bouton. */
+  ton?: 'inverse' | 'theme'
   /** Le déclencheur : un unique élément qui accepte `ref` (un `Button`). */
   children: ReactNode
 }) {
@@ -68,7 +74,11 @@ export function Tip({
       <TooltipContent
         side={side}
         sideOffset={6}
-        className="pointer-events-none select-none"
+        className={cn(
+          'pointer-events-none select-none',
+          ton === 'theme' &&
+            'border bg-popover text-popover-foreground shadow-md [&_svg]:bg-popover [&_svg]:fill-popover',
+        )}
       >
         {label}
       </TooltipContent>

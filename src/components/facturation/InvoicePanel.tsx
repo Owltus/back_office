@@ -280,6 +280,7 @@ function CarteAvecDescription({
   return (
     <Tip
       side="left"
+      ton="theme"
       label={<span className="block max-w-72">{description}</span>}
     >
       {children}
