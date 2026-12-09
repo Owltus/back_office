@@ -257,16 +257,6 @@ function ImputationList({
               saisie={montants[code] ?? ''}
               onChange={(v) => onMontantChange(code, v)}
             />
-
-            {/* Bas : barre de progression sur TOUTE la largeur de la card. */}
-            <div className="h-1 w-full overflow-hidden rounded-full bg-secondary">
-              {pct !== null && (
-                <div
-                  className={cn('h-full rounded-full transition-all', tone.bar)}
-                  style={{ width: `${pct}%` }}
-                />
-              )}
-            </div>
           </div>
         )
       })}
