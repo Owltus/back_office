@@ -856,9 +856,6 @@ export function InvoicePanel({
           )}
           Apposer le tampon & télécharger
         </Button>
-        <p className="-mt-1.5 text-center text-[11px] text-muted-foreground">
-          {blocage ?? 'Ctrl + Entrée'}
-        </p>
       </div>
 
       <CodePicker
