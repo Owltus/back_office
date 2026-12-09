@@ -398,7 +398,7 @@ function nomDuMois(iso: string): string {
   })
 }
 
-/** « 07/12 à 14:32 », heure de Paris. */
+/** « 07/12/2026 à 14:32 », heure de Paris. */
 function dateCourte(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
@@ -406,6 +406,7 @@ function dateCourte(iso: string): string {
     timeZone: 'Europe/Paris',
     day: '2-digit',
     month: '2-digit',
+    year: 'numeric',
   })
   const heure = d.toLocaleTimeString('fr-FR', {
     timeZone: 'Europe/Paris',
