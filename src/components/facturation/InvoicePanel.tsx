@@ -5,7 +5,6 @@ import {
   Ban,
   ListPlus,
   Loader2,
-  Plus,
   RotateCcw,
   Settings2,
   Stamp,
@@ -38,11 +37,7 @@ import {
   compteLabel,
   comptesForCode,
 } from '#/lib/facturation/budgetRegistry.ts'
-import {
-  formatSection,
-  nomEtPrecision,
-} from '#/lib/facturation/imputationFormat.ts'
-import { plausibleFamilies } from '#/lib/facturation/issuerFamilies.ts'
+import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
   deleteLearnedDoc,
@@ -68,10 +63,6 @@ import {
   emetteurNouveau,
   raisonBlocageTampon,
 } from '#/lib/facturation/atelier.ts'
-import {
-  issuerCandidates,
-  type IssuerMemory,
-} from '#/lib/facturation/issuerMemory.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
 import {
   estAddition,
@@ -384,7 +375,6 @@ export function EmptyImputation() {
 
         {/* Imputations : zone libre. */}
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-          <Label>Imputations probables</Label>
           <p className="min-h-0 flex-1 text-xs text-muted-foreground">
             Déposez une facture pour l'imputer.
           </p>
@@ -427,7 +417,6 @@ export function InvoicePanel({
   onPatch,
   immature = false,
   issuers = [],
-  issuerMemory = { perIssuer: {} },
   anomalyCount = 0,
   onStamped,
 }: {
@@ -435,8 +424,6 @@ export function InvoicePanel({
   onPatch: (next: Partial<InvoiceRecord>) => void
   immature?: boolean
   issuers?: Issuer[]
-  /** Mémoire émetteur -> (code, compte) : alimente les candidats proposés en tête. */
-  issuerMemory?: IssuerMemory
   anomalyCount?: number
   /** Tampon posé et appris sans incident : le board passe à la facture suivante. */
   onStamped?: () => void
@@ -503,33 +490,6 @@ export function InvoicePanel({
   const blocage = raisonBlocageTampon(record)
   const canStamp = blocage === null
   const nouveau = emetteurNouveau(record, issuers)
-
-  // Candidats appris pour l'émetteur courant : couples (code, compte) déjà utilisés, du plus
-  // fréquent au moins fréquent. Proposition cliquable en tête, jamais une auto-validation.
-  const currentIssuerKey = cleEmetteur(
-    record.supplierName,
-    record.siren,
-    issuers,
-  )
-  const candidates = issuerCandidates(issuerMemory, currentIssuerKey)
-
-  // Guidage directionnel : familles vers lesquelles pencher pour cet émetteur (informatif,
-  // vide au démarrage à froid). Le côté « improbable » se voit dans le picker + la notice.
-  const steerFamilies =
-    record.detection?.familyReady && record.detection.familyPrior
-      ? plausibleFamilies(record.detection.familyPrior, true)
-      : []
-
-  // Ajoute un couple candidat à l'imputation, sans doublonner un code déjà présent.
-  function addCandidate(code: string, compte: string) {
-    if (record.codes.includes(code)) return
-    onPatch({
-      codes: [...record.codes, code],
-      comptes: { ...record.comptes, [code]: compte },
-      userEdited: true,
-      imputationActive: code,
-    })
-  }
 
   async function handleStamp() {
     if (!canStamp || stamping) return
@@ -838,63 +798,10 @@ export function InvoicePanel({
               Nouvel émetteur : il sera créé au tampon. Vérifiez l'orthographe.
             </p>
           )}
-          {/* Résumé directionnel : « Plutôt : … » pour un émetteur assez connu. Orientation
-              douce, informative ; rien au démarrage à froid (émetteur inconnu/peu vu). */}
-          {steerFamilies.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Plutôt&nbsp;:{' '}
-              <span className="text-foreground">
-                {steerFamilies.slice(0, 3).map(formatSection).join(', ')}
-              </span>
-            </p>
-          )}
         </div>
-
-        {/* Candidats appris pour l'émetteur : couples déjà utilisés, cliquables. Simple
-            proposition (jamais validée d'office) ; masquée sans émetteur ou sans historique. */}
-        {currentIssuerKey && candidates.length > 0 && (
-          <div className="flex shrink-0 flex-col gap-1.5">
-            <Label>Déjà utilisé pour cet émetteur</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {candidates.map(({ code, compte }) => {
-                const already = record.codes.includes(code)
-                return (
-                  <button
-                    key={`${code}|${compte}`}
-                    type="button"
-                    disabled={already}
-                    onClick={() => addCandidate(code, compte)}
-                    title={
-                      already
-                        ? 'Déjà dans les imputations'
-                        : `Ajouter ${budgetLabel(code)} — ${compteLabel(compte)}`
-                    }
-                    className={cn(
-                      'flex max-w-full min-w-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-left text-xs transition-colors',
-                      already
-                        ? 'cursor-default border-border bg-secondary/40 text-muted-foreground/60'
-                        : 'border-border bg-secondary/60 text-foreground hover:border-primary/60 hover:bg-secondary',
-                    )}
-                  >
-                    {!already && (
-                      <Plus className="size-3 shrink-0 text-muted-foreground" />
-                    )}
-                    <span className="min-w-0 shrink truncate">
-                      {budgetLabel(code)}
-                    </span>
-                    <span className="min-w-0 shrink-[2] truncate text-[10px] text-muted-foreground">
-                      {compteLabel(compte)}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
 
         {/* Imputations : zone LIBRE qui prend le max de place et défile si besoin. */}
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-          <Label>Imputations probables</Label>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <ImputationList
               codes={record.codes}

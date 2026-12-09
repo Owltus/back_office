@@ -660,7 +660,6 @@ export function FacturationBoard() {
                 onPatch={(n) => patchInvoice(selected.id, n)}
                 immature={immature}
                 issuers={issuers}
-                issuerMemory={issuerMemory}
                 anomalyCount={anomalyCount}
                 onStamped={() => {
                   const id = suivanteATamponner(
