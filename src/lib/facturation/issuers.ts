@@ -34,7 +34,11 @@ export function motsDuTexte(rawText: string): string {
  *  normalisé quand la clé est un SIREN (sinon un fournisseur appris par son
  *  SIREN n'était plus reconnu quand le numéro est mal lu). */
 function nomCherche(it: Issuer): string {
-  return it.name.startsWith('siren:') ? normalizeIssuer(it.display) : it.name
+  if (!it.name.startsWith('siren:')) return it.name
+  const nom = normalizeIssuer(it.display)
+  // Nom affiché trop générique pour reconnaître seul (« SARL », « Metro ») :
+  // ce fournisseur ne se reconnaît que par son SIREN.
+  return nom.includes(' ') || nom.length >= 6 ? nom : ''
 }
 
 /**
@@ -81,12 +85,14 @@ export function matchIssuer(
  *  1. jamais un SIREN de l'hôtel (`sirensHotel` : vus chez au moins 3
  *     fournisseurs différents, déduits par la base) ni celui d'un émetteur
  *     appris dont le nom porte l'identité de l'hôtel ;
- *  2. un SIREN déjà connu comme émetteur ;
+ *  2. un SIREN déjà connu comme émetteur, si son nom est dans le texte (sinon
+ *     il est écarté) ;
  *  3. sinon le premier lu.
  */
 export function choisirSiren(
   sirens: string[],
   issuers: Issuer[],
+  texteBrut: string,
   sirensHotel: ReadonlySet<string> = new Set(),
 ): string | undefined {
   const hotel = (s: string) =>
@@ -96,11 +102,19 @@ export function choisirSiren(
         it.name === `siren:${s}` &&
         portIdentiteHotel(normalizeIssuer(it.display)),
     )
-  const candidats = sirens.filter((s) => !hotel(s))
-  return (
-    candidats.find((s) => issuers.some((it) => it.name === `siren:${s}`)) ??
-    candidats[0]
-  )
+  // Un SIREN déjà connu dont le nom n'est pas dans le texte n'est pas celui de
+  // ce fournisseur (c'est celui du client, appris par erreur avant que la base
+  // ne le reconnaisse) : écarté, sinon il se figerait sur tous les fournisseurs.
+  const texte = motsDuTexte(texteBrut)
+  const connu = (s: string) => issuers.find((it) => it.name === `siren:${s}`)
+  const candidats = sirens.filter((s) => {
+    if (hotel(s)) return false
+    const it = connu(s)
+    if (!it) return true
+    const nom = normalizeIssuer(it.display)
+    return !nom || texte.includes(` ${nom} `)
+  })
+  return candidats.find((s) => connu(s)) ?? candidats[0]
 }
 
 /** Vrai si la clé d'émetteur contient un mot de l'identité de l'hôtel (`IDENTITE_HOTEL`). */

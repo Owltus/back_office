@@ -662,12 +662,17 @@ export function InvoicePanel({
       emplacement,
       sirens: extractSirens(record.text),
     })
-      .then(() =>
+      .then(() => {
         queryClient.setQueriesData<EmplacementsTampon>(
           { queryKey: facturationKeys.emplacementsTous() },
           (old) => (old ? { ...old, [cle]: emplacement } : old),
-        ),
-      )
+        )
+        // Ce tampon peut faire passer un SIREN au seuil de l'hôtel (3
+        // fournisseurs) : relu, pour qu'il soit écarté dès la facture suivante.
+        void queryClient.invalidateQueries({
+          queryKey: facturationKeys.sirensHotel(),
+        })
+      })
       .catch((err: unknown) => log.warn('facturation', err))
   }
 

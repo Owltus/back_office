@@ -28,12 +28,17 @@ type Ouverte = Pick<
 >
 
 /** Ce qu'il faut patcher sur la facture, ou null si rien ne change (jamais de
- *  rendu en boucle). `comptesPour(nom, codes)` complète les comptes avec le
- *  compte habituel du fournisseur. */
+ *  rendu en boucle). `comptesPour(nom, codes, garder)` complète les comptes
+ *  avec le compte habituel du fournisseur ; quand le fournisseur change, les
+ *  comptes déjà posés (ceux de l'ancien) ne sont pas gardés. */
 export function miseAJourSeance(
   r: Ouverte,
   n: NouvelleDetection,
-  comptesPour: (nom: string, codes: string[]) => Record<string, string>,
+  comptesPour: (
+    nom: string,
+    codes: string[],
+    garder: boolean,
+  ) => Record<string, string>,
 ): Partial<InvoiceRecord> | null {
   const nom =
     !r.emetteurSaisi && n.nom && n.nom !== r.supplierName
@@ -54,7 +59,7 @@ export function miseAJourSeance(
   if (nom !== r.supplierName) patch.supplierName = nom
   if (!memesCodes || nom !== r.supplierName) {
     patch.codes = n.detection.codes
-    patch.comptes = comptesPour(nom, n.detection.codes)
+    patch.comptes = comptesPour(nom, n.detection.codes, nom === r.supplierName)
   }
   return patch
 }

@@ -193,7 +193,7 @@ interface Modele {
 /** SIREN de l'émetteur parmi ceux lus sur la facture (étape 2 du plan
  *  facturation-seance-tampon) : jamais celui de l'hôtel. */
 const sirenEmetteur = (text: string, m: Modele): string | undefined =>
-  choisirSiren(extractSirens(text), m.issuers, m.sirensHotel)
+  choisirSiren(extractSirens(text), m.issuers, text, m.sirensHotel)
 
 /** Montants lus sur les pages (appoint « montant habituel » du moteur v2). */
 const montantsLus = (previews: PagePreview[]): number[] =>
@@ -456,7 +456,10 @@ export function FacturationBoard() {
       emetteursTries(
         records
           .filter((r) => r.status === 'ready')
-          .map((r) => cleTampon(r.supplierName, r.siren, issuers)),
+          .map((r) => cleTampon(r.supplierName, r.siren, issuers))
+          // Seul un fournisseur déjà appris peut avoir un emplacement : pas de
+          // lecture à chaque lettre tapée dans le champ Émetteur.
+          .filter((cle) => issuers.some((i) => i.name === cle)),
       ),
     [records, issuers],
   )
@@ -526,8 +529,8 @@ export function FacturationBoard() {
       const patch = miseAJourSeance(
         r,
         detecter(r.text, r.previews, siren, m),
-        (nom, codes) =>
-          fillComptes(codes, r.comptes, (code) =>
+        (nom, codes, garder) =>
+          fillComptes(codes, garder ? r.comptes : {}, (code) =>
             preferredCompte(
               issuerMemory,
               cleEmetteur(nom, siren, issuers),

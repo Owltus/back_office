@@ -1,3 +1,4 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { log } from '#/lib/log.ts'
 import { STAMP_FLOU_PT } from '#/lib/facturation/stampLayout.ts'
 
@@ -256,21 +257,31 @@ function versBlob(canvas: HTMLCanvasElement): Promise<Blob> {
  * JPEG et non PNG : le contenu flouté, sans transparence (fond blanc posé
  * d'abord), y pèse plusieurs fois moins.
  */
-export const rendreDepoli: RenduDepoli = async (octets, page, zone, signal) => {
+/** Document pdf.js à rendre, et ce qu'il faut faire après (fermer, ou rendre
+ *  au cache de l'aperçu). */
+interface SourceDepoli {
+  doc: Promise<PDFDocumentProxy>
+  fermer: () => Promise<void> | void
+}
+
+async function rendreDepuis(
+  ouvrir: () => Promise<SourceDepoli>,
+  page: number,
+  zone: ZonePdf,
+  signal: AbortSignal,
+): Promise<ImageDepoli | null> {
   const plan = planDepoli(zone)
   if (!plan) return null
-  const { ouvrirPdf } = await import('#/lib/facturation/extract.ts')
   // Relu par une fonction : l'abandon arrive pendant les attentes.
   const abandonne = () => signal.aborted
   if (abandonne()) return null
-  // pdf.js TRANSFÈRE le tampon au worker : on lui en donne une copie.
-  const tache = ouvrirPdf(octets.slice())
-  const surAbandon = () => void tache.destroy()
+  const tache = await ouvrir()
+  const surAbandon = () => void tache.fermer()
   signal.addEventListener('abort', surAbandon)
   const source = document.createElement('canvas')
   const sortie = document.createElement('canvas')
   try {
-    const doc = await tache.promise
+    const doc = await tache.doc
     const p = await doc.getPage(page + 1)
     const viewport = p.getViewport({ scale: plan.pxParPt, rotation: 0 })
     const { x: dx, y: dy } = decalageRendu(p.view, zone, plan)
@@ -314,6 +325,38 @@ export const rendreDepoli: RenduDepoli = async (octets, page, zone, signal) => {
     signal.removeEventListener('abort', surAbandon)
     source.width = 0
     sortie.width = 0
-    await tache.destroy()
+    await tache.fermer()
   }
+}
+
+/** Rendu depuis les octets du PDF : pdf.js relit tout le fichier. */
+export const rendreDepoli: RenduDepoli = (octets, page, zone, signal) =>
+  rendreDepuis(
+    async () => {
+      const { ouvrirPdf } = await import('#/lib/facturation/extract.ts')
+      // pdf.js TRANSFÈRE le tampon au worker : on lui en donne une copie.
+      const tache = ouvrirPdf(octets.slice())
+      return { doc: tache.promise, fermer: () => tache.destroy() }
+    },
+    page,
+    zone,
+    signal,
+  )
+
+/** Rendu depuis le document DÉJÀ ouvert pour l'aperçu de cette facture
+ *  (cache de pdfNet.ts) : pas de relecture du fichier au moment du tampon
+ *  (relecture adverse : jusqu'à 3 s de plus par tampon pendant d'autres
+ *  lectures). */
+export function rendreDepoliFichier(file: File): RenduDepoli {
+  return (_octets, page, zone, signal) =>
+    rendreDepuis(
+      async () => {
+        const { prendreDocument } = await import('#/lib/facturation/pdfNet.ts')
+        const pris = prendreDocument(file)
+        return { doc: pris.doc, fermer: pris.liberer }
+      },
+      page,
+      zone,
+      signal,
+    )
 }

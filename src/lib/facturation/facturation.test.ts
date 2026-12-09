@@ -1396,22 +1396,45 @@ describe('choisirSiren — le SIREN de l’hôtel n’est jamais celui du fourni
   const hotel = '732829320'
   const fournisseur = '552100554'
   it('écarte un SIREN de l’hôtel déduit par la base, même lu en premier', () => {
-    expect(choisirSiren([hotel, fournisseur], [], new Set([hotel]))).toBe(
+    expect(choisirSiren([hotel, fournisseur], [], '', new Set([hotel]))).toBe(
       fournisseur,
     )
   })
   it('préfère un SIREN déjà connu comme émetteur', () => {
-    const issuers = [{ name: `siren:${fournisseur}`, display: 'X', count: 1 }]
-    expect(choisirSiren([hotel, fournisseur], issuers)).toBe(fournisseur)
+    const issuers = [
+      { name: `siren:${fournisseur}`, display: 'Bois Durand', count: 1 },
+    ]
+    expect(
+      choisirSiren([hotel, fournisseur], issuers, 'Facture Bois Durand'),
+    ).toBe(fournisseur)
   })
   it('écarte un SIREN appris sous le nom de l’hôtel', () => {
     const issuers = [
       { name: `siren:${hotel}`, display: 'OKKO Nantes', count: 1 },
     ]
-    expect(choisirSiren([hotel, fournisseur], issuers)).toBe(fournisseur)
+    expect(choisirSiren([hotel, fournisseur], issuers, 'OKKO')).toBe(
+      fournisseur,
+    )
   })
+  it('SIREN du client appris par erreur sous le nom d’un fournisseur : écarté chez les autres', () => {
+    const issuers = [
+      { name: `siren:${hotel}`, display: 'Bois Durand', count: 1 },
+    ]
+    expect(
+      choisirSiren([hotel, fournisseur], issuers, 'Facture Martin Peinture'),
+    ).toBe(fournisseur)
+    expect(
+      choisirSiren([hotel, fournisseur], issuers, 'Facture Bois Durand'),
+    ).toBe(hotel)
+  })
+
+  it('nom affiché trop générique : pas de reconnaissance par le nom', () => {
+    const list = [{ name: `siren:${fournisseur}`, display: 'SARL', count: 5 }]
+    expect(matchIssuer('Dupont SARL', list)).toBeNull()
+  })
+
   it('sinon le premier lu ; rien de lu : undefined', () => {
-    expect(choisirSiren([hotel, fournisseur], [])).toBe(hotel)
-    expect(choisirSiren([], [])).toBeUndefined()
+    expect(choisirSiren([hotel, fournisseur], [], '')).toBe(hotel)
+    expect(choisirSiren([], [], '')).toBeUndefined()
   })
 })

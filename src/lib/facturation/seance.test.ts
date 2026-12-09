@@ -6,7 +6,7 @@ import type { Detection } from '#/lib/facturation/types.ts'
 const det = (codes: string[], confiance = 0.6) =>
   ({ codes, confidence: confiance }) as unknown as Detection
 
-const comptes = (_nom: string, codes: string[]) =>
+const comptes = (_nom: string, codes: string[], _garder: boolean) =>
   Object.fromEntries(codes.map((c) => [c, '606']))
 
 const ouverte = (o = {}) => ({
@@ -31,6 +31,19 @@ describe('miseAJourSeance', () => {
       codes: ['A'],
       comptes: { A: '606' },
     })
+  })
+
+  it('fournisseur changé : les comptes de l’ancien ne sont pas gardés', () => {
+    let garde: boolean | null = null
+    miseAJourSeance(
+      ouverte({ supplierName: 'Dupont', codes: ['A'], detection: det(['A']) }),
+      { detection: det(['A']), emetteur: 'martin', nom: 'Martin' },
+      (_n, codes, g) => {
+        garde = g
+        return comptes(_n, codes, g)
+      },
+    )
+    expect(garde).toBe(false)
   })
 
   it('nom saisi à la main : jamais remplacé', () => {

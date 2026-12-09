@@ -41,7 +41,11 @@ import {
   stampLines,
 } from '#/lib/facturation/stampLayout.ts'
 import type { StampData, StampPosition } from '#/lib/facturation/types.ts'
-import { obtenirDepoli, rendreDepoli } from '#/lib/facturation/depoli.ts'
+import {
+  obtenirDepoli,
+  rendreDepoli,
+  rendreDepoliFichier,
+} from '#/lib/facturation/depoli.ts'
 import type { ImageDepoli, RenduDepoli } from '#/lib/facturation/depoli.ts'
 
 /*
@@ -456,7 +460,9 @@ export async function stampAndDownload(
   baseName: string,
   position?: StampPosition | null,
 ): Promise<void> {
-  const out = await buildStampedPdf(await file.arrayBuffer(), data, position)
+  const out = await buildStampedPdf(await file.arrayBuffer(), data, position, {
+    depoli: typeof document !== 'undefined' ? rendreDepoliFichier(file) : null,
+  })
   const stem = baseName.replace(/\.pdf$/i, '')
   download(out, `${stem}-tampon.pdf`)
 }
