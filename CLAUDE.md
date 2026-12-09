@@ -3359,6 +3359,37 @@ référence des règles (`docs/regles-hcr.md` là-bas).
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
+## Facturation — apprentissage à la ligne (2026-12-09)
+
+Plan `plan/facturation-apprentissage-par-ligne-2026-12-09/` (décisions de
+l'utilisateur dans `D-decisions.md`). « L'émetteur dit ce qui est possible,
+les mots disent ce qui est vrai. »
+
+- **Montant obligatoire** par imputation avant le tampon ; une seule
+  imputation : total HT EXPLICITE pré-rempli (jamais le plus gros montant,
+  souvent TTC), calculé, jamais écrit.
+- **Désignation de chaque montant** lue dans le PDF (`lignes.ts`,
+  `ZoneMontant.designation`, dite claire ou douteuse avec sa raison),
+  surlignée ; Alt + clic corrige. Seules les lignes CLAIRES apprennent.
+- **Base** : `facturation_learn_document_v2` (une transaction : ancien
+  apprentissage + lignes, refus, montants), nuages
+  `facturation_wordpool_emetteur` et `facturation_refus` ; UNE définition
+  des apports (`private.facturation_apports_emetteur`), partagée par
+  l'apprentissage, l'oubli et `facturation_reconstruire_emetteurs` (gestion,
+  bouton dans « Contrôle des imputations », À LANCER une fois après la
+  livraison). Apprendre puis oublier = état de départ (pgTAP 06).
+- **Moteur** `detectV2.ts` : chaque imputation possible chez l'émetteur jugée
+  SEULE (présence et absence des mots, refus quand ils dépassent les
+  confirmations, montant en appoint), proposée à 50 % et plus, pourcentage
+  calibré, jamais 100 %. PAS de repli sur l'ancien moteur (il se trompait
+  15 fois sur 19 chez des fournisseurs neufs) : rien proposé plutôt que
+  deviner. L'ancien `detect` reste pour le banc et les règles.
+- **Banc** `src/lib/facturation/test/banc/` (factures générées lues par le
+  vrai pdf.js, rejeu « une facture à la fois ») : toute retouche du moteur se
+  mesure là, sur plusieurs graines. 75-77 % de factures justes est un
+  plafond de laboratoire (vocabulaires disjoints) ; mots partagés : 57 %,
+  puis 26 %.
+
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
 Six relectures en parallèle (auth, RepJour, PDJ/Parking/Literie,
