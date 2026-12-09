@@ -99,7 +99,7 @@ import {
   couleurImputation,
   imputationActive,
 } from '#/lib/facturation/zonesMontants.ts'
-import { zonePreRemplie } from '#/lib/facturation/imputations.ts'
+import { choixAffiches, zonePreRemplie } from '#/lib/facturation/imputations.ts'
 import {
   addInvoices,
   clearFacturation,
@@ -729,12 +729,7 @@ export function FacturationBoard() {
                 zones={{
                   actif: imputationActive(selected),
                   // Le total HT pré-rempli (D2) se surligne comme un montant cliqué.
-                  choix: (() => {
-                    const pre = zonePreRemplie(selected)
-                    return pre
-                      ? { ...selected.choixMontants, [pre.cle]: pre.code }
-                      : (selected.choixMontants ?? {})
-                  })(),
+                  choix: choixAffiches(selected),
                   libelle: budgetLabel,
                   couleur: (code) =>
                     couleurImputation(

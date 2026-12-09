@@ -278,3 +278,38 @@ describe('zonePreRemplie — le total HT pré-rempli se surligne', () => {
     ).toBeNull()
   })
 })
+
+describe('stampDataOf — le total HT pré-rempli est surligné dans le PDF', () => {
+  it('la zone du total HT figure dans les surlignages imprimés', () => {
+    const r = facture({
+      codes: ['A'],
+      previews: [
+        {
+          dataUrl: '',
+          width: 595,
+          height: 842,
+          montants: [zone(50, 'Vis inox'), zone(120, 'Total HT')],
+        },
+      ],
+    })
+    const s = stampDataOf(r).surlignages ?? []
+    expect(s).toHaveLength(1)
+    expect(s[0]).toMatchObject({ page: 0, x: 400, y: 100 })
+  })
+
+  it('montant saisi à la main : plus de surlignage pré-rempli', () => {
+    const r = facture({
+      codes: ['A'],
+      montants: { A: '' },
+      previews: [
+        {
+          dataUrl: '',
+          width: 595,
+          height: 842,
+          montants: [zone(120, 'Total HT')],
+        },
+      ],
+    })
+    expect(stampDataOf(r).surlignages ?? []).toHaveLength(0)
+  })
+})

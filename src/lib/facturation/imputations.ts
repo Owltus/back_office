@@ -72,6 +72,18 @@ export function zonePreRemplie(
   return z ? { cle: z.cle, code: r.codes[0] } : null
 }
 
+/** Montants surlignés d'une facture : ceux cliqués, plus le total HT
+ *  pré-rempli (D2). UNE source pour l'aperçu et le PDF tamponné, pour que la
+ *  couleur du tampon renvoie toujours à une valeur surlignée sur la facture. */
+export function choixAffiches(
+  r: AvecMontants & Pick<InvoiceRecord, 'choixMontants'>,
+): Record<string, string> {
+  const pre = zonePreRemplie(r)
+  return pre
+    ? { ...r.choixMontants, [pre.cle]: pre.code }
+    : { ...r.choixMontants }
+}
+
 /** Saisies de montant telles qu'elles valent pour le tampon : celles de la
  *  facture, plus le pré-remplissage D2. */
 export function montantsEffectifs(r: AvecMontants): Record<string, string> {

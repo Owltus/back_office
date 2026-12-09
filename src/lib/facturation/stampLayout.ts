@@ -1,5 +1,8 @@
 import { imputationParts } from '#/lib/facturation/imputationFormat.ts'
-import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
+import {
+  choixAffiches,
+  montantsEffectifs,
+} from '#/lib/facturation/imputations.ts'
 import { formatMontant, montantsDes } from '#/lib/facturation/montant.ts'
 import {
   couleurImputation,
@@ -130,7 +133,10 @@ export function stampDataOf(record: InvoiceRecord): StampData {
         couleurImputation(record.codes, c, record.couleursCodes),
       ]),
     ),
-    surlignages: surlignagesDe(record),
+    surlignages: surlignagesDe({
+      ...record,
+      choixMontants: choixAffiches(record),
+    }),
   }
 }
 
