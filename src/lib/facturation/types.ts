@@ -243,6 +243,8 @@ export interface InvoiceRecord {
   /** Vrai dès que l'utilisateur a modifié l'imputation/émetteur/date à la main — la
    *  re-détection en séance ne doit alors plus écraser ses choix. */
   userEdited?: boolean
+  /** Nom du fournisseur saisi à la main : la séance ne le remplace jamais. */
+  emetteurSaisi?: boolean
   invoiceDate: string
   processedDate: string
   error: string | null

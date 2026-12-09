@@ -90,6 +90,8 @@ import {
   designationDe,
 } from '#/lib/facturation/designations.ts'
 import { createLimiter } from '#/lib/facturation/limiter.ts'
+import { miseAJourSeance } from '#/lib/facturation/seance.ts'
+import type { NouvelleDetection } from '#/lib/facturation/seance.ts'
 import {
   resteATamponner,
   suivanteATamponner,
@@ -108,11 +110,7 @@ import {
   removeInvoice,
   selectInvoice,
 } from '#/lib/facturation/store.ts'
-import type {
-  Detection,
-  InvoiceRecord,
-  PagePreview,
-} from '#/lib/facturation/types.ts'
+import type { InvoiceRecord, PagePreview } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 
 /*
@@ -195,7 +193,7 @@ function detecter(
   previews: PagePreview[],
   siren: string | undefined,
   m: Modele,
-): { detection: Detection; emetteur: string | null } {
+): NouvelleDetection {
   const ancienne = detect(
     text,
     undefined,
@@ -217,6 +215,7 @@ function detecter(
   return {
     detection: depuisV2(ancienne, v2),
     emetteur,
+    nom: known?.display ?? null,
   }
 }
 
@@ -229,14 +228,18 @@ const runInvoice = createLimiter(2)
 
 async function processInvoice(
   record: InvoiceRecord,
-  modele: Modele,
+  lireModele: () => Modele,
   chargerSavoir: (emetteur: string) => Promise<SavoirEmetteur>,
 ) {
-  const { issuers, issuerMemory } = modele
   try {
     // pdf.js (+ Tesseract au besoin) chargés seulement maintenant.
     const { extractPdf } = await import('#/lib/facturation/extract.ts')
     const res = await extractPdf(record.file)
+    // Modèle lu APRÈS la lecture du PDF (plan facturation-seance-tampon,
+    // étape 1) : une facture restée en file pendant qu'on en tamponnait
+    // d'autres profite de ce qui vient d'être appris.
+    const modele = lireModele()
+    const { issuers, issuerMemory } = modele
     // Empreinte du document (natif → texte, OCR → octets) : identifie le PDF pour la détection
     // de doublon (déjà appris ?) et le journal d'apprentissage.
     const hash = await hashDocument(res.method, res.text, record.file)
@@ -397,6 +400,24 @@ export function FacturationBoard() {
   })
   const pool = useMemo(() => mergePools(seedPool(), serverPool), [serverPool])
   const queryClient = useQueryClient()
+  // Modèle COURANT, lu par une facture à la fin de sa lecture (pas celui du
+  // moment du dépôt).
+  const modeleRef = useRef<Modele>({
+    pool,
+    issuers,
+    issuerCodes,
+    issuerDenylist,
+    issuerMemory,
+    savoirs,
+  })
+  modeleRef.current = {
+    pool,
+    issuers,
+    issuerCodes,
+    issuerDenylist,
+    issuerMemory,
+    savoirs,
+  }
   const chargerSavoir = (emetteur: string) =>
     queryClient.ensureQueryData(optionsSavoirEmetteur(emetteur))
 
@@ -421,33 +442,26 @@ export function FacturationBoard() {
         !r.text
       )
         continue
-      const { detection, emetteur } = detecter(r.text, r.previews, r.siren, {
-        pool,
-        issuers,
-        issuerCodes,
-        issuerDenylist,
-        issuerMemory,
-        savoirs,
-      })
-      const codes = detection.codes
-      const same =
-        codes.length === r.codes.length &&
-        codes.every((c, i) => c === r.codes[i])
-      if (!same)
-        patchInvoice(r.id, {
-          detection,
-          emetteurDetecte: emetteur,
-          codes,
-          comptes: fillComptes(codes, r.comptes, (code) =>
+      const patch = miseAJourSeance(
+        r,
+        detecter(r.text, r.previews, r.siren, {
+          pool,
+          issuers,
+          issuerCodes,
+          issuerDenylist,
+          issuerMemory,
+          savoirs,
+        }),
+        (nom, codes) =>
+          fillComptes(codes, r.comptes, (code) =>
             preferredCompte(
               issuerMemory,
-              cleEmetteur(r.supplierName, r.siren, issuers),
+              cleEmetteur(nom, r.siren, issuers),
               code,
             ),
           ),
-        })
-      else if (emetteur !== (r.emetteurDetecte ?? null))
-        patchInvoice(r.id, { emetteurDetecte: emetteur })
+      )
+      if (patch) patchInvoice(r.id, patch)
     }
   }, [pool, issuers, issuerCodes, issuerDenylist, issuerMemory, savoirs])
 
@@ -483,18 +497,7 @@ export function FacturationBoard() {
     created.forEach(
       (r) =>
         void runInvoice(() =>
-          processInvoice(
-            r,
-            {
-              pool,
-              issuers,
-              issuerCodes,
-              issuerDenylist,
-              issuerMemory,
-              savoirs,
-            },
-            chargerSavoir,
-          ),
+          processInvoice(r, () => modeleRef.current, chargerSavoir),
         ),
     )
   }

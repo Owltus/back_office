@@ -741,7 +741,13 @@ export function InvoicePanel({
               <IssuerCombobox
                 value={record.supplierName}
                 siren={record.siren}
-                onChange={(v) => onPatch({ supplierName: v, userEdited: true })}
+                onChange={(v) =>
+                  onPatch({
+                    supplierName: v,
+                    userEdited: true,
+                    emetteurSaisi: true,
+                  })
+                }
                 issuers={issuers}
                 placeholder="Nom de l'émetteur (ex. Martin)"
                 inputClassName="rounded-r-none"
