@@ -93,6 +93,25 @@ export function apportsNuage(
   return out
 }
 
+/**
+ * Apports au NUAGE GLOBAL (`facturation_wordpool`) : code → mot → compte, miroir
+ * de `private.facturation_apports_global` (migration 20261209130000).
+ *  - facture à la ligne (`lignes` non nul) : les MÊMES apports que par émetteur
+ *    (`apportsNuage`), émetteur connu ou non ;
+ *  - facture de l'ancien chemin (`lignes === null`) : le produit cartésien codes ×
+ *    mots, exactement ce que l'ancien apprentissage a ajouté (son oubli le retire).
+ */
+export function apportsGlobal(
+  d: DocumentAppris,
+): Record<string, Record<string, number>> {
+  if (d.lignes !== null) return apportsNuage(d)
+  const out: Record<string, Record<string, number>> = {}
+  const mots = Object.entries(d.deltas).filter(([, n]) => n > 0)
+  for (const code of new Set(d.codes))
+    if (mots.length) out[code] = Object.fromEntries(mots)
+  return out
+}
+
 /** Codes refusés comptés (distincts, hors imputations retenues). */
 export function refusComptes(d: DocumentAppris): string[] {
   if (d.lignes === null) return []

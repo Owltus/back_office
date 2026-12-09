@@ -167,8 +167,10 @@ select is((select string_agg(format('%s/%s=%s', code, token, count), ',' order b
 select is((select string_agg(format('%s=%s', code, count), ',' order by code)
              from public.facturation_refus where issuer = 'siren:essai111'),
   'ESSAI_C=1,ESSAI_Z=2', 'refus : +1 par code refusé distinct');
-select is((select count(*)::int from public.facturation_wordpool where code = 'ESSAI_B'),
-  2, 'l''ancien apprentissage est inchangé (produit codes × mots)');
+select is((select string_agg(format('%s/%s=%s', code, token, count), ',' order by code, token)
+             from public.facturation_wordpool where code like 'ESSAI\_%'),
+  'ESSAI_A/farine=1,ESSAI_A/pain=6',
+  'nuage global : mêmes apports que par émetteur (20261209130000), plus de produit codes × mots');
 select is((select format('%s|%s|%s', jsonb_array_length(lignes), refus, montants)
              from public.facturation_learned_docs where hash = 'essai-h1-0000000000000000'),
   '2|["ESSAI_C"]|{"ESSAI_A": 10, "ESSAI_B": 5}', 'journal : lignes, refus (dédoublonnés) et montants gardés');

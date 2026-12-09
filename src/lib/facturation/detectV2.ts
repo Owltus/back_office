@@ -18,9 +18,13 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *      b = part des AUTRES factures qui le contiennent (le bruit de fond).
  *    Les deux sont lus dans le nuage de l'émetteur × imputation, avec un REPLI pondéré
  *    vers le nuage global tant que l'émetteur × imputation a peu de factures (poids de
- *    l'émetteur = n / (n + REPLI)). Le nuage global est un produit cartésien : les mots
- *    qu'il range sous TOUTES les imputations de l'émetteur (son en-tête) n'y sont pas
- *    lus (`transverses`).
+ *    l'émetteur = n / (n + REPLI)). Depuis 20261209130000, le nuage global suit les
+ *    mêmes apports que par émetteur (lignes claires, une imputation sans ligne à
+ *    moitié, rien pour plusieurs imputations sans ligne). Les factures de l'ancien
+ *    chemin (produit cartésien) y restent jusqu'à la reconstruction : les mots qu'il
+ *    range sous TOUTES les imputations de l'émetteur (son en-tête) n'y sont pas lus
+ *    (`transverses` ; sans effet mesuré sur un global reconstruit, gardé pour un
+ *    global qui ne l'est pas encore).
  *    - mot PRÉSENT plus fréquent dans l'imputation que dans le fond : + ln(q / b)
  *      (« présents » ; un mot présent qui ne la concerne pas ne compte pas contre
  *      elle : il appartient à une autre ligne de la facture) ;
@@ -243,9 +247,9 @@ export interface ContexteFacture {
   possibles: string[]
   /**
    * Mots de la facture que le nuage GLOBAL range sous TOUTES les imputations déjà vues
-   * chez l'émetteur (au moins deux) : son en-tête, son pied de page. Le nuage global
-   * est un produit cartésien (chaque mot d'une facture va à chacune de ses
-   * imputations) : ces mots y disent « cet émetteur », jamais « cette imputation ».
+   * chez l'émetteur (au moins deux) : son en-tête, son pied de page. Tant que le
+   * global garde des factures de l'ancien chemin (produit cartésien, avant la
+   * reconstruction), ces mots y disent « cet émetteur », jamais « cette imputation ».
    * Pour eux, le repli global est coupé, seul le nuage de l'émetteur compte.
    */
   transverses: Set<string>

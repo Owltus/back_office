@@ -1,9 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 
 import {
+  appliquerAuPool,
   appliquerAuSavoir,
   oublierDesCodes,
-  oublierDuPool,
   oublierEmetteur,
 } from '#/lib/facturation/connaissance.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
@@ -13,7 +13,6 @@ import type { Issuer } from '#/lib/facturation/issuers.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
 import type { DocumentAppris } from '#/lib/facturation/nuagesEmetteur.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
-import { mergePools } from '#/lib/facturation/wordpool.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 
 /*
@@ -39,10 +38,11 @@ export function patcherApresTampon(
   entree: JournalEntry,
 ): void {
   const { doc, emetteur, display } = a
+  // Nuage global : mêmes apports que la base (lignes claires, facture à une
+  // imputation à moitié, rien pour plusieurs imputations sans ligne). Pas
+  // encore lu : rien posé (il serait faux, une seule facture dedans).
   qc.setQueryData<WordPool>(facturationKeys.clouds(), (old) =>
-    mergePools(old ?? { perCode: {} }, {
-      perCode: Object.fromEntries(doc.codes.map((c) => [c, doc.deltas])),
-    }),
+    old ? appliquerAuPool(old, doc, 1) : old,
   )
   if (emetteur) {
     qc.setQueryData<Issuer[]>(facturationKeys.issuers(), (old) => {
@@ -79,7 +79,7 @@ export function patcherApresOubli(
 ): void {
   const { doc, emetteur } = a
   qc.setQueryData<WordPool>(facturationKeys.clouds(), (old) =>
-    old ? oublierDuPool(old, doc.codes, doc.deltas) : old,
+    old ? appliquerAuPool(old, doc, -1) : old,
   )
   if (emetteur) {
     qc.setQueryData<Issuer[]>(facturationKeys.issuers(), (old) =>

@@ -312,9 +312,10 @@ function DocRow({
 }
 
 /**
- * Reconstruire l'apprentissage par fournisseur (gestion seule) : le serveur
- * recalcule les nuages de mots par émetteur et les refus depuis le journal
- * (factures à une imputation, lignes claires). Idempotent.
+ * Reconstruire l'apprentissage (gestion seule) : le serveur recalcule depuis le
+ * journal les nuages de mots par émetteur, les refus ET le nuage global (mêmes
+ * apports : factures à une imputation, lignes claires ; migration
+ * 20261209130000). Idempotent.
  */
 function ReconstructionEmetteurs({
   confirm,
@@ -328,12 +329,13 @@ function ReconstructionEmetteurs({
 
   async function lancer() {
     const ok = await confirm({
-      title: "Reconstruire l'apprentissage par fournisseur ?",
+      title: "Reconstruire l'apprentissage ?",
       description: (
         <>
-          Les mots appris par fournisseur sont recalculés depuis l'historique
-          des factures. Les factures à plusieurs imputations sans montant cliqué
-          ne sont pas utilisées.
+          Tous les mots appris sont recalculés depuis l'historique des factures,
+          par fournisseur et pour l'ensemble. Les factures à plusieurs
+          imputations sans montant cliqué ne sont pas utilisées, et les mots qui
+          ne viennent d'aucune facture de l'historique sont retirés.
         </>
       ),
       confirmLabel: 'Reconstruire',
@@ -344,14 +346,13 @@ function ReconstructionEmetteurs({
     setResume(null)
     try {
       setResume(await reconstruireEmetteurs())
-      // Le journal change (factures reprises) et les nuages par émetteur sont
-      // recalculés : leurs clés (`savoirEmetteur`, rangées sous
-      // `clouds()`, 'emetteur') sont relues, pas les nuages globaux.
+      // Le journal change (factures reprises) et TOUS les nuages sont
+      // recalculés (par émetteur et global) : tout `clouds()` est relu.
       void queryClient.invalidateQueries({
         queryKey: facturationKeys.journal(),
       })
       void queryClient.invalidateQueries({
-        queryKey: [...facturationKeys.clouds(), 'emetteur'],
+        queryKey: facturationKeys.clouds(),
       })
     } catch (err) {
       log.warn('facturation', err)
@@ -363,12 +364,9 @@ function ReconstructionEmetteurs({
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-foreground">
-        Apprentissage par fournisseur
-      </h2>
+      <h2 className="text-sm font-semibold text-foreground">Apprentissage</h2>
       <p className="-mt-1 text-xs text-muted-foreground">
-        Recalcule les mots appris par fournisseur depuis l'historique des
-        factures.
+        Recalcule tous les mots appris depuis l'historique des factures.
       </p>
       <Button
         type="button"
@@ -383,7 +381,7 @@ function ReconstructionEmetteurs({
         ) : (
           <RefreshCw className="size-4" />
         )}
-        Reconstruire l'apprentissage par fournisseur
+        Reconstruire l'apprentissage
       </Button>
       {resume && (
         <p className="px-1 text-xs text-muted-foreground tabular-nums">
@@ -392,7 +390,12 @@ function ReconstructionEmetteurs({
           {resume.facturesUtilisees > 1 ? 's' : ''}, {resume.facturesIgnorees}{' '}
           laissée
           {resume.facturesIgnorees > 1 ? 's' : ''} de côté,{' '}
-          {resume.lignesNuages} mot{resume.lignesNuages > 1 ? 's' : ''} appris.
+          {resume.lignesNuages} mot{resume.lignesNuages > 1 ? 's' : ''} appris
+          par fournisseur, {resume.lignesGlobal} pour l'ensemble
+          {resume.globalRetires > 0
+            ? ` (${resume.globalRetires} sans facture retiré${resume.globalRetires > 1 ? 's' : ''})`
+            : ''}
+          .
         </p>
       )}
       {erreur && (

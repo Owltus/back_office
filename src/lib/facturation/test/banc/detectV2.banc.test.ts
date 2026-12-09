@@ -70,10 +70,14 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
       // Cible : factures entièrement justes « nettement » au-dessus des 18 % de départ.
       expect(v2.entierementJustes / v2.factures).toBeGreaterThan(0.5)
       expect(v2.entierementJustes).toBeGreaterThan(ancien.entierementJustes)
-      // Cible : imputations en trop au moins divisées par deux (factures à une imputation).
+      // Cible : sur les factures à une imputation, pas plus d'imputations en trop
+      // que l'ancien moteur, et presque aucune (l'ancien en mettait 41 à 111 avec
+      // le nuage global cartésien ; propre depuis 20261209130000, il en met peu
+      // lui aussi : la comparaison « divisé par deux » n'a plus de sens).
       const enTropAncien = sous(res.Ancien, unePourOmbrelune).enTrop
       const enTropV2 = sous(res.v2, unePourOmbrelune).enTrop
-      expect(enTropV2 * 2).toBeLessThanOrEqual(enTropAncien)
+      expect(enTropV2).toBeLessThanOrEqual(Math.max(enTropAncien, 2))
+      expect(enTropV2).toBeLessThanOrEqual(3)
       // Pas de plafond à 3 : des factures à 4 imputations sont proposées entières.
       expect(Math.max(...res.v2.cas.map((c) => c.proposes.length))).toBe(4)
       // Pourcentage honnête : les propositions à 80 % et plus sont justes 8 fois sur 10.

@@ -3,11 +3,11 @@ import fc from 'fast-check'
 
 import { probaFor } from '#/components/facturation/confidence.ts'
 import {
+  appliquerAuPool,
   appliquerAuSavoir,
   connaissance,
   depuisV2,
   oublierDesCodes,
-  oublierDuPool,
   oublierEmetteur,
   savoirVide,
 } from '#/lib/facturation/connaissance.ts'
@@ -16,6 +16,7 @@ import type { DetectionV2, ScoreV2 } from '#/lib/facturation/detectV2.ts'
 import { bumpIssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import {
+  apportsGlobal,
   apprendreDocument,
   etatEmetteursVide,
 } from '#/lib/facturation/nuagesEmetteur.ts'
@@ -218,33 +219,83 @@ describe('patch optimiste par émetteur = règle de la base', () => {
     expect(appliquerAuSavoir(s, 'ombrelune', d, 1)).toBe(s)
   })
 
-  it('oublier une facture des nuages globaux défait son apprentissage', () => {
+  it('nuage global : apprendre puis oublier redonne le nuage de départ', () => {
     const pool = fc.dictionary(
       code,
       fc.dictionary(mot, fc.integer({ min: 1, max: 9 })),
     )
     fc.assert(
-      fc.property(
-        pool,
-        fc.uniqueArray(code, { maxLength: 3 }),
-        fc.dictionary(mot, fc.integer({ min: 1, max: 5 })),
-        (perCode, codes, deltas) => {
-          const depart: WordPool = { perCode }
-          const appris = mergePools(depart, {
-            perCode: Object.fromEntries(codes.map((c) => [c, deltas])),
-          })
-          const sansVides = (p: WordPool) =>
-            Object.fromEntries(
-              Object.entries(p.perCode).filter(
-                ([, c]) => Object.keys(c).length,
-              ),
-            )
-          expect(sansVides(oublierDuPool(appris, codes, deltas))).toEqual(
-            sansVides(depart),
+      fc.property(pool, docArb, (perCode, d) => {
+        const sansVides = (p: WordPool) =>
+          Object.fromEntries(
+            Object.entries(p.perCode).filter(([, c]) => Object.keys(c).length),
           )
-        },
-      ),
+        const depart: WordPool = { perCode }
+        const aller = appliquerAuPool(depart, d, 1)
+        expect(sansVides(appliquerAuPool(aller, d, -1))).toEqual(
+          sansVides(depart),
+        )
+      }),
     )
+  })
+
+  it('nuage global : patch = règle de la base (apports ajoutés, puis reconstruction)', () => {
+    fc.assert(
+      fc.property(fc.array(docArb, { maxLength: 6 }), (docs) => {
+        // Incrémental (tampons successifs) = somme des apports (reconstruction).
+        const incremental = docs.reduce<WordPool>(
+          (p, d) => appliquerAuPool(p, d, 1),
+          { perCode: {} },
+        )
+        const somme = docs.reduce<WordPool>(
+          (p, d) => mergePools(p, { perCode: apportsGlobal(d) }),
+          { perCode: {} },
+        )
+        expect(incremental).toEqual(somme)
+      }),
+    )
+  })
+
+  it('nuage global : à la ligne comme par émetteur, ancien chemin cartésien', () => {
+    const base = {
+      emetteur: null,
+      deltas: { bravolin: 3, castiron: 1 },
+      refus: [],
+      montants: null,
+    }
+    const vide: WordPool = { perCode: {} }
+    // Plusieurs imputations sans ligne claire : aucun mot.
+    expect(
+      appliquerAuPool(vide, { ...base, codes: ['A', 'B'], lignes: [] }, 1),
+    ).toEqual(vide)
+    // Une imputation sans ligne : la facture à moitié, même sans émetteur.
+    expect(
+      appliquerAuPool(vide, { ...base, codes: ['A'], lignes: [] }, 1),
+    ).toEqual({ perCode: { A: { bravolin: 2, castiron: 1 } } })
+    // Lignes claires : chaque ligne à son imputation seulement.
+    expect(
+      appliquerAuPool(
+        vide,
+        {
+          ...base,
+          codes: ['A', 'B'],
+          lignes: [
+            { code: 'A', montant: 1, mots: { fendrape: 2 }, claire: true },
+            { code: 'B', montant: 1, mots: { molquin: 1 }, claire: false },
+          ],
+        },
+        1,
+      ),
+    ).toEqual({ perCode: { A: { fendrape: 2 } } })
+    // Ancien chemin (`lignes` nul) : produit cartésien, comme il a été appris.
+    expect(
+      appliquerAuPool(vide, { ...base, codes: ['A', 'B'], lignes: null }, 1),
+    ).toEqual({
+      perCode: {
+        A: { bravolin: 3, castiron: 1 },
+        B: { bravolin: 3, castiron: 1 },
+      },
+    })
   })
 
   it('émetteur → codes et dictionnaire : oublier défait le tampon', () => {

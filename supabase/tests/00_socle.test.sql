@@ -138,7 +138,8 @@ select is(
                             'pdj_arrondi2','pdj_prix_au',
                             -- apports d'une facture aux nuages par émetteur (2026-12-09) : aides
                             -- de learn_document_v2 / forget / reconstruire, jamais exposées comme RPC
-                            'facturation_apports_emetteur','facturation_refus_apports')
+                            'facturation_apports_emetteur','facturation_refus_apports',
+                            'facturation_apports_global','facturation_learn_journal')
       and not exists (select 1 from pg_proc p
                        where p.pronamespace = 'public'::regnamespace and p.proname = q.proname
                          and not p.prosecdef

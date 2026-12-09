@@ -13,7 +13,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(18);
 
 -- ------------------------------------------------------------ comptes ------
 set local session_replication_role = replica;
@@ -111,9 +111,11 @@ end $$;
 
 -- ------------------------------------------------ journal de départ ---------
 -- R1 : ancien chemin, UN code, émetteur valide → reprise (lignes = []).
--- R2 : ancien chemin, DEUX codes → mélangée, jamais utilisée.
+-- R2 : ancien chemin, DEUX codes → reprise aussi (20261209130000), n'apporte
+--      aucun mot (mélangée).
 -- R3 : v2, deux codes, une ligne claire par code A et un refus C.
--- R4 : ancien chemin, UN code, émetteur trop court → ignorée.
+-- R4 : ancien chemin, UN code, émetteur trop court → reprise, ne nourrit que
+--      le nuage global (l'émetteur ne compte pas pour lui).
 select is(pg_temp.faire('a7000000-0000-4000-8000-000000000001', $$select public.facturation_learn_document('recons-r1-00000000000000', 'siren:recons111', 'Recons 111',
     array['RECONS_A'], '{"pain":3,"eau":1}'::jsonb, '{}'::jsonb, 'native')$$), 'ok', 'R1 appris');
 select is(pg_temp.faire('a7000000-0000-4000-8000-000000000001', $$select public.facturation_learn_document('recons-r2-00000000000000', 'siren:recons111', 'Recons 111',
@@ -148,15 +150,25 @@ select is(pg_temp.apres('a7000000-0000-4000-8000-000000000001',
      (select string_agg(format('%s:%s', right(hash, 17), coalesce(lignes::text, 'null')), ',' order by hash)
         from public.facturation_learned_docs where hash like 'recons-r_-%' and hash <> 'recons-r3-00000000000000'))$$),
   'RECONS_A/eau=1,RECONS_A/farine=2,RECONS_A/pain=2 ; siren:recons111/RECONS_C=1 ; '
-  || 'r1-00000000000000:[],r2-00000000000000:null,r4-00000000000000:null',
+  || 'r1-00000000000000:[],r2-00000000000000:[],r4-00000000000000:[]',
   'reconstruire : une facture à un code à moitié, les lignes claires, le refus ; ni mélangée, ni émetteur court, ni reste périmé');
+
+-- Nuage global (20261209130000) : mêmes apports, émetteur court compris
+-- (R4 : pain 1), jamais la facture mélangée R2 ni le mot flou « sel » de R3.
+select is(pg_temp.apres('a7000000-0000-4000-8000-000000000001',
+  array['select public.facturation_reconstruire_emetteurs()'],
+  $$select string_agg(format('%s/%s=%s', code, token, count), ',' order by code, token)
+      from public.facturation_wordpool where code like 'RECONS\_%'$$),
+  'RECONS_A/eau=1,RECONS_A/farine=2,RECONS_A/pain=3',
+  'reconstruire : nuage global = apports des factures (mélangée exclue, émetteur court inclus)');
 
 select is(pg_temp.apres('a7000000-0000-4000-8000-000000000001',
   array['select public.facturation_reconstruire_emetteurs()'],
   $$select string_agg(k, ',' order by k)
       from jsonb_object_keys(public.facturation_reconstruire_emetteurs()) k$$, true),
-  'factures_ignorees,factures_reprises,factures_utilisees,lignes_nuages,lignes_refus',
-  'résumé : factures utilisées, ignorées, reprises et lignes écrites');
+  'factures_ignorees,factures_reprises,factures_utilisees,global_compte_apres,global_compte_avant,'
+  || 'global_retires,lignes_global,lignes_nuages,lignes_refus',
+  'résumé : factures utilisées, ignorées, reprises, lignes écrites et nuage global');
 
 select is(pg_temp.apres('a7000000-0000-4000-8000-000000000001',
   array['select public.facturation_reconstruire_emetteurs()'],

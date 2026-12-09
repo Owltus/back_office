@@ -731,24 +731,32 @@ export async function regrouperEmetteurs(
   if (error) throw error
 }
 
-/** Résumé d'une reconstruction des nuages par émetteur. */
+/** Résumé d'une reconstruction des nuages (par émetteur et global). */
 export interface ResumeReconstruction {
-  /** Factures du journal qui alimentent les nuages par émetteur. */
+  /** Factures du journal qui apportent au moins un mot. */
   facturesUtilisees: number
-  /** Factures laissées de côté (plusieurs imputations sans lignes, émetteur absent). */
+  /** Factures laissées de côté (plusieurs imputations sans lignes, aucun mot). */
   facturesIgnorees: number
-  /** Factures à une imputation de l'ancien chemin reprises par cette reconstruction. */
+  /** Factures de l'ancien chemin reprises par cette reconstruction. */
   facturesReprises: number
   /** Lignes (émetteur, imputation, mot) écrites. */
   lignesNuages: number
   /** Lignes (émetteur, imputation) de refus écrites. */
   lignesRefus: number
+  /** Lignes (imputation, mot) du nuage global écrites. */
+  lignesGlobal: number
+  /** Couples (imputation, mot) du global sans facture au journal, retirés. */
+  globalRetires: number
+  /** Somme des comptes du nuage global avant la reconstruction. */
+  globalCompteAvant: number
+  /** Somme des comptes du nuage global après la reconstruction. */
+  globalCompteApres: number
 }
 
 /**
- * Reconstruit les nuages de mots PAR ÉMETTEUR et les refus depuis le journal
- * (gestion seule, idempotent) : factures à une imputation et lignes claires,
- * jamais une facture à plusieurs imputations sans lignes.
+ * Reconstruit les nuages de mots PAR ÉMETTEUR, les refus et le nuage GLOBAL
+ * depuis le journal (gestion seule, idempotent) : factures à une imputation et
+ * lignes claires, jamais une facture à plusieurs imputations sans lignes.
  */
 export async function reconstruireEmetteurs(): Promise<ResumeReconstruction> {
   const { data, error } = await supabase.rpc(
@@ -766,6 +774,10 @@ export async function reconstruireEmetteurs(): Promise<ResumeReconstruction> {
     facturesReprises: n('factures_reprises'),
     lignesNuages: n('lignes_nuages'),
     lignesRefus: n('lignes_refus'),
+    lignesGlobal: n('lignes_global'),
+    globalRetires: n('global_retires'),
+    globalCompteAvant: n('global_compte_avant'),
+    globalCompteApres: n('global_compte_apres'),
   }
 }
 

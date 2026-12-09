@@ -65,7 +65,8 @@ with checks(ordre, controle, ok) as (
                                'affiche_peut_etre_auteur', -- aide du trigger de l'Affichage (2026-11-16)
                                'jour_hotelier', -- jour hôtelier des policies PDJ et Rapprochement (2026-11-18)
                                'pdj_arrondi2','pdj_prix_au', -- aides SQL des repères PDJ (2026-11-30), jamais exposées comme RPC
-                               'facturation_apports_emetteur','facturation_refus_apports') -- apports d'une facture aux nuages par émetteur (2026-12-09), aides des RPC facturation
+                               'facturation_apports_emetteur','facturation_refus_apports', -- apports d'une facture aux nuages par émetteur (2026-12-09), aides des RPC facturation
+                               'facturation_apports_global','facturation_learn_journal') -- nuage global et cœur commun des apprentissages (2026-12-09)
          and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                          where n.nspname = 'public' and p.proname = q.proname and not p.prosecdef
                            and pg_get_function_identity_arguments(p.oid) = pg_get_function_identity_arguments(q.oid)

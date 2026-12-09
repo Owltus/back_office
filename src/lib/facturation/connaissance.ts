@@ -7,6 +7,7 @@ import type {
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import {
+  apportsGlobal,
   apprendreDocument,
   emetteurValide,
   oublierDocument,
@@ -34,7 +35,8 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *    `Detection` que l'écran affiche (`probaFor`, `scores`) ; indices de la
  *    facture, fournisseur et guidage par famille viennent de l'ancienne détection.
  * 4. PATCH OPTIMISTE (`appliquerAuSavoir`) : la règle de la base
- *    (`apprendreDocument` / `oublierDocument`) restreinte à un émetteur.
+ *    (`apprendreDocument` / `oublierDocument`) restreinte à un émetteur ;
+ *    `appliquerAuPool` : la même règle pour le nuage global (`apportsGlobal`).
  */
 
 /** Ce que l'apprentissage à la ligne sait d'UN émetteur (miroir de la base). */
@@ -163,24 +165,31 @@ export function appliquerAuSavoir(
   }
 }
 
-/** Nuages globaux après l'oubli d'une facture (miroir de `learned_docs_forget`, 1). */
-export function oublierDuPool(
+/**
+ * Nuage global après un tampon (`signe` 1) ou son annulation (`signe` -1) :
+ * miroir de `facturation_learn_document_v2` / `learned_docs_forget` (nuage
+ * global), par la MÊME définition des apports que la base (`apportsGlobal`).
+ * Un compte qui tombe à 0 disparaît, une imputation sans mot aussi (aucune
+ * ligne en base), si bien qu'apprendre puis oublier redonne le nuage de départ.
+ */
+export function appliquerAuPool(
   pool: WordPool,
-  codes: string[],
-  deltas: Record<string, number>,
+  doc: DocumentAppris,
+  signe: 1 | -1,
 ): WordPool {
   const perCode: WordPool['perCode'] = {}
   for (const [c, cellule] of Object.entries(pool.perCode))
     perCode[c] = { ...cellule }
-  for (const c of new Set(codes)) {
-    if (!Object.hasOwn(perCode, c)) continue
-    const cellule = perCode[c]
-    for (const [t, n] of Object.entries(deltas)) {
-      if (!(t in cellule)) continue
-      const reste = Math.max(0, cellule[t] - n)
+  for (const [code, mots] of Object.entries(apportsGlobal(doc))) {
+    if (signe === -1 && !Object.hasOwn(perCode, code)) continue
+    const cellule = (perCode[code] ??= {})
+    for (const [t, n] of Object.entries(mots)) {
+      if (signe === -1 && !(t in cellule)) continue
+      const reste = Math.max(0, (cellule[t] ?? 0) + signe * n)
       if (reste > 0) cellule[t] = reste
       else delete cellule[t]
     }
+    if (Object.keys(cellule).length === 0) delete perCode[code]
   }
   return { perCode }
 }

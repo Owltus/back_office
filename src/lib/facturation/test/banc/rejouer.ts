@@ -14,10 +14,12 @@ import {
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 import type { CasMesure } from '#/lib/facturation/test/banc/mesures.ts'
 import {
+  apportsGlobal,
   apprendreDocument,
   etatEmetteursVide,
 } from '#/lib/facturation/nuagesEmetteur.ts'
 import type {
+  DocumentAppris,
   EtatEmetteurs,
   LigneNuage,
 } from '#/lib/facturation/nuagesEmetteur.ts'
@@ -30,9 +32,11 @@ import { depuisV2 } from '#/lib/facturation/connaissance.ts'
  *
  * Pour chaque facture, dans l'ordre des dates : le moteur ne connaît QUE les factures
  * d'avant (apprises en mémoire), propose ses imputations, puis la facture est apprise
- * avec la MÊME règle que la base aujourd'hui (`private.facturation_learn_document`) :
- *  - nuages : le sac de mots de la facture ajouté au nuage de CHAQUE code retenu
- *    (produit cartésien codes × mots, `facturation_wordpool_learn`) ;
+ * avec la MÊME règle que la base aujourd'hui (`private.facturation_learn_document_v2`) :
+ *  - nuage global : les apports de la facture (`apportsGlobal`, migration
+ *    20261209130000) : lignes claires vers leur code, une imputation sans ligne à
+ *    moitié, rien pour plusieurs imputations sans ligne ; produit cartésien pour
+ *    une facture de l'ancien chemin (`ancienChemin`) ;
  *  - émetteur : +1 par code retenu (`facturation_issuer_codes_learn`), seulement si la
  *    clé d'émetteur fait au moins 4 caractères (même garde que la base).
  * Non reproduit (sans effet sur la mesure ou volontairement hors banc) : l'élagage
@@ -144,21 +148,22 @@ export function apprendre(
   const codes = [...new Set(f.codes)]
   if (codes.length === 0) return etat
   const mots = motsDe(f)
-  const pool = mergePools(etat.pool, {
-    perCode: Object.fromEntries(codes.map((c) => [c, mots])),
-  })
-  const issuerCodes =
-    f.emetteur && f.emetteur.length >= EMETTEUR_MIN
-      ? bumpIssuerCodes(etat.issuerCodes, f.emetteur, codes)
-      : etat.issuerCodes
-  const emetteurs = apprendreDocument(etat.emetteurs, {
+  const doc: DocumentAppris = {
     emetteur: f.emetteur,
     codes,
     deltas: mots,
     lignes: f.ancienChemin ? null : (f.lignes ?? []),
     refus,
     montants: f.montants ?? null,
-  })
+  }
+  // Nuage global : mêmes apports que par émetteur (`apportsGlobal`, miroir de
+  // `private.facturation_apports_global`) ; produit cartésien pour l'ancien chemin.
+  const pool = mergePools(etat.pool, { perCode: apportsGlobal(doc) })
+  const issuerCodes =
+    f.emetteur && f.emetteur.length >= EMETTEUR_MIN
+      ? bumpIssuerCodes(etat.issuerCodes, f.emetteur, codes)
+      : etat.issuerCodes
+  const emetteurs = apprendreDocument(etat.emetteurs, doc)
   const facturesCode = { ...etat.facturesCode }
   for (const c of codes) facturesCode[c] = (facturesCode[c] ?? 0) + 1
   return {

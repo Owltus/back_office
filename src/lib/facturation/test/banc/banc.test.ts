@@ -129,14 +129,11 @@ describe('rejeu', () => {
     expect(vus).toEqual([0, 1])
     // Ordre des dates : la facture du 01/01 passe d'abord.
     expect(r.details[0].facture.codes).toEqual(['A'])
-    // Produit cartésien : les mots de la facture A+B vont dans A ET dans B.
-    expect(r.etatFinal.pool.perCode.B).toEqual({ bravolin: 1, castiron: 1 })
-    expect(r.etatFinal.pool.perCode.A).toEqual({
-      bravolin: 1,
-      castiron: 1,
-      fendrape: 1,
-      molquin: 1,
-    })
+    // Nuage global (20261209130000) : la facture A+B sans ligne claire n'apporte
+    // aucun mot ; la facture à une imputation apporte ses mots à moitié (arrondi
+    // au-dessus).
+    expect(r.etatFinal.pool.perCode.B).toBeUndefined()
+    expect(r.etatFinal.pool.perCode.A).toEqual({ fendrape: 1, molquin: 1 })
     expect(r.etatFinal.issuerCodes.perIssuer.ombrelune).toEqual({ A: 2, B: 1 })
   })
 

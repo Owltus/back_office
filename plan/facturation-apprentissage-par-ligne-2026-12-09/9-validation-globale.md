@@ -154,3 +154,5 @@ pourcentage hors [0, 1], 0 valeur non finie. Temps : ~10 ms par facture sur un
   vus 0 ou 1 fois avec une imputation que rien n'annonce. Rien proposé plutôt
   qu'une devinette est un CHOIX (M1, M2) : moins de bonnes réponses gratuites,
   presque plus de mauvaises.
+
+> Suite : le nuage global suit désormais la même définition que les nuages par émetteur, voir `10-nuage-global.md`.
