@@ -7,14 +7,6 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  * terminée (`isPending`), on ne sait pas si la base est vide : on ne le dit pas.
  */
 
-/** Le bandeau « Base d'apprentissage vide » ne s'affiche qu'une fois le pool lu. */
-export function afficherBaseVide(
-  niveau: 'vide' | 'faible' | 'ok',
-  poolEnAttente: boolean,
-): boolean {
-  return !poolEnAttente && niveau === 'vide'
-}
-
 /** La prévisualisation graphique n'est active qu'avec des données apprises lues. */
 export function galaxieDisponible(
   pool: WordPool,

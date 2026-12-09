@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  afficherBaseVide,
   depotBloqueParJournal,
   galaxieDisponible,
 } from '#/lib/facturation/chargement.ts'
-
-describe('afficherBaseVide', () => {
-  it('ne dit « base vide » qu une fois le pool lu', () => {
-    expect(afficherBaseVide('vide', false)).toBe(true)
-  })
-
-  it('ne dit rien pendant le chargement du pool (pool absent ≠ base vide)', () => {
-    expect(afficherBaseVide('vide', true)).toBe(false)
-  })
-
-  it('ne concerne que le niveau vide', () => {
-    expect(afficherBaseVide('faible', false)).toBe(false)
-    expect(afficherBaseVide('ok', false)).toBe(false)
-  })
-})
 
 describe('galaxieDisponible', () => {
   const rempli = { perCode: { CODE: { mot: 2 } } }

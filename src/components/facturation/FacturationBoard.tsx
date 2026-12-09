@@ -32,7 +32,6 @@ import { BudgetLinesManager } from '#/components/facturation/BudgetLinesManager.
 import { InvoiceNotices } from '#/components/facturation/InvoiceNotices.tsx'
 import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
-import { afficherBaseVide } from '#/lib/facturation/chargement.ts'
 import { fetchHashesConnus } from '#/lib/facturation/cloudService.ts'
 import {
   LECTURES_ATELIER,
@@ -654,12 +653,6 @@ export function FacturationBoard() {
           {/* Conteneur TRANSPARENT : l'imputation apporte ses PROPRES cards (émetteur+imputations,
               commentaire+dates+tampon) — pas de card externe, sinon card-dans-card (double marge). */}
           <aside className="flex min-h-0 flex-1 flex-col gap-3">
-            {afficherBaseVide(model.level, chargement.pool) && (
-              <p className="rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-                Base d’apprentissage vide — les suggestions ne sont pas encore
-                fiables. Tamponnez quelques factures pour l’alimenter.
-              </p>
-            )}
             {selected ? (
               <InvoicePanel
                 key={selected.id}
