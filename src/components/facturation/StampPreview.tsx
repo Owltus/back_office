@@ -632,11 +632,6 @@ export function StampPreview({
                       display: 'flex',
                       gap: 6 * ss * scale,
                     }),
-                    // Surlignage de l'imputation (aperçu seulement, jamais imprimé).
-                    ...(line.code &&
-                      zones && {
-                        backgroundColor: teinte(zones.couleur(line.code), 0.6),
-                      }),
                   }}
                 >
                   {line.right || line.col2 ? (
@@ -677,7 +672,24 @@ export function StampPreview({
                         </span>
                       )}
                       {line.right && (
-                        <span style={{ flexShrink: 0 }}>{line.right}</span>
+                        <span
+                          style={{
+                            flexShrink: 0,
+                            // Seul le montant porte la couleur de l'imputation,
+                            // comme dans le PDF tamponné.
+                            ...(line.code &&
+                              zones && {
+                                backgroundColor: teinte(
+                                  zones.couleur(line.code),
+                                  0.6,
+                                ),
+                                padding: `0 ${2 * ss * scale}px`,
+                                margin: `0 ${-2 * ss * scale}px`,
+                              }),
+                          }}
+                        >
+                          {line.right}
+                        </span>
                       )}
                     </>
                   ) : (

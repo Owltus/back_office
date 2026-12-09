@@ -284,22 +284,22 @@ export async function buildStampedPdf(
     const f = line.bold ? bold : font
     const size = line.size * s
     if (i > 0) top -= STAMP_LINE_GAP * s
-    // Ligne d'une imputation surlignée de sa couleur (sous le texte).
+    const baseline = top - (0.8 + (STAMP_LINE_H - 1) / 2) * size
+    // Montant calé à droite : il est toujours entier, le texte de gauche cède la place.
+    const droite = line.right ? toWinAnsi(line.right) : ''
+    const largeurDroite = droite ? f.widthOfTextAtSize(droite, size) : 0
+    // Seul le MONTANT d'une imputation est surligné de sa couleur (sous le texte).
     const fond = line.code ? data.couleurs?.[line.code] : undefined
-    if (fond)
+    if (fond && droite)
       page.drawRectangle({
-        x: x + STAMP_PAD * s - 2 * s,
+        x: x + STAMP_PAD * s + innerW - largeurDroite - 2 * s,
         y: top - size * STAMP_LINE_H,
-        width: innerW + 4 * s,
+        width: largeurDroite + 4 * s,
         height: size * STAMP_LINE_H,
         color: couleurRgb(fond),
         opacity: 0.6,
         blendMode: BlendMode.Multiply,
       })
-    const baseline = top - (0.8 + (STAMP_LINE_H - 1) / 2) * size
-    // Montant calé à droite : il est toujours entier, le texte de gauche cède la place.
-    const droite = line.right ? toWinAnsi(line.right) : ''
-    const largeurDroite = droite ? f.widthOfTextAtSize(droite, size) : 0
     if (droite)
       page.drawText(droite, {
         x: x + STAMP_PAD * s + innerW - largeurDroite,
