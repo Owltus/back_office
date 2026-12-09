@@ -23,6 +23,7 @@ import type {
 } from '#/lib/facturation/nuagesEmetteur.ts'
 import { detectV2, REGLAGES_V2 } from '#/lib/facturation/detectV2.ts'
 import type { ReglagesV2 } from '#/lib/facturation/detectV2.ts'
+import { detecterCombine } from '#/lib/facturation/connaissance.ts'
 
 /*
  * Banc de mesure — REJEU « une facture à la fois » (pur, en mémoire, rien n'est écrit).
@@ -63,6 +64,11 @@ export interface FactureBanc {
   montants?: Record<string, number>
   /** Montants lisibles dans le PDF (appoint « montant habituel » du moteur v2). */
   montantsLus?: number[]
+  /**
+   * Facture apprise par l'ANCIEN chemin (`facturation_learn_document`, journal
+   * `lignes` nul) : rien par émetteur, comme les factures tamponnées avant la bascule.
+   */
+  ancienChemin?: boolean
 }
 
 export interface EtatAppris {
@@ -149,7 +155,7 @@ export function apprendre(
     emetteur: f.emetteur,
     codes,
     deltas: mots,
-    lignes: f.lignes ?? [],
+    lignes: f.ancienChemin ? null : (f.lignes ?? []),
     refus,
     montants: f.montants ?? null,
   })
@@ -266,6 +272,38 @@ export function moteurV2Avec(r: ReglagesV2 = REGLAGES_V2): Moteur {
 }
 
 export const moteurV2: Moteur = moteurV2Avec()
+
+/**
+ * Moteur COMBINÉ, tel que l'écran l'appelle (étape 8) : `detectV2`, repli sur
+ * l'ancien moteur par `detecterCombine` (même adaptateur que `FacturationBoard`).
+ * Le pourcentage d'un code proposé est celui que l'écran affiche (`scores`).
+ */
+export const moteurCombine: Moteur = (f, etat) => {
+  const pool = mergePools(seedPool(), etat.pool)
+  const texte = texteDe(f)
+  const ancienne = detect(
+    texte,
+    undefined,
+    pool,
+    indiceEmetteurAncien(f.emetteur, etat.issuerCodes),
+  )
+  const v2 = detectV2(
+    { texte, emetteur: f.emetteur, montants: f.montantsLus },
+    {
+      emetteurs: etat.emetteurs,
+      global: { pool, facturesCode: etat.facturesCode, factures: etat.vues },
+    },
+  )
+  const d = detecterCombine(
+    ancienne,
+    v2,
+    etat.emetteurs.factures[f.emetteur ?? ''] ?? 0,
+  )
+  const probas: Record<string, number> = {}
+  for (const code of d.codes)
+    probas[code] = d.scores?.find((s) => s.code === code)?.proba ?? d.confidence
+  return { codes: d.codes, probas }
+}
 
 /** Mutation grossière : propose tous les codes déjà vus, à 100 %. */
 export const moteurToutProposer: Moteur = (_f, etat) => {

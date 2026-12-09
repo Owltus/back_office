@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
   CheckCircle2,
   Eraser,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Sparkles,
 } from 'lucide-react'
@@ -24,6 +26,11 @@ import { useFacturationCuration } from '#/components/facturation/useFacturationC
 import { reviewQueue, type Anomaly } from '#/lib/facturation/anomalies.ts'
 import { computeStats, rankWords } from '#/lib/facturation/wordpool.ts'
 import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
+import { useAuth } from '#/components/auth/AuthContext.tsx'
+import { reconstruireEmetteurs } from '#/lib/facturation/cloudService.ts'
+import type { ResumeReconstruction } from '#/lib/facturation/cloudService.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
+import { log } from '#/lib/log.ts'
 
 /*
  * Modal « Contrôle des imputations » : curation du modèle appris, calculée À LA VOLÉE depuis
@@ -304,6 +311,99 @@ function DocRow({
   )
 }
 
+/**
+ * Reconstruire l'apprentissage par fournisseur (gestion seule) : le serveur
+ * recalcule les nuages de mots par émetteur et les refus depuis le journal
+ * (factures à une imputation, lignes claires). Idempotent.
+ */
+function ReconstructionEmetteurs({
+  confirm,
+}: {
+  confirm: ReturnType<typeof useConfirm>['confirm']
+}) {
+  const queryClient = useQueryClient()
+  const [enCours, setEnCours] = useState(false)
+  const [resume, setResume] = useState<ResumeReconstruction | null>(null)
+  const [erreur, setErreur] = useState(false)
+
+  async function lancer() {
+    const ok = await confirm({
+      title: "Reconstruire l'apprentissage par fournisseur ?",
+      description: (
+        <>
+          Les mots appris par fournisseur sont recalculés depuis l'historique
+          des factures. Les factures à plusieurs imputations sans montant cliqué
+          ne sont pas utilisées.
+        </>
+      ),
+      confirmLabel: 'Reconstruire',
+    })
+    if (!ok) return
+    setEnCours(true)
+    setErreur(false)
+    setResume(null)
+    try {
+      setResume(await reconstruireEmetteurs())
+      // Le journal change (factures reprises) et les nuages par émetteur sont
+      // recalculés : leurs clés (`savoirEmetteur`, rangées sous
+      // `clouds()`, 'emetteur') sont relues, pas les nuages globaux.
+      void queryClient.invalidateQueries({
+        queryKey: facturationKeys.journal(),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: [...facturationKeys.clouds(), 'emetteur'],
+      })
+    } catch (err) {
+      log.warn('facturation', err)
+      setErreur(true)
+    } finally {
+      setEnCours(false)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-semibold text-foreground">
+        Apprentissage par fournisseur
+      </h2>
+      <p className="-mt-1 text-xs text-muted-foreground">
+        Recalcule les mots appris par fournisseur depuis l'historique des
+        factures.
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-fit"
+        disabled={enCours}
+        onClick={() => void lancer()}
+      >
+        {enCours ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <RefreshCw className="size-4" />
+        )}
+        Reconstruire l'apprentissage par fournisseur
+      </Button>
+      {resume && (
+        <p className="px-1 text-xs text-muted-foreground tabular-nums">
+          {resume.facturesUtilisees} facture
+          {resume.facturesUtilisees > 1 ? 's' : ''} utilisée
+          {resume.facturesUtilisees > 1 ? 's' : ''}, {resume.facturesIgnorees}{' '}
+          laissée
+          {resume.facturesIgnorees > 1 ? 's' : ''} de côté,{' '}
+          {resume.lignesNuages} mot{resume.lignesNuages > 1 ? 's' : ''} appris.
+        </p>
+      )}
+      {erreur && (
+        <p className="px-1 text-[11px] text-destructive">
+          Reconstruction impossible (droits ou base indisponibles).
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function RevueDialog({
   open,
   onOpenChange,
@@ -357,6 +457,8 @@ export function RevueDialog({
     unlearnDocByHash,
   } = useFacturationCuration()
   const { confirm, confirmDialog } = useConfirm()
+  const { can } = useAuth()
+  const canManage = can('facturation', 'gestion')
 
   const hasIssuer = issuerKey.length > 0
 
@@ -895,6 +997,9 @@ export function RevueDialog({
                 </section>
               )}
             </>
+          )}
+          {canManage && !enChargement && (
+            <ReconstructionEmetteurs confirm={confirm} />
           )}
         </div>
         {confirmDialog}

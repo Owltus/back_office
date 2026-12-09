@@ -25,6 +25,11 @@ vi.mock('#/lib/facturation/cloudService.ts', () => ({
   fetchJournal: vi.fn(async () => ({ entries: [] })),
   fetchBudgetLines: vi.fn(async () => []),
   fetchComptes: vi.fn(async () => []),
+  fetchSavoirEmetteur: vi.fn(async (e: string) => ({
+    nuages: { A: { [e]: 1 } },
+    refus: {},
+    montants: {},
+  })),
 }))
 
 afterEach(() => {
@@ -79,5 +84,42 @@ describe('useFacturationModel — lectures à la demande', () => {
     const { result } = monter({ actif: true, lire: ['journal', 'issuers'] })
     await waitFor(() => expect(result.current.chargement.journal).toBe(false))
     expect(cloud.fetchJournal).toHaveBeenCalledTimes(1)
+  })
+
+  it('le savoir par émetteur : aucun par défaut, puis une lecture par émetteur demandé', async () => {
+    const sans = monter({ lire: LECTURES_ATELIER })
+    await waitFor(() => expect(sans.result.current.chargement.pool).toBe(false))
+    expect(cloud.fetchSavoirEmetteur).not.toHaveBeenCalled()
+    expect(sans.result.current.savoirs).toEqual({})
+    expect(sans.result.current.chargement.savoirs).toBe(false)
+
+    const { result } = monter({
+      lire: [],
+      emetteurs: ['quintavelle', 'ombrelune', 'quintavelle', ''],
+    })
+    await waitFor(() => expect(result.current.chargement.savoirs).toBe(false))
+    expect(cloud.fetchSavoirEmetteur).toHaveBeenCalledTimes(2)
+    expect(Object.keys(result.current.savoirs).sort()).toEqual([
+      'ombrelune',
+      'quintavelle',
+    ])
+    expect(result.current.savoirs.ombrelune.nuages).toEqual({
+      A: { ombrelune: 1 },
+    })
+  })
+
+  it('le savoir garde la même identité d un rendu à l autre (pas de re-détection en boucle)', async () => {
+    const { result, rerender } = monter({ lire: [], emetteurs: ['ombrelune'] })
+    await waitFor(() => expect(result.current.chargement.savoirs).toBe(false))
+    const avant = result.current.savoirs
+    rerender()
+    rerender()
+    expect(result.current.savoirs).toBe(avant)
+  })
+
+  it('un dialogue fermé ne lit aucun savoir', async () => {
+    monter({ actif: false, emetteurs: ['ombrelune'] })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(cloud.fetchSavoirEmetteur).not.toHaveBeenCalled()
   })
 })

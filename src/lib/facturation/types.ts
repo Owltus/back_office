@@ -6,6 +6,10 @@
  * navigateur. Seule donnée serveur : les nuages de mots d'imputation, agrégés
  * (compteurs de tokens) dans Supabase — ni PDF ni texte de facture n'y sont stockés.
  */
+import type {
+  DocumentAppris,
+  LigneNuage,
+} from '#/lib/facturation/nuagesEmetteur.ts'
 import type { Boite, LignePdf } from '#/lib/facturation/lignes.ts'
 import type {
   Surlignage,
@@ -97,6 +101,8 @@ export interface JournalEntry {
   learnedAt: string // ISO date (record.processedDate)
   nomFichier?: string | null // nom du PDF tamponné (depuis le 2026-12-07), sinon absent
   montants?: Record<string, number> // montant HT par code (depuis le 2026-12-08), sinon absent
+  lignes?: LigneNuage[] | null // lignes apprises à la ligne (depuis le 2026-12-09), null = ancien chemin
+  refus?: string[] // imputations proposées puis retirées (depuis le 2026-12-09)
 }
 
 /** Résultat brut de la lecture d'un PDF. */
@@ -229,6 +235,12 @@ export interface InvoiceRecord {
   learnedIssuer?: string | null
   /** Refus figés au tampon, à côté de `learnedCodes`. */
   learnedRefus?: string[]
+  /** Ce que le tampon a envoyé à `learn_document_v2` (lignes, refus, montants),
+   *  pour défaire les patchs optimistes à l'identique à l'annulation. */
+  learnedDoc?: DocumentAppris
+  /** Clé de l'émetteur reconnu dans le texte à la détection (null : aucun). Sert à
+   *  lire le savoir des seuls émetteurs des factures ouvertes. */
+  emetteurDetecte?: string | null
   /** Vrai dès que l'utilisateur a modifié l'imputation/émetteur/date à la main — la
    *  re-détection en séance ne doit alors plus écraser ses choix. */
   userEdited?: boolean

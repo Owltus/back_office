@@ -39,24 +39,18 @@ import {
 import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
-  deleteLearnedDoc,
-  learnInvoiceDocument,
-  chiffrerLearnedDoc,
+  forgetLearnedDoc,
+  learnInvoiceDocumentV2,
   nommerLearnedDoc,
-  unlearnClouds,
-  unlearnIssuer,
-  unlearnIssuerCodes,
 } from '#/lib/facturation/cloudService.ts'
 import { log } from '#/lib/log.ts'
+import { countTokens } from '#/lib/facturation/wordpool.ts'
+import { lignesApprises } from '#/lib/facturation/designations.ts'
+import type { DocumentAppris } from '#/lib/facturation/nuagesEmetteur.ts'
 import {
-  mergeIssuerCodes,
-  type IssuerCodes,
-} from '#/lib/facturation/issuerCodes.ts'
-import {
-  countTokens,
-  mergePools,
-  type WordPool,
-} from '#/lib/facturation/wordpool.ts'
+  patcherApresOubli,
+  patcherApresTampon,
+} from '#/components/facturation/apprentissageCaches.ts'
 import { cleEmetteur, type Issuer } from '#/lib/facturation/issuers.ts'
 import {
   emetteurNouveau,
@@ -529,12 +523,28 @@ export function InvoicePanel({
           ? cleEmetteur(record.supplierName, record.siren, issuers)
           : ''
         const display = learnSupplier ? record.supplierName.trim() : ''
+        // Lignes (montant cliqué et sa désignation), refus et montants HT : appris à
+        // la ligne, dans la MÊME transaction que l'ancien apprentissage (étape 8).
+        const lignes = lignesApprises(record)
+        const learnedRefus = [...(record.refuses ?? [])]
+        const { parCode: montantsAppris } = montantsDes(
+          learnedCodes,
+          montantsEffectifs(record),
+        )
+        const doc: DocumentAppris = {
+          emetteur: name || null,
+          codes: learnedCodes,
+          deltas,
+          lignes,
+          refus: learnedRefus,
+          montants: montantsAppris,
+        }
         try {
-          // UNE seule RPC transactionnelle et IDEMPOTENTE (A1) : journal + incréments
-          // nuages/émetteur gagnés ENSEMBLE, gardés par le hash. Un rejeu ou deux
-          // onglets ne comptent qu'une fois (fin de l'inflation permanente des poids).
-          // Renvoie false si le hash était déjà présent (doublon) → aucun incrément.
-          const learned = await learnInvoiceDocument({
+          // UNE seule RPC transactionnelle et IDEMPOTENTE : journal + incréments
+          // nuages/émetteur + lignes, refus, montants, gardés par le hash. Un rejeu ou
+          // deux onglets ne comptent qu'une fois. Renvoie false si le hash était déjà
+          // présent (doublon) → aucun incrément.
+          const learned = await learnInvoiceDocumentV2({
             hash: record.hash,
             issuer: name,
             display,
@@ -542,87 +552,43 @@ export function InvoicePanel({
             deltas,
             comptes: { ...record.comptes }, // compte choisi par code, figé au tampon
             method: record.method ?? 'native',
+            lignes,
+            refus: learnedRefus,
+            montants: montantsAppris,
           })
           if (learned) {
             const learnedIssuer = name || null
-            // Patchs optimistes des caches (mêmes deltas), sans refetch — appliqués
-            // UNIQUEMENT si l'apprentissage a réellement eu lieu (sinon on gonflerait
-            // l'affichage pour un doublon).
-            // NOTE (D5) : le MÊME delta est appliqué à TOUS les codes retenus (miroir
-            // fidèle de la RPC). Un article multi-imputé gonfle identiquement plusieurs
-            // codes ; un affinage (poids par code) toucherait aussi la RPC → différé.
-            queryClient.setQueryData<WordPool>(
-              facturationKeys.clouds(),
-              (old) =>
-                mergePools(old ?? { perCode: {} }, {
-                  perCode: Object.fromEntries(
-                    learnedCodes.map((c) => [c, deltas]),
-                  ),
-                }),
+            // Patchs optimistes des caches (règle de la base), sans relecture —
+            // appliqués UNIQUEMENT si l'apprentissage a réellement eu lieu.
+            patcherApresTampon(
+              queryClient,
+              { doc, emetteur: name, display },
+              {
+                hash: record.hash,
+                issuerKey: learnedIssuer,
+                codes: learnedCodes,
+                comptes: { ...record.comptes },
+                deltas,
+                method: record.method ?? 'native',
+                // Heure réelle, comme `created_at` en base (la date seule s'affichait 01:00).
+                learnedAt: new Date().toISOString(),
+                nomFichier: record.fileName || null,
+                montants: montantsAppris,
+                lignes,
+                refus: learnedRefus,
+              },
             )
-            if (learnSupplier) {
-              queryClient.setQueryData<Issuer[]>(
-                facturationKeys.issuers(),
-                (old) => {
-                  const list = old ? [...old] : []
-                  const i = list.findIndex((x) => x.name === name)
-                  if (i >= 0)
-                    list[i] = { ...list[i], display, count: list[i].count + 1 }
-                  else list.push({ name, display, count: 1 })
-                  return list
-                },
-              )
-              queryClient.setQueryData<IssuerCodes>(
-                facturationKeys.issuerCodes(),
-                (old) =>
-                  mergeIssuerCodes(old ?? { perIssuer: {} }, {
-                    perIssuer: {
-                      [name]: Object.fromEntries(
-                        learnedCodes.map((c) => [c, 1]),
-                      ),
-                    },
-                  }),
-              )
-            }
-            // Refus figés avec les codes (étape 5) : envoyés à l'étape 8.
-            const learnedRefus = [...(record.refuses ?? [])]
             onPatch({
               learned: true,
               learnedCodes,
               learnedIssuer,
               learnedRefus,
+              learnedDoc: doc,
             })
-            // Montant HT de chaque imputation, pour l'historique (absent = rien saisi).
-            const { parCode: montantsAppris, nb: nbMontants } = montantsDes(
-              learnedCodes,
-              montantsEffectifs(record),
-            )
-            const entry: JournalEntry = {
-              hash: record.hash,
-              issuerKey: learnedIssuer,
-              codes: learnedCodes,
-              comptes: { ...record.comptes },
-              deltas,
-              method: record.method ?? 'native',
-              // Heure réelle, comme `created_at` en base (la date seule s'affichait 01:00).
-              learnedAt: new Date().toISOString(),
-              nomFichier: record.fileName || null,
-              montants: montantsAppris,
-            }
-            queryClient.setQueryData<{ entries: JournalEntry[] }>(
-              facturationKeys.journal(),
-              // Journal pas encore lu : ne rien poser, sinon l'historique ne
-              // montrerait que cette facture (il sera lu à son ouverture).
-              (old) => (old ? { entries: [...old.entries, entry] } : old),
-            )
             // Nom du fichier, pour reconnaître la facture dans l'historique.
             // Best-effort : sans lui, l'historique montre la date à la place.
             if (record.fileName)
               nommerLearnedDoc(record.hash, record.fileName).catch(
-                (err: unknown) => log.warn('facturation', err),
-              )
-            if (nbMontants > 0)
-              chiffrerLearnedDoc(record.hash, montantsAppris).catch(
                 (err: unknown) => log.warn('facturation', err),
               )
           }
@@ -644,80 +610,64 @@ export function InvoicePanel({
   }
   raccourci.current = () => void handleStamp()
 
-  // Cœur du désapprentissage : retire EXACTEMENT `codes` (+ `issuerName` s'il est fourni)
-  // du modèle, en rejouant en soustraction le même delta que le texte a produit à l'apprentissage
-  // (borné à 0 côté RPC). Le texte est stable → deltas identiques ; les CODES et l'ÉMETTEUR sont
-  // passés explicitement (instantané d'apprentissage), jamais l'état courant éventuellement
-  // réédité. Requiert les RPC de facturation_corrections.sql ; sinon l'appel échoue (propagé).
-  async function unlearnInvoiceCore(
-    codes: string[],
-    issuerName: string | null,
-  ) {
-    const deltas = countTokens(record.text)
-    await unlearnClouds(codes, deltas)
-    if (issuerName) {
-      await unlearnIssuer(issuerName)
-      await unlearnIssuerCodes(issuerName, codes)
-    }
-    // Le serveur fait foi après correction : on resynchronise le cache.
-    queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
-    queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
-    queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
-  }
-
-  // Annuler l'apprentissage d'une facture apprise DANS LA SÉANCE (juste tamponnée) : on rejoue
-  // l'INSTANTANÉ figé au tamponnage (learnedCodes/learnedIssuer), pas l'état courant — sinon une
-  // édition depuis le tampon ferait décrémenter des codes/émetteurs jamais appris (compteurs
-  // partagés). Repli sur l'état courant pour d'anciennes factures sans instantané.
+  // Annuler l'apprentissage d'une facture apprise DANS LA SÉANCE (juste tamponnée) :
+  // la RPC atomique `learned_docs_forget` retire EXACTEMENT ce que le journal a figé
+  // (nuages, émetteur, lignes, refus) puis l'entrée, en une transaction. Les caches
+  // sont patchés avec l'INSTANTANÉ du tampon (`learnedDoc`), jamais l'état courant.
   async function handleUndoLearn() {
     setUndoing(true)
     setLearnWarning(false)
-    try {
-      // Si cette facture (journalisée) a DÉJÀ été désapprise ailleurs (modal « Factures
-      // apprises » → forgetLearnedDoc) → son hash a disparu du journal : les compteurs sont
-      // déjà décrémentés. On ne re-décrémente PAS (sinon on éroderait d'autres factures) : on
-      // se contente de refermer l'état local.
-      if (record.hash && !journalHasHash(record.hash)) {
-        onPatch({
-          learned: false,
-          learnedCodes: undefined,
-          learnedIssuer: null,
-          learnedRefus: undefined,
-        })
-        return
-      }
-      const codes = record.learnedCodes ?? record.codes
-      const issuerName =
-        record.learnedIssuer !== undefined
-          ? record.learnedIssuer
-          : canLearn(record.supplierName, record.siren)
-            ? cleEmetteur(record.supplierName, record.siren, issuers)
-            : null
-      await unlearnInvoiceCore(codes, issuerName)
-      // Retirer l'entrée du journal SANS rejeu (le décrément vient d'être fait ci-dessus) —
-      // sinon un désapprentissage par hash ultérieur re-soustrairait. Best-effort.
-      if (record.hash) {
-        try {
-          await deleteLearnedDoc(record.hash)
-          queryClient.setQueryData<{ entries: JournalEntry[] }>(
-            facturationKeys.journal(),
-            (old) => ({
-              entries: (old?.entries ?? []).filter(
-                (e) => e.hash !== record.hash,
-              ),
-            }),
-          )
-        } catch {
-          // Entrée non retirée (best-effort) ; resync à la prochaine lecture.
-        }
-      }
+    const refermer = () =>
       onPatch({
         learned: false,
         learnedCodes: undefined,
         learnedIssuer: null,
         learnedRefus: undefined,
+        learnedDoc: undefined,
       })
-    } catch {
+    try {
+      // Déjà oubliée ailleurs (historique : le journal lu ne la porte plus) : la
+      // RPC ne ferait rien, et les caches ont déjà été relus.
+      const journal = queryClient.getQueryData<{ entries: JournalEntry[] }>(
+        facturationKeys.journal(),
+      )
+      if (
+        !record.hash ||
+        (journal && !journal.entries.some((e) => e.hash === record.hash))
+      ) {
+        refermer()
+        return
+      }
+      await forgetLearnedDoc(record.hash)
+      const doc = record.learnedDoc
+      if (doc) {
+        patcherApresOubli(
+          queryClient,
+          {
+            doc,
+            emetteur: record.learnedIssuer ?? '',
+            display: '',
+          },
+          record.hash,
+        )
+      } else {
+        // Sans instantané : le serveur fait foi, on relit.
+        queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
+        queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
+        queryClient.invalidateQueries({
+          queryKey: facturationKeys.issuerCodes(),
+        })
+        queryClient.setQueryData<{ entries: JournalEntry[] }>(
+          facturationKeys.journal(),
+          (old) =>
+            old
+              ? { entries: old.entries.filter((e) => e.hash !== record.hash) }
+              : old,
+        )
+      }
+      refermer()
+    } catch (err) {
+      log.warn('facturation', err)
       setLearnWarning(true)
     } finally {
       setUndoing(false)

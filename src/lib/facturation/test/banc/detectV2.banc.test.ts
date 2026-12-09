@@ -8,6 +8,7 @@ import { mesurer, rendreTableau } from '#/lib/facturation/test/banc/mesures.ts'
 import type { Mesures } from '#/lib/facturation/test/banc/mesures.ts'
 import {
   moteurAncien,
+  moteurCombine,
   moteurV2,
   rejouer,
 } from '#/lib/facturation/test/banc/rejouer.ts'
@@ -43,6 +44,7 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
       const moteurs: [string, Moteur][] = [
         ['Ancien', moteurAncien],
         ['v2', moteurV2],
+        ['Combiné', moteurCombine],
       ]
       const colonnes = []
       const res: Record<string, ResultatRejeu> = {}
@@ -79,16 +81,28 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
       const n = hautes.reduce((s, t) => s + t.propositions, 0)
       const ok = hautes.reduce((s, t) => s + t.justes, 0)
       expect(ok / n).toBeGreaterThan(0.8)
+      // Étape 8 : le moteur combiné (v2 + repli) ne perd rien sur v2 et ne
+      // réintroduit pas les imputations en trop de l'ancien.
+      const combine = mesurer(res['Combiné'].cas)
+      expect(combine.entierementJustes).toBeGreaterThanOrEqual(
+        v2.entierementJustes,
+      )
+      expect(combine.enTrop).toBeLessThanOrEqual(v2.enTrop + 1)
     }, 120_000)
 
   it('25 factures à 4 imputations puis une seule : la seule bonne', async () => {
     const lignes: string[] = []
-    const derniers = { Ancien: [] as string[][], v2: [] as string[][] }
+    const derniers = {
+      Ancien: [] as string[][],
+      v2: [] as string[][],
+      Combiné: [] as string[][],
+    }
     for (const derniere of ['IMP-A', 'IMP-B', 'IMP-C', 'IMP-D']) {
       const factures = await parPdfjsV2(scenarioQuatrePuisUne(derniere))
       for (const [nom, m] of [
         ['Ancien', moteurAncien],
         ['v2', moteurV2],
+        ['Combiné', moteurCombine],
       ] as const) {
         const r = rejouer(factures, m)
         const fin = r.cas[r.cas.length - 1]
@@ -104,5 +118,6 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
     }
     console.log(`\n[banc v2] 25 × 4 puis 1 :\n  ${lignes.join('\n  ')}`)
     expect(derniers.v2).toEqual([['IMP-A'], ['IMP-B'], ['IMP-C'], ['IMP-D']])
+    expect(derniers['Combiné']).toEqual(derniers.v2)
   }, 120_000)
 })

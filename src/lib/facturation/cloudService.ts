@@ -4,6 +4,7 @@ import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { IssuerDenylist } from '#/lib/facturation/issuerDenylist.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import type { IssuerMemory } from '#/lib/facturation/issuerMemory.ts'
+import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
 import type {
   BudgetLine,
   CompteLine,
@@ -321,18 +322,6 @@ export async function learnIssuerCodes(
   if (error) throw error
 }
 
-/** Désapprentissage symétrique (décrément borné à 0, purge des lignes vidées). */
-export async function unlearnIssuerCodes(
-  issuer: string,
-  codes: string[],
-): Promise<void> {
-  const { error } = await supabase.rpc('facturation_issuer_codes_unlearn', {
-    p_issuer: issuer,
-    p_codes: codes,
-  })
-  if (error) throw error
-}
-
 /** Oubli COMPLET d'un couple émetteur→code (supprime toute la co-occurrence apprise). */
 export async function forgetIssuerCode(
   issuer: string,
@@ -403,18 +392,6 @@ export async function removeIssuerDeny(
 // Requièrent l'exécution préalable du SQL par l'utilisateur ; sinon l'appel échoue
 // (propagé), l'appelant gère en best-effort (dégradation gracieuse).
 
-/** Désapprend une facture : décrément symétrique des `codes` par `deltas` (borné à 0). */
-export async function unlearnClouds(
-  codes: string[],
-  deltas: Record<string, number>,
-): Promise<void> {
-  const { error } = await supabase.rpc('facturation_wordpool_unlearn', {
-    p_codes: codes,
-    p_deltas: deltas,
-  })
-  if (error) throw error
-}
-
 /** Renomme un émetteur (corrige une faute de frappe sur la clé). */
 export async function renameIssuer(
   oldName: string,
@@ -446,14 +423,6 @@ export async function mergeIssuer(
 /** Supprime un émetteur erroné du dictionnaire. */
 export async function deleteIssuer(name: string): Promise<void> {
   const { error } = await supabase.rpc('facturation_issuer_delete', {
-    p_name: name,
-  })
-  if (error) throw error
-}
-
-/** Décrémente un émetteur de 1 (undo d'une confirmation) ; supprimé à 0. */
-export async function unlearnIssuer(name: string): Promise<void> {
-  const { error } = await supabase.rpc('facturation_issuer_unlearn', {
     p_name: name,
   })
   if (error) throw error
@@ -679,6 +648,53 @@ export async function fetchRefus(issuers: string[]): Promise<RefusEmetteurs> {
 }
 
 /**
+ * Montants tamponnés des SEULS émetteurs donnés (journal, colonne `montants`),
+ * pour l'appoint « montant habituel » du moteur : émetteur -> code -> montants.
+ * Lecture par lot d'émetteurs, factures chiffrées seulement, paginée sur `hash`.
+ */
+export async function fetchMontantsEmetteurs(
+  issuers: string[],
+): Promise<Record<string, Record<string, number[]>>> {
+  const montants: Record<string, Record<string, number[]>> = {}
+  for (const lot of lotsEmetteurs(issuers)) {
+    const rows = await readAllPages<{
+      hash: string
+      issuer: string
+      montants: Record<string, number> | null
+    }>((from, to) =>
+      supabase
+        .from(JOURNAL_TABLE)
+        .select('hash, issuer, montants')
+        .in('issuer', lot)
+        .not('montants', 'is', null)
+        .order('hash', { ascending: true })
+        .range(from, to),
+    )
+    for (const r of rows)
+      for (const [code, m] of Object.entries(r.montants ?? {}))
+        if (typeof m === 'number' && Number.isFinite(m))
+          ((montants[r.issuer] ??= {})[code] ??= []).push(m)
+  }
+  return montants
+}
+
+/** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus, montants). */
+export async function fetchSavoirEmetteur(
+  issuer: string,
+): Promise<SavoirEmetteur> {
+  const [nuages, refus, montants] = await Promise.all([
+    fetchNuagesEmetteurs([issuer]),
+    fetchRefus([issuer]),
+    fetchMontantsEmetteurs([issuer]),
+  ])
+  return {
+    nuages: nuages[issuer] ?? {},
+    refus: refus[issuer] ?? {},
+    montants: montants[issuer] ?? {},
+  }
+}
+
+/**
  * Corrige une facture de l'historique sans le PDF : le serveur retire exactement ce
  * qu'elle avait appris, puis la réapprend avec ce nouvel émetteur et ces nouvelles
  * imputations, à partir des mots figés au tampon (même transaction). `issuer` vide =
@@ -715,6 +731,44 @@ export async function regrouperEmetteurs(
   if (error) throw error
 }
 
+/** Résumé d'une reconstruction des nuages par émetteur. */
+export interface ResumeReconstruction {
+  /** Factures du journal qui alimentent les nuages par émetteur. */
+  facturesUtilisees: number
+  /** Factures laissées de côté (plusieurs imputations sans lignes, émetteur absent). */
+  facturesIgnorees: number
+  /** Factures à une imputation de l'ancien chemin reprises par cette reconstruction. */
+  facturesReprises: number
+  /** Lignes (émetteur, imputation, mot) écrites. */
+  lignesNuages: number
+  /** Lignes (émetteur, imputation) de refus écrites. */
+  lignesRefus: number
+}
+
+/**
+ * Reconstruit les nuages de mots PAR ÉMETTEUR et les refus depuis le journal
+ * (gestion seule, idempotent) : factures à une imputation et lignes claires,
+ * jamais une facture à plusieurs imputations sans lignes.
+ */
+export async function reconstruireEmetteurs(): Promise<ResumeReconstruction> {
+  const { data, error } = await supabase.rpc(
+    'facturation_reconstruire_emetteurs',
+  )
+  if (error) throw error
+  const r = (data ?? {}) as Record<string, unknown>
+  const n = (k: string): number => {
+    const v = r[k]
+    return typeof v === 'number' ? v : 0
+  }
+  return {
+    facturesUtilisees: n('factures_utilisees'),
+    facturesIgnorees: n('factures_ignorees'),
+    facturesReprises: n('factures_reprises'),
+    lignesNuages: n('lignes_nuages'),
+    lignesRefus: n('lignes_refus'),
+  }
+}
+
 /** Pose le nom du fichier d'une facture apprise (une seule fois, jamais réécrit). */
 export async function nommerLearnedDoc(
   hash: string,
@@ -723,31 +777,6 @@ export async function nommerLearnedDoc(
   const { error } = await supabase.rpc('facturation_learned_docs_nommer', {
     p_hash: hash,
     p_nom: nom,
-  })
-  if (error) throw error
-}
-
-/** Pose le montant HT de chaque imputation d'une facture apprise (une seule fois). */
-export async function chiffrerLearnedDoc(
-  hash: string,
-  montants: Record<string, number>,
-): Promise<void> {
-  const { error } = await supabase.rpc('facturation_learned_docs_chiffrer', {
-    p_hash: hash,
-    p_montants: montants,
-  })
-  if (error) throw error
-}
-
-/** Enregistre un document appris (idempotent côté serveur : on conflict do nothing). */
-export async function recordLearnedDoc(entry: JournalEntry): Promise<void> {
-  const { error } = await supabase.rpc('facturation_learned_docs_record', {
-    p_hash: entry.hash,
-    p_issuer: entry.issuerKey ?? '',
-    p_codes: entry.codes,
-    p_deltas: entry.deltas,
-    p_method: entry.method,
-    p_comptes: entry.comptes ?? {},
   })
   if (error) throw error
 }
@@ -783,14 +812,6 @@ export async function fetchIssuerMemory(): Promise<IssuerMemory> {
 /** Désapprend EXACTEMENT le document `hash` (rejeu serveur des deltas) puis retire l'entrée. */
 export async function forgetLearnedDoc(hash: string): Promise<void> {
   const { error } = await supabase.rpc('facturation_learned_docs_forget', {
-    p_hash: hash,
-  })
-  if (error) throw error
-}
-
-/** Retire une entrée du journal SANS rejeu (undo en séance, où le décrément est déjà fait). */
-export async function deleteLearnedDoc(hash: string): Promise<void> {
-  const { error } = await supabase.rpc('facturation_learned_docs_delete', {
     p_hash: hash,
   })
   if (error) throw error

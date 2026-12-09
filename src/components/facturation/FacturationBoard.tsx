@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@tanstack/react-store'
+import { useQueryClient } from '@tanstack/react-query'
 import { toIsoDate } from '#/lib/shared/dates.ts'
 import {
   AlertTriangle,
@@ -35,9 +36,17 @@ import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
 import { fetchHashesConnus } from '#/lib/facturation/cloudService.ts'
 import {
   LECTURES_ATELIER,
+  optionsSavoirEmetteur,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
-import { detect, redetect, type IssuerHint } from '#/lib/facturation/detect.ts'
+import { detect, type IssuerHint } from '#/lib/facturation/detect.ts'
+import { detectV2 } from '#/lib/facturation/detectV2.ts'
+import {
+  connaissance,
+  detecterCombine,
+  type SavoirEmetteur,
+} from '#/lib/facturation/connaissance.ts'
+import { log } from '#/lib/log.ts'
 import {
   maturity,
   mergePools,
@@ -98,7 +107,11 @@ import {
   removeInvoice,
   selectInvoice,
 } from '#/lib/facturation/store.ts'
-import type { InvoiceRecord } from '#/lib/facturation/types.ts'
+import type {
+  Detection,
+  InvoiceRecord,
+  PagePreview,
+} from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 
 /*
@@ -154,6 +167,58 @@ function issuerHintFor(
   }
 }
 
+/** Ce que la détection lit du modèle (passé tel quel : `processInvoice` vit hors
+ *  composant et ne lit pas le cache TanStack Query). */
+interface Modele {
+  pool: WordPool
+  issuers: Issuer[]
+  issuerCodes: IssuerCodes
+  issuerDenylist: IssuerDenylist
+  issuerMemory: IssuerMemory
+  savoirs: Record<string, SavoirEmetteur>
+}
+
+/** Montants lus sur les pages (appoint « montant habituel » du moteur v2). */
+const montantsLus = (previews: PagePreview[]): number[] =>
+  previews.flatMap((p) => (p.montants ?? []).map((z) => z.valeur))
+
+/**
+ * Détection d'une facture lue : moteur v2 (chaque imputation jugée seule, plan
+ * `facturation-apprentissage-par-ligne-2026-12-09`), avec l'ancien moteur en
+ * repli quand v2 n'a rien et n'en sait pas assez (`detecterCombine`). L'ancienne
+ * détection fournit aussi les indices de la facture (date, montant) et le guidage
+ * par famille. Rend aussi la clé de l'émetteur reconnu.
+ */
+function detecter(
+  text: string,
+  previews: PagePreview[],
+  siren: string | undefined,
+  m: Modele,
+): { detection: Detection; emetteur: string | null } {
+  const ancienne = detect(
+    text,
+    undefined,
+    m.pool,
+    issuerHintFor(text, m.issuers, m.issuerCodes, m.issuerDenylist, siren),
+  )
+  const known = matchIssuer(text, m.issuers, siren)
+  const emetteur = known?.name ?? null
+  const deny = emetteur ? deniedCodes(m.issuerDenylist, emetteur) : undefined
+  const v2 = detectV2(
+    {
+      texte: text,
+      emetteur,
+      montants: montantsLus(previews),
+      deny: deny?.size ? deny : undefined,
+    },
+    connaissance(m.pool, m.savoirs, m.issuerCodes, m.issuers),
+  )
+  return {
+    detection: detecterCombine(ancienne, v2, known?.count ?? 0),
+    emetteur,
+  }
+}
+
 /** Lecture d'un PDF puis mise à jour du store (continue même après démontage).
  *  `pool` (graine + nuages serveur) et `issuerCodes` sont passés explicitement car cette
  *  fonction vit hors composant et ne peut pas lire le cache TanStack Query. */
@@ -163,12 +228,10 @@ const runInvoice = createLimiter(2)
 
 async function processInvoice(
   record: InvoiceRecord,
-  pool: WordPool,
-  issuers: Issuer[],
-  issuerCodes: IssuerCodes,
-  issuerDenylist: IssuerDenylist,
-  issuerMemory: IssuerMemory,
+  modele: Modele,
+  chargerSavoir: (emetteur: string) => Promise<SavoirEmetteur>,
 ) {
+  const { issuers, issuerMemory } = modele
   try {
     // pdf.js (+ Tesseract au besoin) chargés seulement maintenant.
     const { extractPdf } = await import('#/lib/facturation/extract.ts')
@@ -188,18 +251,28 @@ async function processInvoice(
     // d'abord, sinon par son nom dans le texte) > mot-clé d'une règle reconnue > vide (jamais
     // deviné). Résolu AVANT la détection pour en dériver le prior émetteur et sa denylist.
     const known = matchIssuer(res.text, issuers, siren)
-    const d = detect(
-      res.text,
-      undefined,
-      pool,
-      issuerHintFor(res.text, issuers, issuerCodes, issuerDenylist, siren),
-    )
+    // Savoir de cet émetteur lu AVANT de détecter (même clé que l'écran, en cache) :
+    // la première proposition est déjà celle du moteur v2. Échec de lecture : v2
+    // juge sans le nuage de l'émetteur (repli global), rien n'est bloqué.
+    let savoirs = modele.savoirs
+    if (known && !Object.hasOwn(savoirs, known.name)) {
+      try {
+        savoirs = { ...savoirs, [known.name]: await chargerSavoir(known.name) }
+      } catch (err) {
+        log.warn('facturation', err)
+      }
+    }
+    const { detection: d, emetteur } = detecter(res.text, res.previews, siren, {
+      ...modele,
+      savoirs,
+    })
     patchInvoice(record.id, {
       status: 'ready',
       method: res.method,
       pageCount: res.pageCount,
       text: res.text,
       detection: d,
+      emetteurDetecte: emetteur,
       previews: res.previews,
       codes: d.codes,
       // Compte : compte HABITUEL de l'émetteur (mémoire) s'il existe pour ce code, sinon compte
@@ -303,15 +376,28 @@ export function FacturationBoard() {
   // Le journal d'apprentissage N'EST PAS lu ici : le doublon se vérifie fichier
   // par fichier (`processInvoice`, `fetchHashesConnus`). Lectures de l'écran
   // principal seulement (plan `prouver-allegement-lectures`, étape 7).
+  // Savoir (apprentissage à la ligne) des SEULS émetteurs reconnus dans les
+  // factures ouvertes : une lecture bornée par émetteur, en cache.
+  const emetteursOuverts = useMemo(
+    () => records.map((r) => r.emetteurDetecte).filter((e): e is string => !!e),
+    [records],
+  )
   const {
     serverPool,
     issuers,
     issuerCodes,
     issuerDenylist,
     issuerMemory,
+    savoirs,
     chargement,
-  } = useFacturationModel({ lire: LECTURES_ATELIER })
+  } = useFacturationModel({
+    lire: LECTURES_ATELIER,
+    emetteurs: emetteursOuverts,
+  })
   const pool = useMemo(() => mergePools(seedPool(), serverPool), [serverPool])
+  const queryClient = useQueryClient()
+  const chargerSavoir = (emetteur: string) =>
+    queryClient.ensureQueryData(optionsSavoirEmetteur(emetteur))
 
   // Maturité du modèle APPRIS (serveur) : quand la base est vide/pauvre, on prévient
   // et on tempère la confiance affichée (les suggestions restent indicatives).
@@ -327,17 +413,22 @@ export function FacturationBoard() {
   useEffect(() => {
     for (const r of facturationStore.state.records) {
       if (r.status !== 'ready' || r.learned || r.userEdited || !r.text) continue
-      const { detection, codes } = redetect(
-        r.text,
+      const { detection, emetteur } = detecter(r.text, r.previews, r.siren, {
         pool,
-        issuerHintFor(r.text, issuers, issuerCodes, issuerDenylist, r.siren),
-      )
+        issuers,
+        issuerCodes,
+        issuerDenylist,
+        issuerMemory,
+        savoirs,
+      })
+      const codes = detection.codes
       const same =
         codes.length === r.codes.length &&
         codes.every((c, i) => c === r.codes[i])
       if (!same)
         patchInvoice(r.id, {
           detection,
+          emetteurDetecte: emetteur,
           codes,
           comptes: fillComptes(codes, r.comptes, (code) =>
             preferredCompte(
@@ -347,8 +438,10 @@ export function FacturationBoard() {
             ),
           ),
         })
+      else if (emetteur !== (r.emetteurDetecte ?? null))
+        patchInvoice(r.id, { emetteurDetecte: emetteur })
     }
-  }, [pool, issuers, issuerCodes, issuerDenylist, issuerMemory])
+  }, [pool, issuers, issuerCodes, issuerDenylist, issuerMemory, savoirs])
 
   function addFiles(files: FileList | File[]) {
     if (!canManage) return // lecture seule : pas d'ajout de facture (admin-only)
@@ -385,11 +478,15 @@ export function FacturationBoard() {
         void runInvoice(() =>
           processInvoice(
             r,
-            pool,
-            issuers,
-            issuerCodes,
-            issuerDenylist,
-            issuerMemory,
+            {
+              pool,
+              issuers,
+              issuerCodes,
+              issuerDenylist,
+              issuerMemory,
+              savoirs,
+            },
+            chargerSavoir,
           ),
         ),
     )

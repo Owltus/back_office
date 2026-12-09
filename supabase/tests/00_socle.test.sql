@@ -135,7 +135,10 @@ select is(
                             'jour_hotelier',
                             -- aides SQL des repères PDJ (2026-11-30) : appelées par les relais
                             -- pdj_reperes / pdj_prix_par_jour, jamais exposées comme RPC
-                            'pdj_arrondi2','pdj_prix_au')
+                            'pdj_arrondi2','pdj_prix_au',
+                            -- apports d'une facture aux nuages par émetteur (2026-12-09) : aides
+                            -- de learn_document_v2 / forget / reconstruire, jamais exposées comme RPC
+                            'facturation_apports_emetteur','facturation_refus_apports')
       and not exists (select 1 from pg_proc p
                        where p.pronamespace = 'public'::regnamespace and p.proname = q.proname
                          and not p.prosecdef

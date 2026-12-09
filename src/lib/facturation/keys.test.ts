@@ -26,5 +26,11 @@ describe('facturationKeys', () => {
       'budgetLines',
     ])
     expect(facturationKeys.comptes()).toEqual(['facturation', 'comptes'])
+    expect(facturationKeys.savoirEmetteur('abcd')).toEqual([
+      'facturation',
+      'clouds',
+      'emetteur',
+      'abcd',
+    ])
   })
 })
