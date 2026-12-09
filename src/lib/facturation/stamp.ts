@@ -9,9 +9,19 @@ import {
   PDFOperatorNames,
   PDFString,
   StandardFonts,
+  appendBezierCurve,
+  clip,
+  closePath,
+  endPath,
+  lineTo,
+  moveTo,
+  popGraphicsState,
+  pushGraphicsState,
   rgb,
 } from 'pdf-lib'
 import type { PDFFont, PDFRef } from 'pdf-lib'
+
+import { log } from '#/lib/log.ts'
 
 import {
   cheminArrondi,
@@ -24,12 +34,15 @@ import {
   STAMP_LINE_H,
   STAMP_PAD,
   STAMP_RADIUS,
+  STAMP_VOILE,
   clampStampPosition,
   defaultStampPosition,
   stampBoxSize,
   stampLines,
 } from '#/lib/facturation/stampLayout.ts'
 import type { StampData, StampPosition } from '#/lib/facturation/types.ts'
+import { obtenirDepoli, rendreDepoli } from '#/lib/facturation/depoli.ts'
+import type { ImageDepoli, RenduDepoli } from '#/lib/facturation/depoli.ts'
 
 /*
  * Apposition du « tampon » sur le PDF, en vectoriel, côté navigateur (pdf-lib).
@@ -168,11 +181,62 @@ function couleurRgb(hex: string) {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
 }
 
+/**
+ * Contour aux coins arrondis en opérateurs PDF (espace utilisateur, (x, y) =
+ * coin BAS-gauche), pour une découpe. Même courbe que `cheminArrondi` : chaque
+ * quadratique (coin) est écrite en cubique exacte (points de contrôle aux 2/3).
+ */
+export function contourArrondi(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): PDFOperator[] {
+  const k = Math.max(0, Math.min(r, w / 2, h / 2))
+  const c = k / 3 // distance coin → point de contrôle d'une quadratique en cubique
+  const x1 = x + w
+  const y1 = y + h
+  return [
+    moveTo(x + k, y1),
+    lineTo(x1 - k, y1),
+    appendBezierCurve(x1 - c, y1, x1, y1 - c, x1, y1 - k),
+    lineTo(x1, y + k),
+    appendBezierCurve(x1, y + c, x1 - c, y, x1 - k, y),
+    lineTo(x + k, y),
+    appendBezierCurve(x + c, y, x, y + c, x, y + k),
+    lineTo(x, y1 - k),
+    appendBezierCurve(x, y1 - c, x + c, y1, x + k, y1),
+    closePath(),
+  ]
+}
+
+/** Réglages de la génération (tests). */
+export interface OptionsTampon {
+  /** Rendu du dessous flouté ; null = voile seul. Par défaut : pdf.js dans un
+   *  navigateur, rien ailleurs (tests sous Node). */
+  depoli?: RenduDepoli | null
+}
+
 export async function buildStampedPdf(
   src: ArrayBuffer | Uint8Array,
   data: StampData,
   position?: StampPosition | null,
+  options: OptionsTampon = {},
 ): Promise<Uint8Array> {
+  const rendu =
+    options.depoli !== undefined
+      ? options.depoli
+      : typeof document !== 'undefined'
+        ? rendreDepoli
+        : null
+  // Copie AVANT toute lecture : le rendu (pdf.js) ne doit jamais voir un
+  // tampon que pdf-lib aurait détaché ou modifié.
+  const copie = rendu
+    ? src instanceof Uint8Array
+      ? src.slice()
+      : new Uint8Array(src.slice(0))
+    : null
   const pdf = await loadPdf(src)
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -193,6 +257,17 @@ export async function buildStampedPdf(
 
   // Même facteur d'échelle que la boîte, appliqué aux marges/tailles de texte.
   const s = data.scale || 1
+
+  // Dessous flouté du cartouche (rendu pendant la suite ; repli : voile seul).
+  const depoli: Promise<ImageDepoli | null> =
+    rendu && copie
+      ? obtenirDepoli(rendu, copie, pageIndex, {
+          x,
+          y,
+          w: box.width,
+          h: box.height,
+        })
+      : Promise.resolve(null)
 
   // Montants surlignés (couleur de leur imputation), SOUS le texte : mode « produit »,
   // le blanc du papier prend la couleur, l'encre reste noire. Hors du calque du
@@ -246,6 +321,33 @@ export async function buildStampedPdf(
   // boîte, filet fin en retrait de bordure + écart). Un trait pdf-lib est centré
   // sur son chemin, d'où le décalage d'une demi-épaisseur.
   const bw = STAMP_BORDER * s
+  // Dépoli fidèle à l'écran : le dessous flouté, découpé au contour EXTÉRIEUR
+  // du cartouche (le `backdrop-filter` de l'aperçu couvre la boîte bordure
+  // comprise), puis le voile et le texte par-dessus.
+  const flou = await depoli
+  if (flou) {
+    try {
+      const image =
+        flou.format === 'png'
+          ? await pdf.embedPng(flou.octets)
+          : await pdf.embedJpg(flou.octets)
+      page.pushOperators(
+        pushGraphicsState(),
+        ...contourArrondi(x, y, box.width, box.height, STAMP_RADIUS * s),
+        clip(),
+        endPath(),
+      )
+      page.drawImage(image, {
+        x: flou.pose.x,
+        y: flou.pose.y,
+        width: flou.pose.w,
+        height: flou.pose.h,
+      })
+      page.pushOperators(popGraphicsState())
+    } catch (err) {
+      log.warn('facturation', 'image floutée non posée (voile seul)', err)
+    }
+  }
   page.drawSvgPath(
     cheminArrondi(
       box.width - bw,
@@ -256,7 +358,7 @@ export async function buildStampedPdf(
       x: x + bw / 2,
       y: y + box.height - bw / 2,
       color: rgb(1, 1, 1),
-      opacity: 0.33,
+      opacity: STAMP_VOILE,
       borderColor: COLOR_RGB.red,
       borderWidth: bw,
     },

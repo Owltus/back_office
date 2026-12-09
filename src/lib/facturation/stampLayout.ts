@@ -50,6 +50,14 @@ export const STAMP_INNER_GAP = 2.2
 export const STAMP_INNER_BORDER = 0.6
 export const STAMP_RADIUS = 7
 
+/** Cartouche « dépoli » : voile blanc à 33 % sur un dessous flouté. Mêmes
+ *  valeurs à l'écran (StampPreview, `backdrop-filter`) et dans le PDF
+ *  (stamp.ts + depoli.ts). Le flou est l'écart type du flou gaussien en POINTS
+ *  PDF : à l'écran, `blur(STAMP_FLOU_PT × échelle px)` sur une page affichée à
+ *  `échelle` px CSS par point ; il ne suit pas la taille du tampon. */
+export const STAMP_VOILE = 0.33
+export const STAMP_FLOU_PT = 2
+
 /** Rayon du filet intérieur : l'arrondi extérieur moins le retrait (concentrique). */
 export const STAMP_INNER_RADIUS = Math.max(
   1,
