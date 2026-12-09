@@ -19,4 +19,12 @@ export const facturationKeys = {
   journal: () => ['facturation', 'journal'] as const,
   budgetLines: () => ['facturation', 'budgetLines'] as const,
   comptes: () => ['facturation', 'comptes'] as const,
+  /** Emplacements du tampon : préfixe de toutes les lectures (patch après un
+   *  tampon, `setQueriesData`). */
+  emplacementsTous: () => ['facturation', 'tampon'] as const,
+  /** Emplacements du tampon des SEULS fournisseurs donnés (triés, uniques). */
+  emplacements: (emetteurs: readonly string[]) =>
+    ['facturation', 'tampon', ...emetteurs] as const,
+  /** SIREN vus chez au moins 3 fournisseurs (celui de l'hôtel). */
+  sirensHotel: () => ['facturation', 'sirensHotel'] as const,
 }

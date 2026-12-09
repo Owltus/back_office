@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '@tanstack/react-store'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toIsoDate } from '#/lib/shared/dates.ts'
 import {
   AlertTriangle,
@@ -33,9 +33,19 @@ import { BudgetLinesManager } from '#/components/facturation/BudgetLinesManager.
 import { InvoiceNotices } from '#/components/facturation/InvoiceNotices.tsx'
 import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
-import { fetchHashesConnus } from '#/lib/facturation/cloudService.ts'
+import {
+  fetchEmplacements,
+  fetchHashesConnus,
+} from '#/lib/facturation/cloudService.ts'
+import {
+  cleTampon,
+  decisionEmplacement,
+  type EmplacementTampon,
+} from '#/lib/facturation/emplacementTampon.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
 import {
   LECTURES_ATELIER,
+  emetteursTries,
   optionsSavoirEmetteur,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
@@ -55,10 +65,11 @@ import {
 } from '#/lib/facturation/wordpool.ts'
 import {
   cleEmetteur,
+  choisirSiren,
   matchIssuer,
   type Issuer,
 } from '#/lib/facturation/issuers.ts'
-import { extractSiren } from '#/lib/facturation/siret.ts'
+import { extractSirens } from '#/lib/facturation/siret.ts'
 import {
   preferredCompte,
   type IssuerMemory,
@@ -175,7 +186,14 @@ interface Modele {
   issuerDenylist: IssuerDenylist
   issuerMemory: IssuerMemory
   savoirs: Record<string, SavoirEmetteur>
+  /** SIREN de l'hôtel (vus chez au moins 3 fournisseurs) : jamais celui d'un émetteur. */
+  sirensHotel?: ReadonlySet<string>
 }
+
+/** SIREN de l'émetteur parmi ceux lus sur la facture (étape 2 du plan
+ *  facturation-seance-tampon) : jamais celui de l'hôtel. */
+const sirenEmetteur = (text: string, m: Modele): string | undefined =>
+  choisirSiren(extractSirens(text), m.issuers, m.sirensHotel)
 
 /** Montants lus sur les pages (appoint « montant habituel » du moteur v2). */
 const montantsLus = (previews: PagePreview[]): number[] =>
@@ -250,7 +268,7 @@ async function processInvoice(
     // SIREN lu sur la facture (SIRET/SIREN validé Luhn) : identité émetteur fiable, calculée
     // UNE fois ici puis portée par le record → clé canonique cohérente pour reconnaître,
     // apprendre et curer. undefined si aucun numéro valide (repli nom).
-    const siren = extractSiren(res.text) ?? undefined
+    const siren = sirenEmetteur(res.text, modele)
     // Pré-remplissage de l'émetteur, par priorité : émetteur DÉJÀ appris (reconnu par SIREN
     // d'abord, sinon par son nom dans le texte) > mot-clé d'une règle reconnue > vide (jamais
     // deviné). Résolu AVANT la détection pour en dériver le prior émetteur et sa denylist.
@@ -393,12 +411,18 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     savoirs,
+    sirensHotel: sirensHotelListe,
     chargement,
   } = useFacturationModel({
     lire: LECTURES_ATELIER,
     emetteurs: emetteursOuverts,
   })
   const pool = useMemo(() => mergePools(seedPool(), serverPool), [serverPool])
+  const sirensHotelCle = sirensHotelListe.join(',')
+  const sirensHotel = useMemo(
+    () => new Set(sirensHotelCle ? sirensHotelCle.split(',') : []),
+    [sirensHotelCle],
+  )
   const queryClient = useQueryClient()
   // Modèle COURANT, lu par une facture à la fin de sa lecture (pas celui du
   // moment du dépôt).
@@ -409,6 +433,7 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     savoirs,
+    sirensHotel,
   })
   modeleRef.current = {
     pool,
@@ -417,9 +442,54 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     savoirs,
+    sirensHotel,
   }
   const chargerSavoir = (emetteur: string) =>
     queryClient.ensureQueryData(optionsSavoirEmetteur(emetteur))
+
+  // Emplacement du tampon PAR FOURNISSEUR (plan facturation-seance-tampon,
+  // étape 3) : une lecture bornée aux fournisseurs des factures ouvertes, sous
+  // la même clé que l'apprentissage. Le tampon y est posé d'office tant qu'il
+  // n'a pas été déplacé ou redimensionné à la main (`positionChoisie`).
+  const emetteursTampon = useMemo(
+    () =>
+      emetteursTries(
+        records
+          .filter((r) => r.status === 'ready')
+          .map((r) => cleTampon(r.supplierName, r.siren, issuers)),
+      ),
+    [records, issuers],
+  )
+  const { data: emplacements } = useQuery({
+    queryKey: facturationKeys.emplacements(emetteursTampon),
+    queryFn: () => fetchEmplacements(emetteursTampon),
+    enabled: emetteursTampon.length > 0,
+    retry: false,
+  })
+  // Emplacement déjà posé sur chaque facture (même objet du cache) : rien n'est
+  // repatché tant qu'il ne change pas (jamais de rendu en boucle).
+  const emplacementsPoses = useRef(new Map<string, EmplacementTampon>())
+  useEffect(() => {
+    if (!emplacements) return
+    for (const r of facturationStore.state.records) {
+      const cle = cleTampon(r.supplierName, r.siren, issuers)
+      const memoire = cle ? emplacements[cle] : undefined
+      const d = decisionEmplacement(
+        r,
+        memoire,
+        emplacementsPoses.current.get(r.id),
+        () => stampDataOf(r),
+      )
+      if (d.geste === 'rien') continue
+      if (d.geste === 'defaut') {
+        emplacementsPoses.current.delete(r.id)
+        patchInvoice(r.id, { position: null, stampScale: 1 })
+      } else if (memoire) {
+        emplacementsPoses.current.set(r.id, memoire)
+        patchInvoice(r.id, { position: d.position, stampScale: d.stampScale })
+      }
+    }
+  }, [records, emplacements, issuers])
 
   // Maturité du modèle APPRIS (serveur) : quand la base est vide/pauvre, on prévient
   // et on tempère la confiance affichée (les suggestions restent indicatives).
@@ -442,28 +512,41 @@ export function FacturationBoard() {
         !r.text
       )
         continue
+      const m: Modele = {
+        pool,
+        issuers,
+        issuerCodes,
+        issuerDenylist,
+        issuerMemory,
+        savoirs,
+        sirensHotel,
+      }
+      // SIREN rechoisi : celui de l'hôtel, connu en cours de séance, est écarté.
+      const siren = sirenEmetteur(r.text, m)
       const patch = miseAJourSeance(
         r,
-        detecter(r.text, r.previews, r.siren, {
-          pool,
-          issuers,
-          issuerCodes,
-          issuerDenylist,
-          issuerMemory,
-          savoirs,
-        }),
+        detecter(r.text, r.previews, siren, m),
         (nom, codes) =>
           fillComptes(codes, r.comptes, (code) =>
             preferredCompte(
               issuerMemory,
-              cleEmetteur(nom, r.siren, issuers),
+              cleEmetteur(nom, siren, issuers),
               code,
             ),
           ),
       )
-      if (patch) patchInvoice(r.id, patch)
+      if (siren !== r.siren) patchInvoice(r.id, { ...patch, siren })
+      else if (patch) patchInvoice(r.id, patch)
     }
-  }, [pool, issuers, issuerCodes, issuerDenylist, issuerMemory, savoirs])
+  }, [
+    pool,
+    issuers,
+    issuerCodes,
+    issuerDenylist,
+    issuerMemory,
+    savoirs,
+    sirensHotel,
+  ])
 
   function addFiles(files: FileList | File[]) {
     if (!canManage) return // lecture seule : pas d'ajout de facture (admin-only)
@@ -724,10 +807,16 @@ export function FacturationBoard() {
                 data={stampData!}
                 position={selected.position}
                 onPositionChange={(p) =>
-                  patchInvoice(selected.id, { position: p })
+                  patchInvoice(selected.id, {
+                    position: p,
+                    positionChoisie: true,
+                  })
                 }
                 onScaleChange={(sc) =>
-                  patchInvoice(selected.id, { stampScale: sc })
+                  patchInvoice(selected.id, {
+                    stampScale: sc,
+                    positionChoisie: true,
+                  })
                 }
                 zones={{
                   actif: imputationActive(selected),

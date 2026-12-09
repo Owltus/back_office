@@ -190,6 +190,9 @@ export interface InvoiceRecord {
   previews: PagePreview[]
   position: StampPosition | null
   stampScale: number
+  /** Vrai dès que le tampon a été déplacé ou redimensionné à la main : la
+   *  mémoire de l'emplacement par fournisseur ne le remplace plus jamais. */
+  positionChoisie?: boolean
   codes: string[]
   /** Compte comptable choisi pour chaque code retenu (code → compte). Pré-rempli à la
    *  détection quand le code n'a qu'un seul compte ; à choisir sinon. Le code reste la

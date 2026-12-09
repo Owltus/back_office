@@ -25,6 +25,7 @@ vi.mock('#/lib/facturation/cloudService.ts', () => ({
   fetchJournal: vi.fn(async () => ({ entries: [] })),
   fetchBudgetLines: vi.fn(async () => []),
   fetchComptes: vi.fn(async () => []),
+  fetchSirensHotel: vi.fn(async () => []),
   fetchSavoirEmetteur: vi.fn(async (e: string) => ({
     nuages: { A: { [e]: 1 } },
     refus: {},

@@ -51,7 +51,15 @@ import {
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
   nommerLearnedDoc,
+  retenirEmplacementTampon,
+  type EmplacementsTampon,
 } from '#/lib/facturation/cloudService.ts'
+import {
+  cleTampon,
+  positionEffective,
+  versEmplacement,
+} from '#/lib/facturation/emplacementTampon.ts'
+import { extractSirens } from '#/lib/facturation/siret.ts'
 import { log } from '#/lib/log.ts'
 import { countTokens } from '#/lib/facturation/wordpool.ts'
 import { lignesApprises } from '#/lib/facturation/designations.ts'
@@ -623,6 +631,7 @@ export function InvoicePanel({
           setLearnWarning(true)
         }
       }
+      retenirEmplacement()
       // Sans incident, on enchaîne : la facture suivante s'ouvre (on peut y revenir
       // par la file pour annuler l'apprentissage). Un avertissement, lui, reste visible.
       if (!incident) onStamped?.()
@@ -633,6 +642,34 @@ export function InvoicePanel({
     }
   }
   raccourci.current = () => void handleStamp()
+
+  // Au tampon (D3) : l'emplacement EFFECTIF du tampon (celui du PDF) devient
+  // celui du fournisseur, avec les SIREN lus sur la facture (étape 2 : celui de
+  // l'hôtel). Ne bloque rien : un échec est journalisé. Cache patché sur place.
+  function retenirEmplacement() {
+    const cle = cleTampon(record.supplierName, record.siren, issuers)
+    if (!cle) return
+    const position = positionEffective(
+      record.position,
+      record.previews,
+      stampDataOf(record),
+    )
+    const emplacement =
+      position && versEmplacement(position, record.stampScale, record.previews)
+    if (!emplacement) return
+    retenirEmplacementTampon({
+      issuer: cle,
+      emplacement,
+      sirens: extractSirens(record.text),
+    })
+      .then(() =>
+        queryClient.setQueriesData<EmplacementsTampon>(
+          { queryKey: facturationKeys.emplacementsTous() },
+          (old) => (old ? { ...old, [cle]: emplacement } : old),
+        ),
+      )
+      .catch((err: unknown) => log.warn('facturation', err))
+  }
 
   // Annuler l'apprentissage d'une facture apprise DANS LA SÉANCE (juste tamponnée) :
   // la RPC atomique `learned_docs_forget` retire EXACTEMENT ce que le journal a figé

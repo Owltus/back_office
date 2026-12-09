@@ -20,12 +20,30 @@ export interface Issuer {
   count: number // nombre de confirmations
 }
 
+/** Texte réduit à ses mots (minuscules, sans accent, ponctuation et retours à
+ *  la ligne en espaces), bordé d'espaces : un nom se cherche en MOTS ENTIERS,
+ *  pareil des deux côtés (« Martin & Fils », « MARTIN-FILS » et un nom coupé sur
+ *  deux lignes donnent tous « martin fils »). */
+export function motsDuTexte(rawText: string): string {
+  return ` ${normalize(rawText)
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()} `
+}
+
+/** Nom cherchable d'un émetteur : sa clé quand c'est un nom, son nom affiché
+ *  normalisé quand la clé est un SIREN (sinon un fournisseur appris par son
+ *  SIREN n'était plus reconnu quand le numéro est mal lu). */
+function nomCherche(it: Issuer): string {
+  return it.name.startsWith('siren:') ? normalizeIssuer(it.display) : it.name
+}
+
 /**
  * Émetteur connu reconnu sur la facture. Deux voies, par ordre de fiabilité :
- *  1. `siren` lu sur la facture (cf. siret.ts) → on retourne l'émetteur dont la clé est
- *     `siren:<siren>` (identité forte, insensible à l'OCR du nom). Priorité absolue.
- *  2. Repli (comportement historique INCHANGÉ) : nom connu présent dans le texte en
- *     sous-chaîne (clé ≥ 4 car.), le plus confirmé d'abord (puis le nom le plus long).
+ *  1. `siren` lu sur la facture (cf. siret.ts, `choisirSiren`) → l'émetteur dont la
+ *     clé est `siren:<siren>` (identité forte, insensible à l'OCR du nom). Priorité.
+ *  2. Repli : nom connu présent dans le texte en MOTS ENTIERS (au moins 4
+ *     caractères), le plus confirmé d'abord (puis le nom le plus long). Un
+ *     émetteur appris par son SIREN est cherché par son nom affiché.
  * null si aucun.
  */
 export function matchIssuer(
@@ -39,20 +57,50 @@ export function matchIssuer(
     const bySiren = issuers.find((it) => it.name === key)
     if (bySiren) return bySiren
   }
-  const text = normalize(rawText)
+  const text = motsDuTexte(rawText)
   let best: Issuer | null = null
   for (const it of issuers) {
-    if (it.name.length < 4 || !text.includes(it.name)) continue
+    const nom = nomCherche(it)
+    if (nom.length < 4 || !text.includes(` ${nom} `)) continue
     // Le nom de l'hôtel est sur toutes les factures : jamais une preuve d'émetteur.
-    if (portIdentiteHotel(it.name)) continue
+    if (portIdentiteHotel(nom)) continue
     if (
       !best ||
       it.count > best.count ||
-      (it.count === best.count && it.name.length > best.name.length)
+      (it.count === best.count && nomCherche(best).length < nom.length)
     )
       best = it
   }
   return best
+}
+
+/**
+ * SIREN de l'ÉMETTEUR parmi ceux lus sur la facture (plan
+ * `facturation-seance-tampon-2026-12-09`, étape 2). Une facture porte souvent
+ * deux numéros : celui du fournisseur et celui de l'hôtel (bloc client). Ordre :
+ *  1. jamais un SIREN de l'hôtel (`sirensHotel` : vus chez au moins 3
+ *     fournisseurs différents, déduits par la base) ni celui d'un émetteur
+ *     appris dont le nom porte l'identité de l'hôtel ;
+ *  2. un SIREN déjà connu comme émetteur ;
+ *  3. sinon le premier lu.
+ */
+export function choisirSiren(
+  sirens: string[],
+  issuers: Issuer[],
+  sirensHotel: ReadonlySet<string> = new Set(),
+): string | undefined {
+  const hotel = (s: string) =>
+    sirensHotel.has(s) ||
+    issuers.some(
+      (it) =>
+        it.name === `siren:${s}` &&
+        portIdentiteHotel(normalizeIssuer(it.display)),
+    )
+  const candidats = sirens.filter((s) => !hotel(s))
+  return (
+    candidats.find((s) => issuers.some((it) => it.name === `siren:${s}`)) ??
+    candidats[0]
+  )
 }
 
 /** Vrai si la clé d'émetteur contient un mot de l'identité de l'hôtel (`IDENTITE_HOTEL`). */

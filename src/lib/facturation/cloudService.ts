@@ -5,6 +5,7 @@ import type { IssuerDenylist } from '#/lib/facturation/issuerDenylist.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import type { IssuerMemory } from '#/lib/facturation/issuerMemory.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
+import type { EmplacementTampon } from '#/lib/facturation/emplacementTampon.ts'
 import type {
   BudgetLine,
   CompteLine,
@@ -609,6 +610,67 @@ export async function fetchMontantsEmetteurs(
           ((montants[r.issuer] ??= {})[code] ??= []).push(m)
   }
   return montants
+}
+
+/** Emplacement du tampon par fournisseur : clé émetteur -> emplacement. */
+export type EmplacementsTampon = Record<string, EmplacementTampon>
+
+/**
+ * Emplacements du tampon des SEULS fournisseurs donnés (ceux des factures
+ * ouvertes), en proportion de la page (voir emplacementTampon.ts). Une ligne
+ * par fournisseur : lecture par lot, triée sur la clé primaire.
+ */
+export async function fetchEmplacements(
+  issuers: string[],
+): Promise<EmplacementsTampon> {
+  const out: EmplacementsTampon = {}
+  for (const lot of lotsEmetteurs(issuers)) {
+    const { data, error } = await supabase
+      .from('facturation_tampon_emplacements')
+      .select('issuer_key, page, x, y, echelle')
+      .in('issuer_key', lot)
+      .order('issuer_key', { ascending: true })
+    if (error) throw error
+    for (const r of data as {
+      issuer_key: string
+      page: number
+      x: number
+      y: number
+      echelle: number
+    }[])
+      out[r.issuer_key] = { page: r.page, x: r.x, y: r.y, echelle: r.echelle }
+  }
+  return out
+}
+
+/**
+ * Retient, au tampon, l'emplacement du tampon pour ce fournisseur (il devient
+ * celui de ses prochaines factures) et les SIREN lus sur la facture (celui vu
+ * chez au moins 3 fournisseurs est celui de l'hôtel). Gestion seulement.
+ */
+export async function retenirEmplacementTampon(entry: {
+  issuer: string
+  emplacement: EmplacementTampon
+  sirens: string[]
+}): Promise<void> {
+  const { error } = await supabase.rpc('facturation_tampon_retenir', {
+    p_issuer: entry.issuer,
+    p_page: entry.emplacement.page,
+    p_x: entry.emplacement.x,
+    p_y: entry.emplacement.y,
+    p_echelle: entry.emplacement.echelle,
+    p_sirens: entry.sirens,
+  })
+  if (error) throw error
+}
+
+/** SIREN vus sur les factures d'au moins 3 fournisseurs différents (l'hôtel). */
+export async function fetchSirensHotel(): Promise<string[]> {
+  const { data, error } = await supabase.rpc('facturation_sirens_hotel')
+  if (error) throw error
+  return Array.isArray(data)
+    ? data.filter((s): s is string => typeof s === 'string')
+    : []
 }
 
 /** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus, montants). */

@@ -32,5 +32,19 @@ describe('facturationKeys', () => {
       'emetteur',
       'abcd',
     ])
+    expect(facturationKeys.emplacementsTous()).toEqual([
+      'facturation',
+      'tampon',
+    ])
+    expect(facturationKeys.emplacements(['a', 'b'])).toEqual([
+      'facturation',
+      'tampon',
+      'a',
+      'b',
+    ])
+    expect(facturationKeys.sirensHotel()).toEqual([
+      'facturation',
+      'sirensHotel',
+    ])
   })
 })

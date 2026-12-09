@@ -32,6 +32,7 @@ import {
   cleEmetteurChoisi,
   doublonsEmetteurs,
   emetteursDansMots,
+  choisirSiren,
   matchIssuer,
 } from '#/lib/facturation/issuers.ts'
 import { extractSiren } from '#/lib/facturation/siret.ts'
@@ -760,11 +761,34 @@ describe('matchIssuer', () => {
 
   it('préfère l’émetteur le plus confirmé', () => {
     const list = [
-      { name: 'martins', display: 'A', count: 1 },
+      { name: 'martin bois', display: 'A', count: 1 },
       { name: 'martin', display: 'B', count: 9 },
     ]
-    // « martins » contient « martin » → les deux matchent ; le plus confirmé gagne.
-    expect(matchIssuer('facture martins', list)?.display).toBe('B')
+    // Les deux sont dans le texte en mots entiers ; le plus confirmé gagne.
+    expect(matchIssuer('facture martin bois', list)?.display).toBe('B')
+  })
+
+  it('un nom se cherche en mots entiers (« martin » absent de « martins »)', () => {
+    const list = [{ name: 'martin', display: 'Martin', count: 9 }]
+    expect(matchIssuer('facture martins', list)).toBeNull()
+  })
+
+  it('ponctuation et retour à la ligne : « Martin & Fils », « MARTIN-FILS »', () => {
+    const list = [{ name: 'martin fils', display: 'Martin & Fils', count: 2 }]
+    expect(
+      matchIssuer('MARTIN &' + String.fromCharCode(10) + 'FILS SARL', list)
+        ?.display,
+    ).toBe('Martin & Fils')
+    expect(matchIssuer('Martin-Fils', list)?.display).toBe('Martin & Fils')
+  })
+
+  it('appris par son SIREN, reconnu par son nom quand le numéro est mal lu', () => {
+    const list = [
+      { name: 'siren:732829320', display: 'Boulangerie Durand SAS', count: 3 },
+    ]
+    expect(matchIssuer('BOULANGERIE DURAND, facture n°12', list)?.name).toBe(
+      'siren:732829320',
+    )
   })
 
   it('ignore un nom trop court', () => {
@@ -1365,5 +1389,29 @@ describe('un même nom, un même émetteur (2026-12-07)', () => {
     expect(d).toHaveLength(1)
     expect(d[0]?.cible.name).toBe('siren:880108501')
     expect(d[0]?.sources.map((s) => s.name)).toEqual(['eurofins'])
+  })
+})
+
+describe('choisirSiren — le SIREN de l’hôtel n’est jamais celui du fournisseur', () => {
+  const hotel = '732829320'
+  const fournisseur = '552100554'
+  it('écarte un SIREN de l’hôtel déduit par la base, même lu en premier', () => {
+    expect(choisirSiren([hotel, fournisseur], [], new Set([hotel]))).toBe(
+      fournisseur,
+    )
+  })
+  it('préfère un SIREN déjà connu comme émetteur', () => {
+    const issuers = [{ name: `siren:${fournisseur}`, display: 'X', count: 1 }]
+    expect(choisirSiren([hotel, fournisseur], issuers)).toBe(fournisseur)
+  })
+  it('écarte un SIREN appris sous le nom de l’hôtel', () => {
+    const issuers = [
+      { name: `siren:${hotel}`, display: 'OKKO Nantes', count: 1 },
+    ]
+    expect(choisirSiren([hotel, fournisseur], issuers)).toBe(fournisseur)
+  })
+  it('sinon le premier lu ; rien de lu : undefined', () => {
+    expect(choisirSiren([hotel, fournisseur], [])).toBe(hotel)
+    expect(choisirSiren([], [])).toBeUndefined()
   })
 })

@@ -57,3 +57,26 @@ export function extractSiren(text: string): string | null {
   }
   return null
 }
+
+/**
+ * TOUS les SIREN valides (clé de Luhn) lus dans `text`, dans l'ordre où ils
+ * apparaissent, sans doublon : les 9 premiers chiffres d'un SIRET valide, et
+ * chaque SIREN valide. Sert à retenir, au tampon, les numéros vus sur la facture
+ * (le fournisseur ET le client) : celui qu'on retrouve chez au moins trois
+ * fournisseurs différents est celui de l'hôtel (plan facturation-seance-tampon,
+ * D5). `extractSiren`, lui, ne rend que le premier.
+ */
+export function extractSirens(text: string): string[] {
+  const trouves: { index: number; siren: string }[] = []
+  for (const m of text.matchAll(SIRET_RE)) {
+    const digits = m[0].replace(/\D/g, '')
+    if (luhn(digits))
+      trouves.push({ index: m.index, siren: digits.slice(0, 9) })
+  }
+  for (const m of text.matchAll(SIREN_RE)) {
+    const digits = m[0].replace(/\D/g, '')
+    if (luhn(digits)) trouves.push({ index: m.index, siren: digits })
+  }
+  trouves.sort((a, b) => a.index - b.index)
+  return [...new Set(trouves.map((t) => t.siren))]
+}

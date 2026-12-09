@@ -11,6 +11,7 @@ import {
   fetchIssuers,
   fetchJournal,
   fetchSavoirEmetteur,
+  fetchSirensHotel,
 } from '#/lib/facturation/cloudService.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
 import {
@@ -46,6 +47,7 @@ export type LectureModele =
   | 'journal'
   | 'budgetLines'
   | 'comptes'
+  | 'sirensHotel'
 
 /**
  * Lectures de l'ÉCRAN PRINCIPAL (atelier) : tout, sauf le journal (le doublon
@@ -60,6 +62,7 @@ export const LECTURES_ATELIER: readonly LectureModele[] = [
   'issuerMemory',
   'budgetLines',
   'comptes',
+  'sirensHotel',
 ]
 
 /**
@@ -86,6 +89,9 @@ function rassembler(
   })
   return { savoirs, enAttente: resultats.some((r) => r.isPending) }
 }
+
+/** Liste vide stable (identité gardée d'un rendu à l'autre). */
+const SANS_SIREN: string[] = []
 
 /** Émetteurs uniques, triés (clé stable d'un rendu à l'autre). */
 export const emetteursTries = (emetteurs: readonly string[]): string[] =>
@@ -120,6 +126,10 @@ export function useFacturationModel(options?: {
   comptes: CompteLine[]
   /** Savoir de chaque émetteur demandé et déjà lu (émetteur -> savoir). */
   savoirs: Record<string, SavoirEmetteur>
+  /** SIREN vus chez au moins 3 fournisseurs différents : celui de l'hôtel
+   *  (bloc client), jamais une clé d'émetteur. Vide tant que non lu ou en
+   *  cas d'échec (rien n'est empêché). */
+  sirensHotel: string[]
   /** État de chargement PAR lecture — cf. le commentaire du `return`. */
   chargement: {
     pool: boolean
@@ -130,6 +140,7 @@ export function useFacturationModel(options?: {
     journal: boolean
     budgetLines: boolean
     comptes: boolean
+    sirensHotel: boolean
     /** Au moins un savoir d'émetteur demandé n'est pas encore lu. */
     savoirs: boolean
   }
@@ -185,6 +196,14 @@ export function useFacturationModel(options?: {
     retry: false,
     enabled: lire('comptes'),
   })
+  // Change rarement (il faut trois fournisseurs) : lu une fois par séance.
+  const sirensHotelQ = useQuery({
+    queryKey: facturationKeys.sirensHotel(),
+    queryFn: fetchSirensHotel,
+    retry: false,
+    staleTime: 30 * 60_000,
+    enabled: lire('sirensHotel'),
+  })
   const emetteurs = emetteursTries(actif ? (options?.emetteurs ?? []) : [])
   const cleEmetteurs = emetteurs.join('\u0000')
   // `combine` STABLE tant que la liste ne change pas : TanStack garde alors le
@@ -216,6 +235,7 @@ export function useFacturationModel(options?: {
     budgetLines,
     comptes,
     savoirs: savoirsQ.savoirs,
+    sirensHotel: sirensHotelQ.data ?? SANS_SIREN,
     /*
      * ⚠ AJOUTÉ le 2026-09-24. Ce hook exposait HUIT lectures et AUCUN état de
      * chargement : chaque consommateur recevait un tableau vide sans pouvoir
@@ -241,6 +261,7 @@ export function useFacturationModel(options?: {
       journal: journalQ.isPending,
       budgetLines: budgetLinesQ.isPending,
       comptes: comptesQ.isPending,
+      sirensHotel: sirensHotelQ.isPending,
       savoirs: savoirsQ.enAttente,
     },
   }
