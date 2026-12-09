@@ -154,7 +154,7 @@ select format('%s(%s) — garde', p.proname, pg_get_function_identity_arguments(
   from pg_proc p
  where p.pronamespace = 'public'::regnamespace and p.proname like 'facturation\_%'
    and p.prorettype <> 'pg_catalog.trigger'::regtype
-   and p.proname <> 'facturation_sirens_hotel'  -- lecture, cas à part ci-dessous
+   and p.proname not in ('facturation_sirens_hotel', 'facturation_depenses')  -- lectures, cas à part ci-dessous
  order by p.proname, pg_get_function_identity_arguments(p.oid);
 
 -- facturation_sirens_hotel : une LECTURE (security invoker), pas une RPC de
@@ -169,7 +169,15 @@ insert into t_cas (nom, sql, prep, attendu) values
      insert into public.facturation_sirens_vus (siren, issuer_key) values
        ('111111118', 'siren:garde0001'), ('111111118', 'siren:garde0002'), ('111111118', 'siren:garde0003');
      set local session_replication_role = origin$q$,
-  '{"admin":"ok","gestion":"ok","ecriture":"ok","lecture":"ok","anon":"err=42501:permission denied for function facturation_sirens_hotel","*":"zero"}');
+  '{"admin":"ok","gestion":"ok","ecriture":"ok","lecture":"ok","anon":"err=42501:permission denied for function facturation_sirens_hotel","*":"zero"}'),
+-- facturation_depenses : LECTURE invoker, même garde (RLS de learned_docs).
+('facturation_depenses(p_du date, p_au date) — garde',
+  $q$select count(*) from public.facturation_depenses() where code = 'ZZGARDE'$q$,
+  $q$set local session_replication_role = replica;
+     insert into public.facturation_learned_docs (hash, issuer, codes, montants)
+       values ('zzgarde-depense', 'siren:garde0001', '{ZZGARDE}', '{"ZZGARDE":12}');
+     set local session_replication_role = origin$q$,
+  '{"admin":"ok","gestion":"ok","ecriture":"ok","lecture":"ok","anon":"err=42501:permission denied for function facturation_depenses","*":"zero"}');
 
 create function pg_temp.lancer() returns setof text language plpgsql as $$
 declare m record; c record; v_att text;

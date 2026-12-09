@@ -46,5 +46,17 @@ describe('facturationKeys', () => {
       'facturation',
       'sirensHotel',
     ])
+    expect(facturationKeys.depenses(null, null)).toEqual([
+      'facturation',
+      'depenses',
+      null,
+      null,
+    ])
+    expect(facturationKeys.depenses('2026-12-01', '2026-12-31')).toEqual([
+      'facturation',
+      'depenses',
+      '2026-12-01',
+      '2026-12-31',
+    ])
   })
 })

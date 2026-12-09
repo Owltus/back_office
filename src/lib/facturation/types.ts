@@ -47,6 +47,26 @@ export interface CompteLine {
   libelle: string
 }
 
+/** Total HT d'un triplet compte comptable > code analytique > fournisseur, calculé
+ *  dans la base (`facturation_depenses`) sur les factures tamponnées de la période. */
+export interface LigneDepense {
+  /** '' = compte non choisi (et plusieurs comptes possibles au référentiel). */
+  compte: string
+  compteLibelle: string
+  code: string
+  codeLibelle: string
+  section: string
+  /** Clé de l'émetteur ; '' = sans fournisseur. */
+  emetteur: string
+  emetteurNom: string
+  /** Somme des montants HT connus (jamais un montant absent compté à 0). */
+  totalHt: number
+  /** Factures distinctes du triplet. */
+  factures: number
+  /** Factures du triplet sans montant pour ce code. */
+  sansMontant: number
+}
+
 /**
  * Règle de correspondance fournisseur → code comptable. Le matching est
  * déterministe : on cherche les `keywords` (nom de marque, mot-clé récurrent)

@@ -10,6 +10,7 @@ import type {
   BudgetLine,
   CompteLine,
   JournalEntry,
+  LigneDepense,
 } from '#/lib/facturation/types.ts'
 
 /*
@@ -671,6 +672,35 @@ export async function fetchSirensHotel(): Promise<string[]> {
   return Array.isArray(data)
     ? data.filter((s): s is string => typeof s === 'string')
     : []
+}
+
+/**
+ * Totaux HT par compte, code et fournisseur, calculés dans la base sur les
+ * factures tamponnées entre `du` et `au` (dates 'YYYY-MM-DD' de Paris, incluses ;
+ * `null` = pas de borne). Seuls les totaux voyagent.
+ */
+export async function fetchDepenses(
+  du: string | null,
+  au: string | null,
+): Promise<LigneDepense[]> {
+  const { data, error } = await supabase.rpc('facturation_depenses', {
+    p_du: du,
+    p_au: au,
+  })
+  if (error) throw error
+  if (!Array.isArray(data)) return []
+  return data.map((r: Record<string, unknown>) => ({
+    compte: String(r.compte ?? ''),
+    compteLibelle: String(r.compte_libelle ?? ''),
+    code: String(r.code ?? ''),
+    codeLibelle: String(r.code_libelle ?? ''),
+    section: String(r.section ?? ''),
+    emetteur: String(r.emetteur ?? ''),
+    emetteurNom: String(r.emetteur_nom ?? ''),
+    totalHt: Number(r.total_ht ?? 0),
+    factures: Number(r.factures ?? 0),
+    sansMontant: Number(r.sans_montant ?? 0),
+  }))
 }
 
 /** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus, montants). */
