@@ -13,6 +13,16 @@ import {
 } from '#/lib/facturation/wordpool.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 import type { CasMesure } from '#/lib/facturation/test/banc/mesures.ts'
+import {
+  apprendreDocument,
+  etatEmetteursVide,
+} from '#/lib/facturation/nuagesEmetteur.ts'
+import type {
+  EtatEmetteurs,
+  LigneNuage,
+} from '#/lib/facturation/nuagesEmetteur.ts'
+import { detectV2, REGLAGES_V2 } from '#/lib/facturation/detectV2.ts'
+import type { ReglagesV2 } from '#/lib/facturation/detectV2.ts'
 
 /*
  * Banc de mesure — REJEU « une facture à la fois » (pur, en mémoire, rien n'est écrit).
@@ -44,6 +54,15 @@ export interface FactureBanc {
   codes: string[]
   /** Date ISO, sert à l'ordre du rejeu. */
   date?: string
+  /**
+   * Lignes apprises « à la ligne » (v2). Absentes (journal) : aucune ligne, donc la
+   * règle « une imputation = la facture entière à moitié » de la base.
+   */
+  lignes?: LigneNuage[]
+  /** Montants tamponnés par imputation (journal `montants`). */
+  montants?: Record<string, number>
+  /** Montants lisibles dans le PDF (appoint « montant habituel » du moteur v2). */
+  montantsLus?: number[]
 }
 
 export interface EtatAppris {
@@ -53,6 +72,10 @@ export interface EtatAppris {
   issuerCodes: IssuerCodes
   /** Factures déjà apprises. */
   vues: number
+  /** Apprentissage à la ligne, par émetteur (miroir de la base v2). */
+  emetteurs: EtatEmetteurs
+  /** Imputation → factures qui la portent, tous émetteurs. */
+  facturesCode: Record<string, number>
 }
 
 export interface Proposition {
@@ -74,7 +97,13 @@ export interface ResultatRejeu {
 const EMETTEUR_MIN = 4
 
 export function etatVide(): EtatAppris {
-  return { pool: { perCode: {} }, issuerCodes: { perIssuer: {} }, vues: 0 }
+  return {
+    pool: { perCode: {} },
+    issuerCodes: { perIssuer: {} },
+    vues: 0,
+    emetteurs: etatEmetteursVide(),
+    facturesCode: {},
+  }
 }
 
 /** Sac de mots d'une facture : celui du texte, sinon celui du journal. */
@@ -96,8 +125,16 @@ export function texteDe(f: FactureBanc): string {
     .join(' ')
 }
 
-/** Apprentissage d'une facture, même règle que la base (immuable). */
-export function apprendre(etat: EtatAppris, f: FactureBanc): EtatAppris {
+/**
+ * Apprentissage d'une facture, mêmes règles que la base (immuable) : l'ancien
+ * (produit cartésien) ET le v2 (`facturation_learn_document_v2` : lignes claires,
+ * refus = imputations proposées puis retirées, montants).
+ */
+export function apprendre(
+  etat: EtatAppris,
+  f: FactureBanc,
+  refus: string[] = [],
+): EtatAppris {
   const codes = [...new Set(f.codes)]
   if (codes.length === 0) return etat
   const mots = motsDe(f)
@@ -108,7 +145,23 @@ export function apprendre(etat: EtatAppris, f: FactureBanc): EtatAppris {
     f.emetteur && f.emetteur.length >= EMETTEUR_MIN
       ? bumpIssuerCodes(etat.issuerCodes, f.emetteur, codes)
       : etat.issuerCodes
-  return { pool, issuerCodes, vues: etat.vues + 1 }
+  const emetteurs = apprendreDocument(etat.emetteurs, {
+    emetteur: f.emetteur,
+    codes,
+    deltas: mots,
+    lignes: f.lignes ?? [],
+    refus,
+    montants: f.montants ?? null,
+  })
+  const facturesCode = { ...etat.facturesCode }
+  for (const c of codes) facturesCode[c] = (facturesCode[c] ?? 0) + 1
+  return {
+    pool,
+    issuerCodes,
+    vues: etat.vues + 1,
+    emetteurs,
+    facturesCode,
+  }
 }
 
 /** Rejoue les factures (triées par date si elles en ont, sinon dans l'ordre donné). */
@@ -141,7 +194,11 @@ export function rejouer(
       ms,
     })
     details.push({ facture: f, proposition })
-    etat = apprendre(etat, f)
+    etat = apprendre(
+      etat,
+      f,
+      proposition.codes.filter((c) => !f.codes.includes(c)),
+    )
   }
   return { cas, details, etatFinal: etat }
 }
@@ -185,6 +242,30 @@ export const moteurAncien: Moteur = (f, etat) => {
     probas[code] = d.scores?.find((s) => s.code === code)?.proba ?? d.confidence
   return { codes: d.codes, probas }
 }
+
+/** Moteur v2 (`detectV2`), réglages injectables (mutations, réglage au banc). */
+export function moteurV2Avec(r: ReglagesV2 = REGLAGES_V2): Moteur {
+  return (f, etat) => {
+    const d = detectV2(
+      { texte: texteDe(f), emetteur: f.emetteur, montants: f.montantsLus },
+      {
+        emetteurs: etat.emetteurs,
+        global: {
+          pool: mergePools(seedPool(), etat.pool),
+          facturesCode: etat.facturesCode,
+          factures: etat.vues,
+        },
+      },
+      r,
+    )
+    const probas: Record<string, number> = {}
+    for (const s of d.scores)
+      if (d.codes.includes(s.code)) probas[s.code] = s.proba
+    return { codes: d.codes, probas }
+  }
+}
+
+export const moteurV2: Moteur = moteurV2Avec()
 
 /** Mutation grossière : propose tous les codes déjà vus, à 100 %. */
 export const moteurToutProposer: Moteur = (_f, etat) => {

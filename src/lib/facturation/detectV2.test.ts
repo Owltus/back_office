@@ -1,0 +1,273 @@
+import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
+
+import {
+  detectV2,
+  plafondProba,
+  REGLAGES_V2,
+} from '#/lib/facturation/detectV2.ts'
+import type { ConnaissanceV2 } from '#/lib/facturation/detectV2.ts'
+import { ISSUER_ONLY_MAX } from '#/lib/facturation/detect.ts'
+import {
+  apprendreDocument,
+  etatEmetteursVide,
+} from '#/lib/facturation/nuagesEmetteur.ts'
+import type {
+  DocumentAppris,
+  EtatEmetteurs,
+} from '#/lib/facturation/nuagesEmetteur.ts'
+import { countTokens } from '#/lib/facturation/wordpool.ts'
+
+/*
+ * Moteur v2 : chaque imputation jugée seule. Les chiffres d'ensemble sont au banc
+ * (`test/banc/detectV2.banc.test.ts`) ; ici, les règles une par une.
+ */
+
+/** Connaissance construite en apprenant des factures « à la ligne ». */
+function connaissance(
+  factures: {
+    lignes: [string, string][]
+    montants?: Record<string, number>
+    refus?: string[]
+    emetteur?: string
+  }[],
+): ConnaissanceV2 {
+  let emetteurs: EtatEmetteurs = etatEmetteursVide()
+  const perCode: Record<string, Record<string, number>> = {}
+  const facturesCode: Record<string, number> = {}
+  for (const f of factures) {
+    const codes = [...new Set(f.lignes.map(([c]) => c))]
+    const texte = f.lignes.map(([, t]) => t).join(' ')
+    const d: DocumentAppris = {
+      emetteur: f.emetteur ?? 'ombrelune',
+      codes,
+      deltas: countTokens(texte),
+      lignes: f.lignes.map(([code, t]) => ({
+        code,
+        montant: null,
+        mots: countTokens(t),
+        claire: true,
+      })),
+      refus: f.refus ?? [],
+      montants: f.montants ?? null,
+    }
+    emetteurs = apprendreDocument(emetteurs, d)
+    for (const c of codes) {
+      facturesCode[c] = (facturesCode[c] ?? 0) + 1
+      const cellule = (perCode[c] ??= {})
+      for (const [t, n] of Object.entries(d.deltas))
+        cellule[t] = (cellule[t] ?? 0) + n
+    }
+  }
+  return {
+    emetteurs,
+    global: { pool: { perCode }, facturesCode, factures: factures.length },
+  }
+}
+
+const QUATRE: [string, string][] = [
+  ['A', 'bravolin castiron grenuche'],
+  ['B', 'fendrape molquin ostrabel'],
+  ['C', 'nubelix tramolin vescadre'],
+  ['D', 'halbrique sindoval trevaille'],
+]
+
+describe('detectV2 — chaque imputation jugée seule', () => {
+  it('après 25 factures aux 4 mêmes imputations, une facture à une seule reçoit celle-là seule', () => {
+    const c = connaissance(
+      Array.from({ length: 25 }, () => ({ lignes: QUATRE })),
+    )
+    for (const [code, texte] of QUATRE) {
+      const d = detectV2({ texte, emetteur: 'ombrelune' }, c)
+      expect(d.codes).toEqual([code])
+    }
+    // Et la facture aux quatre reçoit les quatre (pas de plafond à 3).
+    const toutes = detectV2(
+      { texte: QUATRE.map(([, t]) => t).join(' '), emetteur: 'ombrelune' },
+      c,
+    )
+    expect([...toutes.codes].sort()).toEqual(['A', 'B', 'C', 'D'])
+  })
+
+  it('un mot habituel ABSENT fait baisser l imputation', () => {
+    const c = connaissance(
+      Array.from({ length: 6 }, () => ({
+        lignes: [['A', 'bravolin castiron grenuche pelivar']] as [
+          string,
+          string,
+        ][],
+      })),
+    )
+    const complet = detectV2(
+      { texte: 'bravolin castiron grenuche pelivar', emetteur: 'ombrelune' },
+      c,
+    ).scores[0]
+    const partiel = detectV2({ texte: 'bravolin', emetteur: 'ombrelune' }, c)
+      .scores[0]
+    expect(partiel.proba).toBeLessThan(complet.proba)
+    expect(partiel.manquants).toContain('castiron')
+  })
+
+  it('un refus répété fait baisser, jusqu à ne plus proposer', () => {
+    // B se reconnaît à « fendrape ». Ensuite, des factures de A portent ce mot hors de
+    // leurs lignes : B y est proposée, puis retirée à chaque fois (refus).
+    const base = [
+      ...Array.from({ length: 3 }, () => ({
+        lignes: [['B', 'fendrape']] as [string, string][],
+      })),
+      ...Array.from({ length: 3 }, () => ({
+        lignes: [['A', 'bravolin castiron']] as [string, string][],
+      })),
+    ]
+    const entree = {
+      texte: 'bravolin castiron fendrape',
+      emetteur: 'ombrelune',
+    }
+    const pB = (d: ReturnType<typeof detectV2>) =>
+      d.scores.find((s) => s.code === 'B')!.proba
+    const sans = detectV2(entree, connaissance(base))
+    expect(sans.codes).toContain('B')
+    const refusee = (n: number) =>
+      connaissance([
+        ...base,
+        ...Array.from({ length: n }, () => ({
+          lignes: [['A', 'bravolin castiron']] as [string, string][],
+          refus: ['B'],
+        })),
+      ])
+    const p = [1, 3, 8].map((n) => pB(detectV2(entree, refusee(n))))
+    expect(p[0]).toBeLessThanOrEqual(pB(sans))
+    expect(p[1]).toBeLessThan(p[0])
+    expect(p[2]).toBeLessThan(p[1])
+    expect(detectV2(entree, refusee(8)).codes).toEqual(['A'])
+  })
+
+  it('un montant habituel aide un peu, jamais seul', () => {
+    const c = connaissance(
+      Array.from({ length: 4 }, () => ({
+        lignes: [['A', 'bravolin castiron']] as [string, string][],
+        montants: { A: 49.9 },
+      })),
+    )
+    const mots = { texte: 'bravolin', emetteur: 'ombrelune' }
+    const sans = detectV2(mots, c).scores[0].proba
+    const avec = detectV2({ ...mots, montants: [49.9] }, c).scores[0].proba
+    const loin = detectV2({ ...mots, montants: [80] }, c).scores[0].proba
+    expect(avec).toBeGreaterThan(sans)
+    expect(loin).toBe(sans)
+    // Borné : moins que ce qu'apporte le mot manquant.
+    const complet = detectV2(
+      { texte: 'bravolin castiron', emetteur: 'ombrelune' },
+      c,
+    ).scores[0].proba
+    expect(avec - sans).toBeLessThan(complet - sans)
+    // Seul (aucun mot) : rien n'est proposé sur le montant.
+    const seul = detectV2(
+      { texte: 'zorglub', emetteur: 'ombrelune', montants: [49.9] },
+      c,
+    )
+    expect(seul.codes).toEqual([])
+  })
+
+  it('aucun mot parlant : rien, ou l habituelle d un émetteur concentré à 60 % au plus', () => {
+    const peu = connaissance([{ lignes: [['A', 'bravolin castiron']] }])
+    expect(
+      detectV2({ texte: 'zorglub', emetteur: 'ombrelune' }, peu),
+    ).toMatchObject({ codes: [], abstention: true })
+    const mur = connaissance(
+      Array.from({ length: 8 }, () => ({
+        lignes: [['A', 'bravolin castiron']] as [string, string][],
+      })),
+    )
+    const d = detectV2({ texte: '', emetteur: 'ombrelune' }, mur)
+    expect(d).toMatchObject({ codes: ['A'], habitudeSeule: true })
+    expect(d.scores[0].proba).toBeLessThanOrEqual(ISSUER_ONLY_MAX)
+  })
+
+  it('l émetteur mûr restreint les imputations possibles ; un émetteur inconnu les voit toutes', () => {
+    const c = connaissance([
+      ...Array.from({ length: 4 }, () => ({
+        lignes: [['A', 'bravolin castiron']] as [string, string][],
+      })),
+      { lignes: [['Z', 'zorglub zigomar']], emetteur: 'quintavelle' },
+      { lignes: [['Z', 'zorglub zigomar']], emetteur: 'quintavelle' },
+    ])
+    const texte = 'zorglub zigomar'
+    expect(detectV2({ texte, emetteur: 'ombrelune' }, c).codes).toEqual([])
+    expect(detectV2({ texte, emetteur: 'brumaval' }, c).codes).toEqual(['Z'])
+  })
+
+  it('jamais 100 % : plafond selon les factures de l imputation chez l émetteur', () => {
+    expect(plafondProba(0)).toBeCloseTo(0.9)
+    expect(plafondProba(3)).toBeCloseTo(0.95)
+    expect(plafondProba(1000)).toBe(0.99)
+    const c = connaissance(
+      Array.from({ length: 200 }, () => ({ lignes: QUATRE })),
+    )
+    for (const s of detectV2({ texte: QUATRE[0][1], emetteur: 'ombrelune' }, c)
+      .scores)
+      expect(s.proba).toBeLessThan(1)
+  })
+})
+
+describe('detectV2 — invariants (propriétés)', () => {
+  const CODES = ['C1', 'C2', 'C3', 'C4', 'C5']
+  const MOTS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'booking']
+  const ligne = fc.tuple(
+    fc.constantFrom(...CODES),
+    fc
+      .array(fc.constantFrom(...MOTS), { minLength: 1, maxLength: 3 })
+      .map((m) => m.join(' ')),
+  )
+  const facture = fc.record({
+    lignes: fc.array(ligne, { minLength: 1, maxLength: 3 }),
+    refus: fc.array(fc.constantFrom(...CODES), { maxLength: 2 }),
+    emetteur: fc.constantFrom('ombrelune', 'quintavelle'),
+  })
+  const texte = fc
+    .array(fc.constantFrom(...MOTS, 'zorglub'), { maxLength: 8 })
+    .map((m) => m.join(' '))
+
+  it('aucun code interdit (denylist) n est jamais proposé ; % dans [0, 1] ; au plus 6', () => {
+    fc.assert(
+      fc.property(
+        fc.array(facture, { maxLength: 12 }),
+        texte,
+        fc.constantFrom('ombrelune', 'quintavelle', 'brumaval', null),
+        fc.subarray(CODES, { minLength: 1 }),
+        (passe, t, emetteur, interdits) => {
+          const deny = new Set(interdits)
+          const d = detectV2({ texte: t, emetteur, deny }, connaissance(passe))
+          expect(d.codes.filter((c) => deny.has(c))).toEqual([])
+          expect(d.scores.filter((s) => deny.has(s.code))).toEqual([])
+          expect(d.codes.length).toBeLessThanOrEqual(6)
+          for (const s of d.scores) {
+            expect(s.proba).toBeGreaterThanOrEqual(0)
+            expect(s.proba).toBeLessThanOrEqual(1)
+          }
+          // Une proposition est toujours une imputation jugée (dans `scores`).
+          for (const c of d.codes)
+            expect(d.scores.some((s) => s.code === c)).toBe(true)
+        },
+      ),
+      { numRuns: 300 },
+    )
+  })
+
+  it('le seuil des réglages est bien celui appliqué', () => {
+    fc.assert(
+      fc.property(fc.array(facture, { maxLength: 10 }), texte, (passe, t) => {
+        const d = detectV2(
+          { texte: t, emetteur: 'ombrelune' },
+          connaissance(passe),
+        )
+        if (d.habitudeSeule) return
+        for (const c of d.codes)
+          expect(
+            d.scores.find((s) => s.code === c)!.proba,
+          ).toBeGreaterThanOrEqual(Math.min(REGLAGES_V2.seuil, 0.6))
+      }),
+      { numRuns: 200 },
+    )
+  })
+})
