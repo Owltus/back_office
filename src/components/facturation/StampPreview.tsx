@@ -25,6 +25,7 @@ import {
   zoomerGrille,
 } from '#/lib/facturation/grid.ts'
 import { PREVIEW_RASTER_SCALE } from '#/lib/facturation/constants.ts'
+import { CalquesNets } from '#/components/facturation/CalquesNets.tsx'
 import type {
   PagePreview,
   StampData,
@@ -87,6 +88,11 @@ function aideDesignation(
  * maintenu + glisser, ou glisser sur le fond gris. Le zoom agrandit la grille
  * (`zoomerGrille`), donc le tampon, les montants et les clics suivent. Il repart
  * à 100 % à chaque nouvelle facture.
+ *
+ * NETTETÉ (2026-12-09, « on zoome dans du pixel ») : l'image JPEG reste le fond
+ * immédiat ; `CalquesNets` pose par-dessus, page par page, la zone visible
+ * redessinée par pdf.js à la densité de l'écran, après chaque zoom ou
+ * défilement. Calque sans clic, sous les montants et le tampon.
  */
 
 // Poignées de redimensionnement, une par coin (hissé : constant, sans dépendance).
@@ -104,8 +110,12 @@ export function StampPreview({
   onPositionChange,
   onScaleChange,
   zones,
+  file,
 }: {
   previews: PagePreview[]
+  /** Le PDF d'origine : redessine NET la zone visible par-dessus l'image
+   *  (CalquesNets). Absent : l'image seule. */
+  file?: File
   zones?: ZonesCliquables
   data: StampData
   position: StampPosition | null
@@ -470,6 +480,16 @@ export function StampPreview({
                 }}
               />
             ))}
+
+            {file && (
+              <CalquesNets
+                file={file}
+                boxes={boxes}
+                scale={scale}
+                containerRef={containerRef}
+                contentRef={contentRef}
+              />
+            )}
 
             {/* Désignations des montants cliqués, SOUS les montants et sans clic :
                 la couleur de l'imputation, plus pâle. Une désignation douteuse

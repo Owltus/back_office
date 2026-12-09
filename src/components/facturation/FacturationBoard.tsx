@@ -716,6 +716,7 @@ export function FacturationBoard() {
               <StampPreview
                 key={selected.id}
                 previews={selected.previews}
+                file={selected.file}
                 data={stampData!}
                 position={selected.position}
                 onPositionChange={(p) =>

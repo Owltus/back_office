@@ -32,6 +32,19 @@ export const MAX_PDF_PAGES = 30
 // pdf.js exige un worker ; Vite le résout en URL servie depuis node_modules.
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
+/**
+ * Ouvre un PDF avec la configuration de ce module (worker). Seul point
+ * d'entrée de pdf.js pour l'app : l'extraction et le rendu net de l'aperçu
+ * (`pdfNet.ts`) le partagent.
+ */
+export function ouvrirPdf(data: Uint8Array): pdfjs.PDFDocumentLoadingTask {
+  // Un PDF de fournisseur est une entrée TIERCE : pdfjs-dist >= 6.2.108
+  // obligatoire (CVE-2026-16633, exécution de JS par PDF piégé) ; depuis la v5
+  // pdf.js ne compile plus jamais de code (l'option isEvalSupported a disparu).
+  // La CSP sans 'unsafe-eval' reste le second filet.
+  return pdfjs.getDocument({ data })
+}
+
 /** Rend une page pdf.js sur un <canvas> à l'échelle donnée (null si pas de 2D). */
 async function renderPageToCanvas(
   page: Awaited<ReturnType<pdfjs.PDFDocumentProxy['getPage']>>,
@@ -143,11 +156,7 @@ export async function extractPdf(file: File): Promise<ExtractResult> {
     throw new Error('Fichier PDF trop volumineux (25 Mo maximum)')
   }
   const buf = await file.arrayBuffer()
-  // Un PDF de fournisseur est une entrée TIERCE : pdfjs-dist >= 6.2.108
-  // obligatoire (CVE-2026-16633, exécution de JS par PDF piégé) ; depuis la v5
-  // pdf.js ne compile plus jamais de code (l'option isEvalSupported a disparu).
-  // La CSP sans 'unsafe-eval' reste le second filet.
-  const task = pdfjs.getDocument({ data: new Uint8Array(buf) })
+  const task = ouvrirPdf(new Uint8Array(buf))
   const pdf = await task.promise
   const pageCount = pdf.numPages
   if (pageCount > MAX_PDF_PAGES) {
