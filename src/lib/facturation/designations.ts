@@ -12,6 +12,8 @@
  *   à une imputation (« facture », sans mots). Les termes cliqués et tapés se
  *   lisent dans la saisie : les montants cliqués (`choixMontants`) en retirent
  *   chacun un terme de même valeur, ce qui reste a été tapé.
+ * - Facture à une imputation : ses autres lignes claires, lues sur le PDF, partent
+ *   aussi (`lignesLues`, sans clic).
  */
 
 import type { LigneApprise } from '#/lib/facturation/cloudService.ts'
@@ -22,6 +24,7 @@ import {
 import type { Boite, LignePdf } from '#/lib/facturation/lignes.ts'
 import { union } from '#/lib/facturation/lignes.ts'
 import { lireMontant } from '#/lib/facturation/montant.ts'
+import { normalize } from '#/lib/facturation/text.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 import { countTokens } from '#/lib/facturation/wordpool.ts'
 import { imputationActive } from '#/lib/facturation/zonesMontants.ts'
@@ -132,8 +135,59 @@ export function corrigerDesignation(
 const centimes = (n: number) => Math.round(n * 100)
 
 /**
+ * Désignation d'un récapitulatif (total, TVA, acompte, reste à payer) : jamais
+ * une ligne de la facture, même quand le lecteur la dit claire.
+ */
+const RECAPITULATIF =
+  /\b(?:sous[\s-]?)?total\b|\bt\.?v\.?a\b|\bt\.?t\.?c\b|\bhors\s+taxes?\b|\b(?:net|reste)\s+a\s+payer\b|\bacompte\b|\bsolde\b|\bescompte\b/
+
+/** Bornes de la base (`learn_document_v2`) : 500 lignes, 10 000 mots en tout. */
+const LIGNES_LUES_MAX = 300
+const MOTS_LUS_MAX = 8000
+
+/**
+ * Facture à UNE imputation (2026-12-09, départ à zéro, `11-depart-a-zero.md`) :
+ * toutes ses lignes portent cette imputation. Les désignations CLAIRES des
+ * montants lus sur le PDF, hors montants cliqués et hors récapitulatifs, sont
+ * donc apprises à la ligne sans aucun clic (provenance « facture »). Avant, une
+ * telle facture n'apprenait que son texte entier à moitié (en-tête, adresses,
+ * conditions de paiement compris) : au banc, 70 % de factures justes et 100
+ * imputations en trop, contre 80 % et 9 avec ses lignes. Plusieurs imputations :
+ * rien (on ne sait pas à laquelle va une ligne non cliquée).
+ */
+function lignesLues(
+  r: AvecZones & Pick<InvoiceRecord, 'codes'>,
+  dejaMots: number,
+): LigneApprise[] {
+  if (r.codes.length !== 1) return []
+  const code = r.codes[0]
+  const out: LigneApprise[] = []
+  let mots = dejaMots
+  r.previews.forEach((p, page) =>
+    (p.montants ?? []).forEach((z, rang) => {
+      const d = z.designation
+      if (!d?.claire || r.choixMontants?.[`${page}:${rang}`] !== undefined)
+        return
+      if (RECAPITULATIF.test(normalize(d.texte))) return
+      const n = Object.keys(d.mots).length
+      if (!n || out.length >= LIGNES_LUES_MAX || mots + n > MOTS_LUS_MAX) return
+      mots += n
+      out.push({
+        code,
+        montant: z.valeur,
+        mots: d.mots,
+        claire: true,
+        provenance: 'facture',
+      })
+    }),
+  )
+  return out
+}
+
+/**
  * Lignes du journal au tampon (étape 8 : `learnInvoiceDocumentV2`), une par
- * terme de montant, imputation par imputation.
+ * terme de montant, imputation par imputation, puis, pour une facture à une
+ * imputation, les lignes lues sans clic (`lignesLues`).
  */
 export function lignesApprises(
   r: AvecZones & Pick<InvoiceRecord, 'codes' | 'montants' | 'detection'>,
@@ -183,5 +237,6 @@ export function lignesApprises(
         provenance: 'tape',
       })
   }
-  return out
+  const deja = out.reduce((s, l) => s + Object.keys(l.mots).length, 0)
+  return [...out, ...lignesLues(r, deja)]
 }

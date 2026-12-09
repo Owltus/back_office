@@ -60,7 +60,7 @@ export function issuerPrior(
 }
 
 /** Incrémente (+1) chaque `code` validé pour `issuerKey` (immuable). Nommé `bump` pour ne
- *  pas heurter le wrapper RPC `learnIssuerCodes` de cloudService (écriture serveur). */
+ *  pas heurter le wrapper RPC d'apprentissage de cloudService (écriture serveur). */
 export function bumpIssuerCodes(
   model: IssuerCodes,
   issuerKey: string,

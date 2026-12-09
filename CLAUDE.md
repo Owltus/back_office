@@ -3371,6 +3371,9 @@ les mots disent ce qui est vrai. »
 - **Désignation de chaque montant** lue dans le PDF (`lignes.ts`,
   `ZoneMontant.designation`, dite claire ou douteuse avec sa raison),
   surlignée ; Alt + clic corrige. Seules les lignes CLAIRES apprennent.
+  Une facture à UNE imputation apprend aussi ses lignes claires lues sans
+  clic (`lignesLues`, récapitulatifs exclus) : 70 → 80 % de factures justes
+  sur le parcours réel.
 - **Base** : `facturation_learn_document_v2` (une transaction : ancien
   apprentissage + lignes, refus, montants), nuages
   `facturation_wordpool_emetteur` et `facturation_refus` ; UNE définition
@@ -3383,7 +3386,10 @@ les mots disent ce qui est vrai. »
   confirmations, montant en appoint), proposée à 50 % et plus, pourcentage
   calibré, jamais 100 %. PAS de repli sur l'ancien moteur (il se trompait
   15 fois sur 19 chez des fournisseurs neufs) : rien proposé plutôt que
-  deviner. L'ancien `detect` reste pour le banc et les règles.
+  deviner. L'ancien `detect` reste pour le banc et les règles. Base vide : une
+  règle livrée trouvée dans le texte rend son imputation possible.
+- **Départ à zéro** (2026-12-09, décision utilisateur) : apprentissage vidé
+  en prod puis factures réimportées ; SQL et ordre dans `11-depart-a-zero.md`.
 - **Banc** `src/lib/facturation/test/banc/` (factures générées lues par le
   vrai pdf.js, rejeu « une facture à la fois ») : toute retouche du moteur se
   mesure là, sur plusieurs graines. 75-77 % de factures justes est un

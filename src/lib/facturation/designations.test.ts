@@ -187,4 +187,71 @@ describe('lignesApprises', () => {
       },
     ])
   })
+
+  describe('facture à une imputation : lignes lues sans clic', () => {
+    const pageLue: PagePreview = {
+      dataUrl: '',
+      width: 1,
+      height: 1,
+      montants: [
+        zone(120, 100, 'Peinture murale blanche'),
+        zone(30, 120, 'Rouleau laine', false),
+        zone(150, 140, 'Total HT'),
+        zone(165, 160, 'Net à payer TTC'),
+        zone(15, 180, 'TVA 10 %'),
+      ],
+    }
+    it('total pré-rempli + désignations claires, hors récapitulatifs', () => {
+      const lignes = lignesApprises(facture({ previews: [pageLue] }))
+      expect(lignes).toEqual([
+        {
+          code: 'A',
+          montant: 150,
+          mots: {},
+          claire: false,
+          provenance: 'facture',
+        },
+        {
+          code: 'A',
+          montant: 120,
+          mots: { peinture: 1 },
+          claire: true,
+          provenance: 'facture',
+        },
+      ])
+    })
+    it('un montant cliqué n’est pas repris deux fois', () => {
+      const lignes = lignesApprises(
+        facture({
+          previews: [pageLue],
+          montants: { A: '120,00' },
+          choixMontants: { '0:0': 'A' },
+        }),
+      )
+      expect(lignes.map((l) => l.provenance)).toEqual(['clique'])
+    })
+    it('plusieurs imputations : aucune ligne non cliquée', () => {
+      const lignes = lignesApprises(
+        facture({
+          codes: ['A', 'B'],
+          previews: [pageLue],
+          montants: { A: '120,00', B: '30,00' },
+          choixMontants: { '0:1': 'B' },
+        }),
+      )
+      expect(lignes.every((l) => l.provenance !== 'facture')).toBe(true)
+    })
+    it('bornées sous les limites de la base', () => {
+      const beaucoup: PagePreview = {
+        dataUrl: '',
+        width: 1,
+        height: 1,
+        montants: Array.from({ length: 700 }, (_, i) =>
+          zone(i + 1, i, `Article${i} murale`),
+        ),
+      }
+      const lignes = lignesApprises(facture({ previews: [beaucoup] }))
+      expect(lignes.length).toBeLessThanOrEqual(300)
+    })
+  })
 })

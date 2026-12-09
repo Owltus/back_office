@@ -20,11 +20,11 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *    vers le nuage global tant que l'émetteur × imputation a peu de factures (poids de
  *    l'émetteur = n / (n + REPLI)). Depuis 20261209130000, le nuage global suit les
  *    mêmes apports que par émetteur (lignes claires, une imputation sans ligne à
- *    moitié, rien pour plusieurs imputations sans ligne). Les factures de l'ancien
- *    chemin (produit cartésien) y restent jusqu'à la reconstruction : les mots qu'il
- *    range sous TOUTES les imputations de l'émetteur (son en-tête) n'y sont pas lus
- *    (`transverses` ; sans effet mesuré sur un global reconstruit, gardé pour un
- *    global qui ne l'est pas encore).
+ *    moitié, rien pour plusieurs imputations sans ligne). L'apprentissage repart de
+ *    zéro le 2026-12-09 (`11-depart-a-zero.md`) : plus aucune facture de l'ancien
+ *    chemin (produit cartésien), d'où le retrait de la parade `transverses` (mots
+ *    d'en-tête rangés sous toutes les imputations), sans effet mesuré sur un
+ *    global propre.
  *    - mot PRÉSENT plus fréquent dans l'imputation que dans le fond : + ln(q / b)
  *      (« présents » ; un mot présent qui ne la concerne pas ne compte pas contre
  *      elle : il appartient à une autre ligne de la facture) ;
@@ -245,14 +245,6 @@ export interface ContexteFacture {
   /** Imputation → mot-clé d'une règle livrée trouvé dans le texte (`SEED_RULES`). */
   regles: Map<string, string>
   possibles: string[]
-  /**
-   * Mots de la facture que le nuage GLOBAL range sous TOUTES les imputations déjà vues
-   * chez l'émetteur (au moins deux) : son en-tête, son pied de page. Tant que le
-   * global garde des factures de l'ancien chemin (produit cartésien, avant la
-   * reconstruction), ces mots y disent « cet émetteur », jamais « cette imputation ».
-   * Pour eux, le repli global est coupé, seul le nuage de l'émetteur compte.
-   */
-  transverses: Set<string>
 }
 
 export function contexteFacture(
@@ -260,13 +252,6 @@ export function contexteFacture(
   c: ConnaissanceV2,
 ): ContexteFacture {
   const mots = new Set(tokenize(entree.texte))
-  const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
-  const vues = e ? Object.keys(c.emetteurs.facturesCode[e] ?? {}) : []
-  const transverses = new Set<string>()
-  if (vues.length >= 2)
-    for (const t of mots)
-      if (vues.every((code) => (c.global.pool.perCode[code]?.[t] ?? 0) > 0))
-        transverses.add(t)
   const texte = normalize(entree.texte)
   const regles = new Map<string, string>()
   for (const regle of allRules())
@@ -276,8 +261,7 @@ export function contexteFacture(
   return {
     mots,
     regles,
-    possibles: imputationsPossibles(entree, c),
-    transverses,
+    possibles: imputationsPossibles(entree, c, [...regles.keys()]),
   }
 }
 
@@ -322,10 +306,9 @@ export function caracteristiques(
   const partsMot = (t: string) => {
     const pe = parts(sourceE, t)
     const pg = parts(sourceG, t)
-    const wt = ctx.transverses.has(t) ? 1 : w
     return {
-      q: borner(wt * pe.q + (1 - wt) * pg.q, Q_MIN, Q_MAX),
-      b: borner(wt * pe.b + (1 - wt) * pg.b, Q_MIN, Q_MAX),
+      q: borner(w * pe.q + (1 - w) * pg.q, Q_MIN, Q_MAX),
+      b: borner(w * pe.b + (1 - w) * pg.b, Q_MIN, Q_MAX),
     }
   }
 
@@ -438,6 +421,13 @@ export const plafondProba = (n: number): number =>
 export function imputationsPossibles(
   entree: EntreeV2,
   c: ConnaissanceV2,
+  /**
+   * Imputations d'une règle livrée trouvée dans le texte. Hors mur de l'émetteur,
+   * elles sont possibles même quand aucune facture ne les a encore apprises : une
+   * base repartie de zéro (2026-12-09, `11-depart-a-zero.md`) n'a plus de nuage
+   * global qui les contienne toutes, et les règles livrées ne servaient plus.
+   */
+  regles: string[] = [],
 ): string[] {
   const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
   const vues = e ? Object.keys(c.emetteurs.facturesCode[e] ?? {}) : []
@@ -448,6 +438,7 @@ export function imputationsPossibles(
         ...vues,
         ...Object.keys(c.global.facturesCode),
         ...Object.keys(c.global.pool.perCode),
+        ...regles,
       ]
   return [...new Set(toutes)].filter((code) => !entree.deny?.has(code))
 }

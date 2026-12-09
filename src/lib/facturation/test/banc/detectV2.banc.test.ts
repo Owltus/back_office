@@ -122,3 +122,34 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
     expect(derniers['Écran']).toEqual(derniers.v2)
   }, 120_000)
 })
+
+describe('facture à une imputation : lignes lues sans clic (départ à zéro)', () => {
+  it('le parcours réel apprend les lignes lues, pas le texte entier', async () => {
+    const lignes: string[] = []
+    let justesAvant = 0
+    let justesApres = 0
+    let tropAvant = 0
+    let tropApres = 0
+    for (const graine of GRAINES) {
+      const gen = scenarioUtilisateur(graine)
+      const avant = mesurer(
+        rejouer(await parPdfjsV2(gen, 'texteEntier'), moteurV2).cas,
+      )
+      const apres = mesurer(
+        rejouer(await parPdfjsV2(gen, 'lignesLues'), moteurV2).cas,
+      )
+      justesAvant += avant.entierementJustes
+      justesApres += apres.entierementJustes
+      tropAvant += avant.enTrop
+      tropApres += apres.enTrop
+      lignes.push(
+        `graine ${graine} : justes ${avant.entierementJustes} → ${apres.entierementJustes} / ${apres.factures}, en trop ${avant.enTrop} → ${apres.enTrop}`,
+      )
+    }
+    console.log(
+      `\n[banc v2] Une imputation, parcours réel :\n  ${lignes.join('\n  ')}`,
+    )
+    expect(justesApres).toBeGreaterThan(justesAvant)
+    expect(tropApres).toBeLessThan(tropAvant)
+  }, 120_000)
+})

@@ -10,6 +10,7 @@ import {
 import type { ConnaissanceV2 } from '#/lib/facturation/detectV2.ts'
 import { ISSUER_ONLY_MAX } from '#/lib/facturation/detect.ts'
 import {
+  apportsNuage,
   apprendreDocument,
   etatEmetteursVide,
 } from '#/lib/facturation/nuagesEmetteur.ts'
@@ -53,10 +54,12 @@ function connaissance(
       montants: f.montants ?? null,
     }
     emetteurs = apprendreDocument(emetteurs, d)
-    for (const c of codes) {
-      facturesCode[c] = (facturesCode[c] ?? 0) + 1
+    for (const c of codes) facturesCode[c] = (facturesCode[c] ?? 0) + 1
+    // Nuage global : mêmes apports que par émetteur (lignes claires à leur code),
+    // comme dans une base repartie de zéro (plus de produit cartésien).
+    for (const [c, mots] of Object.entries(apportsNuage(d))) {
       const cellule = (perCode[c] ??= {})
-      for (const [t, n] of Object.entries(d.deltas))
+      for (const [t, n] of Object.entries(mots))
         cellule[t] = (cellule[t] ?? 0) + n
     }
   }
@@ -341,5 +344,26 @@ describe('detectV2 — invariants (propriétés)', () => {
       }),
       { numRuns: 200 },
     )
+  })
+})
+
+describe('detectV2 — base vide (départ à zéro)', () => {
+  const vide: ConnaissanceV2 = {
+    emetteurs: etatEmetteursVide(),
+    global: { pool: { perCode: {} }, facturesCode: {}, factures: 0 },
+  }
+  it('rien appris : rien proposé, sans erreur', () => {
+    const d = detectV2(
+      { texte: 'peinture murale blanche', emetteur: 'ombrelune' },
+      vide,
+    )
+    expect(d.codes).toEqual([])
+  })
+  it('une règle livrée sert dès la première facture', () => {
+    const d = detectV2(
+      { texte: 'Cabinet KPMG honoraires', emetteur: 'kpmg audit' },
+      vide,
+    )
+    expect(d.codes).toEqual(['FACOMPTooo'])
   })
 })

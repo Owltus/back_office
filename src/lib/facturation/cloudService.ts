@@ -69,18 +69,6 @@ export async function fetchClouds(): Promise<WordPool> {
   return { perCode }
 }
 
-/** Apprentissage delta : incrémente les compteurs des `codes` par `deltas`. */
-export async function learnClouds(
-  codes: string[],
-  deltas: Record<string, number>,
-): Promise<void> {
-  const { error } = await supabase.rpc('facturation_wordpool_learn', {
-    p_codes: codes,
-    p_deltas: deltas,
-  })
-  if (error) throw error
-}
-
 /**
  * MAINTENANCE de la rétention : retire les hapax (`count < p_min_count`) puis plafonne
  * à `p_top_k` tokens par code (RPC SECURITY DEFINER `facturation_wordpool_prune`, garde
@@ -273,18 +261,6 @@ export async function reimportRefImputations(
   return (data as number | null) ?? 0
 }
 
-/** Enregistre / confirme un émetteur (upsert +1, côté serveur). */
-export async function learnIssuer(
-  name: string,
-  display: string,
-): Promise<void> {
-  const { error } = await supabase.rpc('facturation_issuer_learn', {
-    p_name: name,
-    p_display: display,
-  })
-  if (error) throw error
-}
-
 // --- Co-occurrence émetteur → codes (filtre fort par émetteur) ----------------
 // Requiert facturation_issuer_codes.sql exécuté par l'utilisateur ; sinon la lecture
 // échoue → modèle vide (dégradation gracieuse) et l'écriture est signalée à l'appelant.
@@ -308,18 +284,6 @@ export async function fetchIssuerCodes(): Promise<IssuerCodes> {
   )
   for (const r of rows) (perIssuer[r.issuer] ??= {})[r.code] = r.count
   return { perIssuer }
-}
-
-/** Apprentissage : +1 sur chaque code validé pour l'émetteur (RPC SECURITY DEFINER). */
-export async function learnIssuerCodes(
-  issuer: string,
-  codes: string[],
-): Promise<void> {
-  const { error } = await supabase.rpc('facturation_issuer_codes_learn', {
-    p_issuer: issuer,
-    p_codes: codes,
-  })
-  if (error) throw error
 }
 
 /** Oubli COMPLET d'un couple émetteur→code (supprime toute la co-occurrence apprise). */
@@ -493,37 +457,6 @@ export async function fetchHashesConnus(
     for (const r of (data ?? []) as Array<{ hash: string }>) connus.add(r.hash)
   }
   return connus
-}
-
-/**
- * Apprentissage IDEMPOTENT d'une facture en UN seul appel transactionnel (A1).
- * La RPC `facturation_learn_document` insère le journal (on conflict hash) PUIS,
- * seulement si l'entrée est nouvelle, applique les incréments nuages + émetteur →
- * un rejeu ou deux onglets ne comptent qu'une fois. Renvoie `true` si la facture a
- * été RÉELLEMENT apprise (nouvelle), `false` si c'était un doublon (rien incrémenté).
- * Remplace la séquence non atomique learnClouds + learnIssuerCodes + learnIssuer +
- * recordLearnedDoc.
- */
-export async function learnInvoiceDocument(entry: {
-  hash: string
-  issuer: string
-  display: string
-  codes: string[]
-  deltas: Record<string, number>
-  comptes: Record<string, string>
-  method: 'native' | 'ocr'
-}): Promise<boolean> {
-  const { data, error } = await supabase.rpc('facturation_learn_document', {
-    p_hash: entry.hash,
-    p_issuer: entry.issuer,
-    p_display: entry.display,
-    p_codes: entry.codes,
-    p_deltas: entry.deltas,
-    p_comptes: entry.comptes,
-    p_method: entry.method,
-  })
-  if (error) throw error
-  return data === true
 }
 
 /** Une ligne d'imputation telle qu'elle part au journal (`lignes`). */

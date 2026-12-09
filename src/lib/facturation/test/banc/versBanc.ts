@@ -2,6 +2,8 @@ import { rendrePdf } from '#/lib/facturation/test/banc/factures.ts'
 import type { FactureGeneree } from '#/lib/facturation/test/banc/factures.ts'
 import { lirePdf } from '#/lib/facturation/test/banc/lirePdf.ts'
 import type { FactureBanc } from '#/lib/facturation/test/banc/rejouer.ts'
+import { lignesApprises } from '#/lib/facturation/designations.ts'
+import { zonesMontants } from '#/lib/facturation/zonesMontants.ts'
 
 /*
  * Facture générée → facture du banc, avec ce que l'apprentissage « à la ligne » reçoit
@@ -42,14 +44,41 @@ export function versBancV2(
   }
 }
 
-/** Lit chaque facture générée par le vrai pdf.js (texte comme `readNativeText`). */
+/**
+ * Lit chaque facture générée par le vrai pdf.js (texte comme `readNativeText`).
+ * `parcours` : une facture à UNE imputation reçoit les lignes que l'écran envoie
+ * au tampon sans aucun clic (total HT pré-rempli, D2) : `lignesApprises` sur les
+ * montants lus par `zonesMontants`. `'texteEntier'` : ces lignes sans leurs mots
+ * (règle d'avant le 2026-12-09 soir : la facture entière, à moitié). Sans
+ * `parcours`, la vérité du générateur (toutes les lignes, cliquées et claires).
+ */
 export async function parPdfjsV2(
   factures: FactureGeneree[],
+  parcours?: 'lignesLues' | 'texteEntier',
 ): Promise<FactureBanc[]> {
   const out: FactureBanc[] = []
   for (const [i, f] of factures.entries()) {
     const lu = await lirePdf(await rendrePdf(f, i + 1))
-    out.push(versBancV2(f, lu.texte))
+    const b = versBancV2(f, lu.texte)
+    if (parcours && f.codes.length === 1) {
+      const lues = lignesApprises({
+        codes: f.codes,
+        montants: {},
+        detection: null,
+        previews: lu.pages.map((p) => ({
+          dataUrl: '',
+          width: p.largeur,
+          height: p.hauteur,
+          montants: zonesMontants(p.fragments),
+        })),
+      })
+      b.lignes = lues.map(({ code, montant, mots, claire }) =>
+        parcours === 'lignesLues'
+          ? { code, montant, mots, claire }
+          : { code, montant, mots: {}, claire: false },
+      )
+    }
+    out.push(b)
   }
   return out
 }
