@@ -56,7 +56,6 @@ const facture = (o: Partial<InvoiceRecord> = {}): InvoiceRecord => ({
   comptes: {},
   supplierName: '',
   learned: false,
-  comment: '',
   invoiceDate: '',
   processedDate: '2026-12-09',
   error: null,

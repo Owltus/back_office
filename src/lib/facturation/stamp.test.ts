@@ -18,7 +18,6 @@ import type { StampData } from '#/lib/facturation/types.ts'
 const STAMP: StampData = {
   codes: ['FMELECoooo'],
   comptes: {},
-  comment: '',
   invoiceDate: '2026-09-20',
   processedDate: '2026-09-28',
   scale: 1,

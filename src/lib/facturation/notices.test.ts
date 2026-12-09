@@ -65,7 +65,6 @@ function baseRecord(overrides: Partial<InvoiceRecord> = {}): InvoiceRecord {
     comptes: {},
     supplierName: 'Fournisseur Exemple SARL',
     learned: false,
-    comment: '',
     invoiceDate: '',
     processedDate: '',
     error: null,

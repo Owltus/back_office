@@ -472,7 +472,6 @@ export function FacturationBoard() {
       comptes: {},
       supplierName: '',
       learned: false,
-      comment: '',
       invoiceDate: '',
       processedDate: toIsoDate(new Date()),
       error: null,
@@ -539,7 +538,6 @@ export function FacturationBoard() {
       selected?.codes,
       selected?.comptes,
       selected?.montants,
-      selected?.comment,
       selected?.invoiceDate,
       selected?.processedDate,
       selected?.stampScale,
@@ -782,7 +780,7 @@ export function FacturationBoard() {
           {/* La galaxie montre les données APPRISES (serveur), pas la graine. */}
           <GalaxyCard pool={serverPool} pending={chargement.pool} />
           {/* Conteneur TRANSPARENT : l'imputation apporte ses PROPRES cards (émetteur+imputations,
-              commentaire+dates+tampon) — pas de card externe, sinon card-dans-card (double marge). */}
+              dates+tampon) — pas de card externe, sinon card-dans-card (double marge). */}
           <aside className="flex min-h-0 flex-1 flex-col gap-3">
             {selected ? (
               <InvoicePanel

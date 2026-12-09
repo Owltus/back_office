@@ -77,7 +77,6 @@ describe('tampon avec montants', () => {
   const base: StampData = {
     codes: ['FMELECoooo', 'FMGAZooooo'],
     comptes: {},
-    comment: '',
     invoiceDate: '',
     processedDate: '',
     scale: 1,

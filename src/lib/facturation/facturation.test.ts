@@ -110,7 +110,6 @@ const A4 = (): PagePreview => ({ dataUrl: '', width: 595, height: 842 })
 const STAMP: StampData = {
   codes: ['FMELECoooo'],
   comptes: {},
-  comment: 'Contrôlé — juin 2026',
   invoiceDate: '2026-07-12',
   processedDate: '2026-07-15',
   scale: 1,

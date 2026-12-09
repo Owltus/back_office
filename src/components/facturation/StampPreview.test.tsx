@@ -51,7 +51,6 @@ const previews: PagePreview[] = [
 const data: StampData = {
   codes: ['A', 'B'],
   comptes: {},
-  comment: '',
   invoiceDate: '',
   processedDate: '',
   scale: 1,

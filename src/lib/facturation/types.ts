@@ -163,7 +163,6 @@ export interface StampData {
   comptes: Record<string, string>
   /** Montant HT lu pour chaque code (code → euros) ; un code absent n'a pas de montant. */
   montants?: Record<string, number>
-  comment: string
   invoiceDate: string
   processedDate: string
   /** Facteur d'échelle du cartouche (1 = taille par défaut). */
@@ -244,7 +243,6 @@ export interface InvoiceRecord {
   /** Vrai dès que l'utilisateur a modifié l'imputation/émetteur/date à la main — la
    *  re-détection en séance ne doit alors plus écraser ses choix. */
   userEdited?: boolean
-  comment: string
   invoiceDate: string
   processedDate: string
   error: string | null

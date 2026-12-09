@@ -121,7 +121,6 @@ export function stampDataOf(record: InvoiceRecord): StampData {
     codes: record.codes,
     comptes: record.comptes,
     montants: montantsDes(record.codes, montantsEffectifs(record)).parCode,
-    comment: record.comment,
     invoiceDate: record.invoiceDate,
     processedDate: record.processedDate,
     scale: record.stampScale,
@@ -169,14 +168,6 @@ export function stampLines(data: StampData): StampLine[] {
       code,
       ...(hasCompte && { col2: compte, tab }),
       ...(montant !== undefined && { right: formatMontant(montant) }),
-    })
-  }
-  if (data.comment.trim()) {
-    lines.push({
-      text: data.comment.trim(),
-      size: 8.5,
-      bold: false,
-      color: 'ink',
     })
   }
   if (data.processedDate) {

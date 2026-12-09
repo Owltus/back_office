@@ -29,7 +29,6 @@ describe('tabulation du tampon', () => {
     const lignes = stampLines({
       codes: ['FMELECoooo', 'FMMATTECHo'],
       comptes: { FMELECoooo: '60612000', FMMATTECHo: '60630000' },
-      comment: '',
       invoiceDate: '',
       processedDate: '',
       scale: 1,

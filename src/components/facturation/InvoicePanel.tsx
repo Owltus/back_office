@@ -14,7 +14,6 @@ import {
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
-import { Textarea } from '#/components/ui/textarea.tsx'
 import {
   Select,
   SelectContent,
@@ -386,18 +385,8 @@ export function EmptyImputation() {
         </div>
       </div>
 
-      {/* CARD 2 — Commentaire, tampon. */}
+      {/* CARD 2 — Tampon. */}
       <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
-        <div className="flex flex-col gap-1.5">
-          <Label>Commentaire</Label>
-          <Textarea
-            disabled
-            placeholder="Note libre apposée sur le tampon"
-            rows={2}
-            className="resize-none"
-          />
-        </div>
-
         <Button disabled className="w-full">
           <Stamp className="size-4" />
           Apposer le tampon & télécharger
@@ -813,19 +802,8 @@ export function InvoicePanel({
         </div>
       </div>
 
-      {/* CARD 2 — Commentaire, avertissements & tampon. */}
+      {/* CARD 2 — Avertissements & tampon. */}
       <div className="flex shrink-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
-        <div className="flex flex-col gap-1.5">
-          <Label>Commentaire</Label>
-          <Textarea
-            value={record.comment}
-            onChange={(e) => onPatch({ comment: e.target.value })}
-            placeholder="Note libre apposée sur le tampon"
-            rows={2}
-            className="resize-none"
-          />
-        </div>
-
         {stampError && (
           <div className="flex items-center gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
             <AlertTriangle className="size-4 shrink-0" />

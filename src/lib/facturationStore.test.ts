@@ -39,7 +39,6 @@ function makeRecord(
     comptes: {},
     supplierName: '',
     learned: false,
-    comment: '',
     invoiceDate: '',
     processedDate: '',
     error: null,
@@ -99,35 +98,35 @@ describe('facturationStore — addInvoices', () => {
 
 describe('facturationStore — patchInvoice', () => {
   it('met à jour uniquement les champs fournis, sur la bonne facture', () => {
-    addInvoices([makeRecord('a', { comment: 'avant' }), makeRecord('b')])
+    addInvoices([makeRecord('a', { supplierName: 'avant' }), makeRecord('b')])
 
-    patchInvoice('a', { comment: 'après', stampScale: 1.5 })
+    patchInvoice('a', { supplierName: 'après', stampScale: 1.5 })
 
     const a = facturationStore.state.records.find((r) => r.id === 'a')!
     const b = facturationStore.state.records.find((r) => r.id === 'b')!
-    expect(a.comment).toBe('après')
+    expect(a.supplierName).toBe('après')
     expect(a.stampScale).toBe(1.5)
     expect(a.fileName).toBe('a.pdf') // champs non touchés préservés
-    expect(b.comment).toBe('') // l'autre facture est intacte
+    expect(b.supplierName).toBe('') // l'autre facture est intacte
   })
 
   it('id inconnu → no-op silencieux (aucune facture ne matche)', () => {
     addInvoices([makeRecord('a')])
     const before = facturationStore.state.records
 
-    patchInvoice('inconnu', { comment: 'x' })
+    patchInvoice('inconnu', { supplierName: 'x' })
 
     expect(facturationStore.state.records[0]).toEqual(before[0])
   })
 
   it('n’altère pas l’état précédent en place', () => {
-    addInvoices([makeRecord('a', { comment: 'avant' })])
+    addInvoices([makeRecord('a', { supplierName: 'avant' })])
     const prev = facturationStore.state
     const prevRecord = prev.records[0]
 
-    patchInvoice('a', { comment: 'après' })
+    patchInvoice('a', { supplierName: 'après' })
 
-    expect(prevRecord.comment).toBe('avant') // l'ancien objet-facture n'a pas été muté
+    expect(prevRecord.supplierName).toBe('avant') // l'ancien objet-facture n'a pas été muté
     expect(facturationStore.state.records[0]).not.toBe(prevRecord) // nouvel objet émis
   })
 })
