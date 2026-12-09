@@ -99,6 +99,7 @@ import {
   couleurImputation,
   imputationActive,
 } from '#/lib/facturation/zonesMontants.ts'
+import { zonePreRemplie } from '#/lib/facturation/imputations.ts'
 import {
   addInvoices,
   clearFacturation,
@@ -727,7 +728,13 @@ export function FacturationBoard() {
                 }
                 zones={{
                   actif: imputationActive(selected),
-                  choix: selected.choixMontants ?? {},
+                  // Le total HT pré-rempli (D2) se surligne comme un montant cliqué.
+                  choix: (() => {
+                    const pre = zonePreRemplie(selected)
+                    return pre
+                      ? { ...selected.choixMontants, [pre.cle]: pre.code }
+                      : (selected.choixMontants ?? {})
+                  })(),
                   libelle: budgetLabel,
                   couleur: (code) =>
                     couleurImputation(
@@ -752,6 +759,16 @@ export function FacturationBoard() {
                   onZone: (cle, valeur) => {
                     const code = imputationActive(selected)
                     if (!code) return
+                    // Clic sur le total pré-rempli : il est retiré (saisie vide),
+                    // l'utilisateur choisit ses montants lui-même.
+                    const pre = zonePreRemplie(selected)
+                    if (pre && pre.cle === cle) {
+                      patchInvoice(selected.id, {
+                        montants: { ...selected.montants, [code]: '' },
+                        userEdited: true,
+                      })
+                      return
+                    }
                     const { montants, choix } = basculerZone(
                       {
                         montants: selected.montants ?? {},

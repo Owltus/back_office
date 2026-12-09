@@ -7,6 +7,7 @@ import {
   montantPreRempli,
   montantsEffectifs,
   totalHtLu,
+  zonePreRemplie,
 } from '#/lib/facturation/imputations.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
@@ -226,5 +227,54 @@ describe('accorderAuxCodes', () => {
       },
     })
     expect(accorderAuxCodes(r).designationsCorrigees).toEqual({})
+  })
+})
+
+describe('zonePreRemplie — le total HT pré-rempli se surligne', () => {
+  const page = (
+    montants: { valeur: number; texte: string }[],
+  ): InvoiceRecord['previews'][number] => ({
+    dataUrl: '',
+    width: 595,
+    height: 842,
+    montants: montants.map((m, i) => ({
+      valeur: m.valeur,
+      texte: String(m.valeur),
+      x: 0,
+      y: i * 20,
+      w: 40,
+      h: 10,
+      designation: { texte: m.texte, mots: [], boite: null, claire: true },
+    })) as never,
+  })
+  const previews = [
+    page([
+      { valeur: 50, texte: 'Vis inox' },
+      { valeur: 120, texte: 'Total HT' },
+      { valeur: 144, texte: 'Total TTC' },
+    ]),
+  ]
+
+  it('une imputation, rien saisi : la zone du total HT, pour ce code', () => {
+    expect(zonePreRemplie({ codes: ['A'], montants: {}, previews })).toEqual({
+      cle: '0:1',
+      code: 'A',
+    })
+  })
+
+  it('saisie vidée à la main, deux codes, ou aucun total HT : rien', () => {
+    expect(
+      zonePreRemplie({ codes: ['A'], montants: { A: '' }, previews }),
+    ).toBeNull()
+    expect(
+      zonePreRemplie({ codes: ['A', 'B'], montants: {}, previews }),
+    ).toBeNull()
+    expect(
+      zonePreRemplie({
+        codes: ['A'],
+        montants: {},
+        previews: [page([{ valeur: 144, texte: 'Total TTC' }])],
+      }),
+    ).toBeNull()
   })
 })

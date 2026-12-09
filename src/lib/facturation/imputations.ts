@@ -13,7 +13,7 @@
  *   désignations corrigées de ceux-ci (`accorderAuxCodes`, appliqué par le store).
  */
 
-import { termeMontant } from '#/lib/facturation/zonesMontants.ts'
+import { cleZone, termeMontant } from '#/lib/facturation/zonesMontants.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 
 /** Désignation d'un total hors taxes : « Total HT », « Montant H.T. », « Net HT ». */
@@ -28,20 +28,27 @@ const TTC = /\bt\s?\.?\s?t\s?\.?\s?c\b/i
  * texte (`hints.amount`) : c'est le plus gros montant de la facture, souvent le
  * TTC. Sans total HT désigné, rien n'est pré-rempli : l'utilisateur clique.
  */
-export function totalHtLu(r: Pick<InvoiceRecord, 'previews'>): number | null {
-  let positif: number | null = null
-  let negatif: number | null = null
-  for (const p of r.previews) {
-    for (const z of p.montants ?? []) {
+export function zoneTotalHt(
+  r: Pick<InvoiceRecord, 'previews'>,
+): { cle: string; valeur: number } | null {
+  let positif: { cle: string; valeur: number } | null = null
+  let negatif: { cle: string; valeur: number } | null = null
+  r.previews.forEach((p, i) => {
+    ;(p.montants ?? []).forEach((z, j) => {
       const t = z.designation?.texte ?? ''
-      if (!TOTAL_HT.test(t) || TTC.test(t)) continue
-      if (!Number.isFinite(z.valeur) || z.valeur === 0) continue
+      if (!TOTAL_HT.test(t) || TTC.test(t)) return
+      if (!Number.isFinite(z.valeur) || z.valeur === 0) return
+      const zone = { cle: cleZone(i, j), valeur: z.valeur }
       if (z.valeur > 0) {
-        if (positif === null || z.valeur > positif) positif = z.valeur
-      } else if (negatif === null || z.valeur < negatif) negatif = z.valeur
-    }
-  }
+        if (positif === null || z.valeur > positif.valeur) positif = zone
+      } else if (negatif === null || z.valeur < negatif.valeur) negatif = zone
+    })
+  })
   return positif ?? negatif
+}
+
+export function totalHtLu(r: Pick<InvoiceRecord, 'previews'>): number | null {
+  return zoneTotalHt(r)?.valeur ?? null
 }
 
 type AvecMontants = Pick<InvoiceRecord, 'codes' | 'montants' | 'previews'>
@@ -53,6 +60,16 @@ export function montantPreRempli(r: AvecMontants): string | null {
   if (r.montants?.[r.codes[0]] !== undefined) return null
   const n = totalHtLu(r)
   return n === null ? null : termeMontant(n)
+}
+
+/** Zone du montant pré-rempli (D2), pour la surligner comme un montant cliqué :
+ *  sa clé et le code qui la reçoit. `null` sans pré-remplissage. */
+export function zonePreRemplie(
+  r: AvecMontants,
+): { cle: string; code: string } | null {
+  if (montantPreRempli(r) === null) return null
+  const z = zoneTotalHt(r)
+  return z ? { cle: z.cle, code: r.codes[0] } : null
 }
 
 /** Saisies de montant telles qu'elles valent pour le tampon : celles de la
