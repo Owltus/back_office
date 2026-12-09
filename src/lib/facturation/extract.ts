@@ -5,6 +5,7 @@ import {
   OCR_CHAR_THRESHOLD,
   PREVIEW_RASTER_SCALE,
 } from '#/lib/facturation/constants.ts'
+import { fragmentsOcr, lignesDe } from '#/lib/facturation/lignes.ts'
 import type { ExtractResult, PagePreview } from '#/lib/facturation/types.ts'
 import { zonesMontants } from '#/lib/facturation/zonesMontants.ts'
 import type { Fragment } from '#/lib/facturation/zonesMontants.ts'
@@ -77,33 +78,6 @@ async function fragmentsNatifs(page: PdfPage): Promise<Fragment[]> {
   return out
 }
 
-interface BoiteOcr {
-  x0: number
-  y0: number
-  x1: number
-  y1: number
-}
-interface BlocOcr {
-  paragraphs: { lines: { words: { text: string; bbox: BoiteOcr }[] }[] }[]
-}
-
-/** Mots reconnus par l'OCR sur un canvas rendu à `echelle`, ramenés en points. */
-function fragmentsOcr(blocs: BlocOcr[] | null, echelle: number): Fragment[] {
-  const out: Fragment[] = []
-  for (const b of blocs ?? [])
-    for (const p of b.paragraphs)
-      for (const l of p.lines)
-        for (const w of l.words)
-          out.push({
-            texte: w.text,
-            x: w.bbox.x0 / echelle,
-            y: w.bbox.y0 / echelle,
-            w: (w.bbox.x1 - w.bbox.x0) / echelle,
-            h: (w.bbox.y1 - w.bbox.y0) / echelle,
-          })
-  return out
-}
-
 /**
  * Rasterise chaque page UNE seule fois → aperçus (dataURL + dimensions en points),
  * et, si `withOcr`, lit aussi le texte OCR depuis le même canvas.
@@ -150,6 +124,7 @@ async function renderPages(
         width: base.width,
         height: base.height,
         montants: zonesMontants(fragments),
+        lignes: lignesDe(fragments),
       })
     }
   } finally {

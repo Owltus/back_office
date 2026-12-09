@@ -6,6 +6,7 @@
  * navigateur. Seule donnée serveur : les nuages de mots d'imputation, agrégés
  * (compteurs de tokens) dans Supabase — ni PDF ni texte de facture n'y sont stockés.
  */
+import type { LignePdf } from '#/lib/facturation/lignes.ts'
 import type {
   Surlignage,
   ZoneMontant,
@@ -63,6 +64,8 @@ export interface PagePreview {
   height: number
   /** Montants lus sur la page, avec leur boîte en points (cliquables à l'aperçu). */
   montants?: ZoneMontant[]
+  /** Lignes de texte de la page (texte, boîte, mots), voir lignes.ts. */
+  lignes?: LignePdf[]
 }
 
 /**

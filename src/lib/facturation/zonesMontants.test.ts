@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   basculerZone,
+  cleZone,
   couleurImputation,
   imputationActive,
   surlignagesDe,
@@ -68,6 +69,221 @@ describe('zonesMontants', () => {
     expect(
       zonesMontants([{ texte: '12,00', x: 0, y: 0, w: 0, h: 10 }, f(' ', 0)]),
     ).toEqual([])
+  })
+})
+
+// Désignation de chaque montant (étape 2, D7). Ligne de 9 pt comme une facture.
+const g = (
+  texte: string,
+  x: number,
+  y: number,
+  extra: Partial<Fragment> = {},
+) => ({
+  texte,
+  x,
+  y,
+  w: texte.length * 4.5,
+  h: 9,
+  ...extra,
+})
+const designations = (fr: Fragment[]) =>
+  zonesMontants(fr).map((z) => ({
+    valeur: z.valeur,
+    texte: z.designation?.texte,
+    claire: z.designation?.claire,
+    raison: z.designation?.raison,
+  }))
+/** Ligne de tableau : désignation | qté | PU | total. */
+const ligneTableau = (
+  designation: string,
+  y: number,
+  q: string,
+  pu: string,
+  t: string,
+) => [g(designation, 40, y), g(q, 300, y), g(pu, 360, y), g(t, 440, y)]
+
+describe('désignation d’un montant', () => {
+  it('mots à gauche du total ; quantité × PU = total : seul le total la porte', () => {
+    const d = designations(
+      ligneTableau('Lot bravolin castiron', 100, '3', '12,50', '37,50'),
+    )
+    expect(d).toEqual([
+      {
+        valeur: 12.5,
+        texte: 'Lot bravolin castiron',
+        claire: false,
+        raison: 'un autre montant est à sa droite',
+      },
+      {
+        valeur: 37.5,
+        texte: 'Lot bravolin castiron',
+        claire: true,
+        raison: undefined,
+      },
+    ])
+    const [, z] = zonesMontants(
+      ligneTableau('Lot bravolin castiron', 100, '3', '12,50', '37,50'),
+    )
+    expect(z.designation?.mots).toEqual({ lot: 1, bravolin: 1, castiron: 1 })
+    expect(z.designation?.boite.x).toBe(40)
+  })
+  it('quantité × PU ≠ total : douteuse', () => {
+    const [, t] = designations(
+      ligneTableau('Lot bravolin castiron', 100, '3', '12,50', '40,00'),
+    )
+    expect(t).toMatchObject({
+      claire: false,
+      raison: 'plusieurs montants sur la ligne',
+    })
+  })
+  it('remonte au plus deux lignes sans montant juste au-dessus', () => {
+    const fr = [
+      g('Désignation', 40, 60),
+      g('Qté', 300, 60),
+      g('Total HT', 440, 60),
+      g('Premiere ligne', 40, 80),
+      g('Seconde partie', 40, 91),
+      g('Troisieme morceau', 40, 102),
+      ...ligneTableau('Fin designation', 113, '1', '9,00', '9,00'),
+    ]
+    const [, t] = designations(fr)
+    expect(t).toMatchObject({
+      texte: 'Seconde partie Troisieme morceau Fin designation',
+      claire: true,
+    })
+  })
+  it('ne remonte pas un en-tête de tableau, ni une ligne lointaine, ni une ligne à quantité', () => {
+    const entete = [
+      g('Désignation', 40, 80),
+      g('Qté', 300, 80),
+      ...ligneTableau('Lot bravolin castiron', 91, '3', '12,50', '37,50'),
+    ]
+    expect(designations(entete)[1].texte).toBe('Lot bravolin castiron')
+    const loin = [
+      g('Adresse lointaine', 40, 60),
+      ...ligneTableau('Lot bravolin', 91, '1', '5,00', '5,00'),
+    ]
+    expect(designations(loin)[1].texte).toBe('Lot bravolin')
+    const quantite = [
+      g('Autre article', 40, 80),
+      g('2', 300, 80),
+      ...ligneTableau('Lot bravolin', 91, '1', '5,00', '5,00'),
+    ]
+    expect(designations(quantite)[1].texte).toBe('Lot bravolin')
+  })
+  it('moins de deux mots utiles : douteuse (« Total HT », « TVA 20 % »)', () => {
+    expect(
+      designations([g('Total HT', 360, 100), g('120,00', 440, 100)])[0],
+    ).toMatchObject({
+      texte: 'Total HT',
+      claire: false,
+      raison: 'moins de deux mots',
+    })
+  })
+  it('sans aucun mot à gauche : pas de désignation', () => {
+    expect(
+      zonesMontants([g('120,00', 440, 100)])[0].designation,
+    ).toBeUndefined()
+  })
+  it('deux lignes trop serrées : douteuse', () => {
+    const fr = [
+      g('Lot bravolin', 40, 100),
+      g('Autre chose ici', 40, 107),
+      g('5,00', 440, 104),
+    ]
+    expect(
+      designations(fr).some((d) => d.raison === 'lignes trop serrées'),
+    ).toBe(true)
+  })
+  it('OCR : la désignation suit la ligne de Tesseract sur un scan penché', () => {
+    // Ligne 0 penchée (le montant est 8 pt plus bas que « Lot »), ligne 1 à 12 pt.
+    const fr: Fragment[] = [
+      g('Lot', 40, 100, { ligne: 0, confiance: 90 }),
+      g('bravolin', 60, 101, { ligne: 0, confiance: 90 }),
+      g('castiron', 110, 102, { ligne: 0, confiance: 90 }),
+      g('37,50', 440, 108, { ligne: 0, confiance: 90 }),
+      g('Fendrape', 40, 112, { ligne: 1, confiance: 90 }),
+      g('molquin', 90, 113, { ligne: 1, confiance: 90 }),
+      g('9,00', 440, 120, { ligne: 1, confiance: 90 }),
+    ]
+    expect(designations(fr)).toEqual([
+      {
+        valeur: 37.5,
+        texte: 'Lot bravolin castiron',
+        claire: true,
+        raison: undefined,
+      },
+      { valeur: 9, texte: 'Fendrape molquin', claire: true, raison: undefined },
+    ])
+    // Regroupée par hauteur (ancienne lecture), le 37,50 passe sur la ligne suivante.
+    const sans = fr.map(({ ligne: _l, ...h }) => h)
+    expect(designations(sans)[0].texte).not.toBe('Lot bravolin castiron')
+  })
+  it('OCR : un mot utile mal lu rend la désignation douteuse', () => {
+    const fr: Fragment[] = [
+      g('Lot', 40, 100, { ligne: 0, confiance: 95 }),
+      g('bravolin', 60, 100, { ligne: 0, confiance: 41 }),
+      g('castiron', 110, 100, { ligne: 0, confiance: 95 }),
+      g('37,50', 440, 100, { ligne: 0, confiance: 95 }),
+    ]
+    expect(designations(fr)[0]).toMatchObject({
+      claire: false,
+      raison: 'lecture incertaine',
+    })
+  })
+  it('OCR : ligne trop penchée, douteuse', () => {
+    const fr: Fragment[] = [
+      g('Lot', 40, 100, { ligne: 0 }),
+      g('bravolin', 60, 101, { ligne: 0 }),
+      g('37,50', 440, 120, { ligne: 0 }),
+    ]
+    expect(designations(fr)[0]).toMatchObject({
+      claire: false,
+      raison: 'ligne penchée',
+    })
+  })
+  it('texte interlettré : montants et désignation retrouvés', () => {
+    const fr = [
+      { texte: 'L o t', x: 40, y: 100, w: 15.51, h: 9 },
+      { texte: 'b r a v o l i n', x: 61.01, y: 100, w: 42.01, h: 9 },
+      { texte: 'c a s t i r o n', x: 108.52, y: 100, w: 42.01, h: 9 },
+      { texte: '1', x: 300, y: 100, w: 5, h: 9 },
+      { texte: '1', x: 360, y: 100, w: 5, h: 9 },
+      { texte: '2 3 4 , 5 0', x: 370.51, y: 100, w: 35.02, h: 9 },
+      { texte: '1', x: 440, y: 100, w: 5, h: 9 },
+      { texte: '2 3 4 , 5 0', x: 450.51, y: 100, w: 35.02, h: 9 },
+      { texte: '€', x: 491.03, y: 100, w: 5, h: 9 },
+    ]
+    expect(designations(fr)).toEqual([
+      {
+        valeur: 1234.5,
+        texte: 'Lot bravolin castiron',
+        claire: false,
+        raison: 'un autre montant est à sa droite',
+      },
+      {
+        valeur: 1234.5,
+        texte: 'Lot bravolin castiron',
+        claire: true,
+        raison: undefined,
+      },
+    ])
+  })
+  it('ordre des zones (donc cleZone) : ne dépend que des positions', () => {
+    const fr = [
+      ...ligneTableau('Lot bravolin', 100, '1', '5,00', '5,00'),
+      ...ligneTableau('Fendrape molquin', 116, '2', '3,00', '6,00'),
+    ]
+    const cles = (x: Fragment[]) =>
+      zonesMontants(x).map(
+        (z, rang) => `${cleZone(0, rang)}=${z.valeur}@${z.x},${z.y}`,
+      )
+    const attendu = cles(fr)
+    expect(cles([...fr].reverse())).toEqual(attendu)
+    expect(
+      cles([fr[5], fr[0], fr[7], fr[2], fr[1], fr[6], fr[3], fr[4]]),
+    ).toEqual(attendu)
+    expect(cles(fr)).toEqual(attendu)
   })
 })
 

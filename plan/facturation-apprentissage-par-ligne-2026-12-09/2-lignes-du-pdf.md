@@ -66,3 +66,56 @@ douteuse n'apprendra rien.
 - Aucune régression des zones de montants existantes (`zonesMontants.test.ts`).
 - Mémoire : taille des lignes gardées par page mesurée (≤ quelques centaines de
   ko pour 30 pages).
+
+## Résultats (2026-12-09)
+
+Fait : `lignes.ts` (pur : `preparerFragments`, `regrouperEnLignes`, `lignesDe`,
+`fragmentsOcr` déplacée d'`extract.ts`), `ZoneMontant.designation`
+(`zonesMontants.ts`), `PagePreview.lignes` (rempli par `extract.ts`),
+`Fragment.ligne` / `confiance` / `interlettre`. `readNativeText` et l'ordre du
+texte ne bougent pas.
+
+Mesure (`test/banc/designations.test.ts`, factures générées lues par le VRAI
+pdf.js, vérité = `LigneVerite` ; 25 factures par mise en page, 1 à 6 lignes) :
+
+| Mise en page    | Lignes | Cliquables | Claires justes | Claires fausses | Douteuses | Autres montants dits clairs |
+| --------------- | ------ | ---------- | -------------- | --------------- | --------- | --------------------------- |
+| simple          | 77     | 77         | 77             | 0               | 0         | 0                           |
+| deuxLignes      | 79     | 79         | 79             | 0               | 0         | 0                           |
+| prixEloignes    | 95     | 95         | 95             | 0               | 0         | 0                           |
+| lettreParLettre | 93     | 93         | 93             | 0               | 0         | 0                           |
+| lettresEspacees | 93     | 93         | 93             | 0               | 0         | 0                           |
+| desordre        | 98     | 98         | 98             | 0               | 0         | 0                           |
+| scénarios banc  | 426    | 426        | 426            | 0               | 0         | 0                           |
+
+« Autres montants » = prix unitaires, totaux, TVA : jamais clairs (PU : « un autre
+montant est à sa droite » ; totaux : « moins de deux mots »). Le texte interlettré
+passe de 0 à 100 % de montants cliquables. Le générateur n'a pas de ligne piège :
+les cas douteux (quantité × PU ≠ total, lignes serrées, ligne penchée, confiance
+OCR basse, un seul mot, en-tête de tableau, ligne lointaine ou à quantité au-dessus)
+sont couverts par `zonesMontants.test.ts`, faux blocs Tesseract compris.
+
+Empreintes : texte de 4 mises en page (dont interlettré et désordre) identique au
+hash relevé avant l'étape. Zones des 5 mises en page non interlettrées : mêmes
+montants, mêmes boîtes, même ordre qu'avant (donc même `cleZone`).
+
+Mutations à la main, toutes vues : recollage retiré (5 tests rouges), remontée
+retirée (3), produit quantité × PU toujours vrai (1), en-tête non filtré (1),
+« H T » / « 2 3 » non recollés (1), lignes de Tesseract ignorées (3), confiance
+ignorée (1), lignes serrées ignorées (1), montant à droite ignoré (4).
+
+Mémoire : ≈ 470 octets (JSON) par ligne gardée, positions arrondies au centième
+de point — 5 ko pour une page de 13 lignes, 11 ko pour 23 lignes ; une facture de
+30 pages pleines (40 lignes) ≈ 560 ko.
+
+Réserves :
+
+- Une espace de mot que pdf.js fond DANS un fragment interlettré est perdue
+  (« Facture n° … » en 11 pt gras → « Facturen°… ») ; les désignations en 9 pt
+  sont bien découpées. Le texte entier d'une facture interlettrée (appris
+  aujourd'hui) reste « O m b r e … » : hors périmètre, il touche l'empreinte.
+- « Deux caractères isolés » (« H T », « 2 3 ») ne sont recollés qu'à côté d'un
+  texte interlettré ; un PDF dont TOUT est en mots de deux lettres resterait espacé.
+- Une désignation dans une colonne d'unités (« pcs ») garde ce mot.
+- Ligne penchée de plus de 1,2 hauteur de texte : douteuse (seuil prudent, non
+  mesuré sur de vrais scans).
