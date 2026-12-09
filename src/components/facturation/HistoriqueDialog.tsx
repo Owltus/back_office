@@ -1,5 +1,12 @@
 import { useMemo, useState } from 'react'
-import { Building2, History, ListChecks, Loader2, Trash2 } from 'lucide-react'
+import {
+  Building2,
+  ChevronDown,
+  History,
+  ListChecks,
+  Loader2,
+  Trash2,
+} from 'lucide-react'
 
 import {
   Dialog,
@@ -67,6 +74,15 @@ export function HistoriqueDialog({
   } | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
   const [regroupe, setRegroupe] = useState<string | null>(null)
+  // Factures dépliées (accordéon) : repliées par défaut, plusieurs ouvertes à la fois.
+  const [ouvertes, setOuvertes] = useState<ReadonlySet<string>>(new Set())
+  const basculer = (hash: string) =>
+    setOuvertes((avant) => {
+      const apres = new Set(avant)
+      if (apres.has(hash)) apres.delete(hash)
+      else apres.add(hash)
+      return apres
+    })
 
   // Même fournisseur enregistré deux fois (sous son SIREN et sous son nom).
   const doublons = useMemo(() => doublonsEmetteurs(issuers), [issuers])
@@ -221,6 +237,8 @@ export function HistoriqueDialog({
                 </div>
                 {m.entries.map((e) => {
                   const totalFacture = totalDe(e)
+                  const ouverte = ouvertes.has(e.hash)
+                  const idContenu = `historique-${e.hash}`
                   const carte = (
                     <article
                       className={
@@ -232,7 +250,13 @@ export function HistoriqueDialog({
                     >
                       {/* En-tête : l'émetteur d'abord, le fichier en petit ; à droite
                           la date et le total (seulement s'il est connu). */}
-                      <header className="flex items-start justify-between gap-4 px-4 py-3">
+                      <button
+                        type="button"
+                        aria-expanded={ouverte}
+                        aria-controls={idContenu}
+                        onClick={() => basculer(e.hash)}
+                        className="flex w-full items-start justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+                      >
                         <div className="min-w-0">
                           <h4 className="truncate text-base font-semibold text-foreground">
                             {displayOf(e.issuerKey ?? '')}
@@ -243,7 +267,7 @@ export function HistoriqueDialog({
                             </p>
                           )}
                         </div>
-                        <div className="shrink-0 text-right">
+                        <div className="ml-auto shrink-0 text-right">
                           <p className="text-xs text-muted-foreground tabular-nums">
                             {dateCourte(e.learnedAt)}
                           </p>
@@ -253,15 +277,28 @@ export function HistoriqueDialog({
                             </p>
                           )}
                         </div>
-                      </header>
+                        <ChevronDown
+                          aria-hidden
+                          className={
+                            'mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform' +
+                            (ouverte ? ' rotate-180' : '')
+                          }
+                        />
+                      </button>
                       {/* Une ligne par imputation : le code et son libellé, le compte
                           dessous ; le montant à droite s'il est connu. */}
-                      {e.codes.length === 0 ? (
-                        <p className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+                      {!ouverte ? null : e.codes.length === 0 ? (
+                        <p
+                          id={idContenu}
+                          className="border-t border-border px-4 py-2.5 text-xs text-muted-foreground"
+                        >
                           Aucune imputation
                         </p>
                       ) : (
-                        <ul className="divide-y divide-border border-t border-border">
+                        <ul
+                          id={idContenu}
+                          className="divide-y divide-border border-t border-border"
+                        >
                           {e.codes.map((c) => {
                             const compte = e.comptes?.[c] ?? ''
                             const montant = e.montants?.[c]
