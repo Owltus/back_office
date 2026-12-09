@@ -307,7 +307,6 @@ function ChampMontant({
           value={saisie}
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
-          placeholder="Montant HT (ex. 120 + 45,50)"
           aria-label={`Montant HT de ${code}`}
           aria-invalid={illisible || undefined}
           className="h-7 min-w-0 flex-1 text-xs tabular-nums"
