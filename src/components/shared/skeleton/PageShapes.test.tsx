@@ -412,11 +412,11 @@ describe('Planning, affichage, parking, easter eggs, gestion, rapro, facturation
     expect(container.querySelector('section')).not.toBeNull()
   })
 
-  it('FormeGalaxie : toile sombre, pastille qui pulse, quatre périodes, barre de commandes', () => {
+  it('FormeGalaxie : toile sombre, pastille qui pulse, aucune période, barre de commandes', () => {
     const { container } = render(<FormeGalaxie />)
     expect(container.querySelector('.bg-\\[\\#03050c\\]')).not.toBeNull()
     expect(container.querySelectorAll('.size-40.animate-pulse')).toHaveLength(1)
-    expect(container.querySelector('.grid-cols-4')?.children).toHaveLength(4)
+    expect(container.querySelector('.grid-cols-4')).toBeNull()
     expect(container.querySelector('.right-4')).not.toBeNull()
   })
 

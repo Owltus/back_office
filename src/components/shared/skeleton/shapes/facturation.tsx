@@ -41,7 +41,7 @@ export function FormeFacturation() {
  */
 export function FormeGalaxie() {
   // Relevé sur FacturationGalaxie : toile sombre, carte du total en haut à
-  // gauche (retour, total, ligne de compte, 4 périodes, légende de date),
+  // gauche (retour, total, ligne de compte ; aucune période, décision du 2026-12-10),
   // barre de commandes en haut à droite (vue d'ensemble, tableau), système qui se dessine au centre.
   return (
     <div
@@ -56,12 +56,6 @@ export function FormeGalaxie() {
         <Skeleton className="h-2.5 w-20 bg-white/10" />
         <Skeleton className="h-7 w-40 bg-white/10" />
         <Skeleton className="h-3 w-48 bg-white/10" />
-        <div className="mt-3 grid grid-cols-4 gap-0.5 rounded-lg bg-white/5 p-0.5">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-8 bg-white/10" />
-          ))}
-        </div>
-        <Skeleton className="h-2.5 w-52 bg-white/10" />
       </div>
       <div className="absolute top-4 right-4 z-10 flex gap-1 rounded-xl border border-white/10 bg-[#0a0d1c] p-1">
         <Skeleton className="h-7 w-7 bg-white/10" />

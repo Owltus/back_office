@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft, Scan, Table2 } from 'lucide-react'
 
@@ -16,14 +16,6 @@ import { facturationKeys } from '#/lib/facturation/keys.ts'
 import { formatMontant } from '#/lib/facturation/montant.ts'
 import { construireSysteme } from '#/lib/facturation/systemeDepenses.ts'
 import { formatSection } from '#/lib/facturation/imputationFormat.ts'
-import {
-  bornesPeriode,
-  libellePeriode,
-} from '#/lib/facturation/periodeDepenses.ts'
-import type {
-  ChoixPeriode,
-  Periode,
-} from '#/lib/facturation/periodeDepenses.ts'
 import { messageErreur } from '#/lib/facturation/erreurs.ts'
 
 /*
@@ -31,34 +23,23 @@ import { messageErreur } from '#/lib/facturation/erreurs.ts'
  * en système solaire. Comptes comptables = soleils, codes analytiques =
  * planètes, fournisseurs = lunes (D1) ; l'aire de chaque astre suit le
  * montant HT, la proximité des systèmes l'affinité de leur vocabulaire.
- * Deux lectures : l'agrégat calculé par la base pour la période (date du
- * TAMPON, D4), et le nuage de mots appris (déjà lu par les autres pages de la
+ * Deux lectures : l'agrégat calculé par la base sur TOUTES les factures
+ * tamponnées (aucune période : la date de facture n'est pas enregistrée et la
+ * date du tampon ne dit rien de la dépense, décision utilisateur du
+ * 2026-12-10), et le nuage de mots appris (déjà lu par les autres pages de la
  * facturation, même clé). Le dessin n'attend pas le nuage : couronnes par
  * montant d'abord, puis les systèmes glissent vers leur place par affinité.
  */
 
 const LECTURES: readonly LectureModele[] = ['pool']
 
-const CHOIX: { cle: ChoixPeriode; libelle: string }[] = [
-  { cle: 'tout', libelle: 'Tout' },
-  { cle: 'mois', libelle: 'Ce mois' },
-  { cle: 'annee', libelle: 'Cette année' },
-  { cle: 'libre', libelle: 'Dates' },
-]
-
 const bouton =
   'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/10 hover:text-slate-50 focus-visible:ring-2 focus-visible:ring-sky-400/60 focus-visible:outline-none'
 
 export function FacturationGalaxie() {
-  const [periode, setPeriode] = useState<Periode>({ choix: 'tout' })
-  const aujourdhui = useMemo(() => new Date(), [])
-  const { du, au } = bornesPeriode(periode, aujourdhui)
-
   const depensesQ = useQuery({
-    queryKey: facturationKeys.depenses(du, au),
-    queryFn: () => fetchDepenses(du, au),
-    // Une autre période garde le dessin en place pendant la lecture.
-    placeholderData: keepPreviousData,
+    queryKey: facturationKeys.depenses(null, null),
+    queryFn: () => fetchDepenses(null, null),
   })
 
   const { base, modeleMs } = useMemo(() => {
@@ -126,7 +107,7 @@ export function FacturationGalaxie() {
             </div>
           ) : vide ? (
             <div className="flex h-full w-full items-center justify-center px-6 text-center text-sm text-slate-400">
-              Aucune facture tamponnée sur cette période.
+              Aucune facture tamponnée.
             </div>
           ) : (
             <GalaxieDepenses
@@ -138,7 +119,7 @@ export function FacturationGalaxie() {
           )}
         </div>
 
-        {/* En-tête : retour, total de la période, période. */}
+        {/* En-tête : retour, total. */}
         <div className="absolute top-4 left-4 z-10 w-72 max-w-[calc(100%-2rem)] rounded-2xl border border-white/10 bg-[#0a0d1c]/90 p-4 shadow-xl backdrop-blur">
           <Link
             to="/facturation"
@@ -156,13 +137,7 @@ export function FacturationGalaxie() {
               <div className="h-3.5 w-32 animate-pulse rounded bg-white/10" />
             </div>
           ) : (
-            <div
-              className={
-                depensesQ.isPlaceholderData
-                  ? 'opacity-50 transition-opacity'
-                  : 'transition-opacity'
-              }
-            >
+            <div>
               <h1 className="text-2xl leading-tight font-semibold text-slate-50 tabular-nums">
                 {formatMontant(systeme.total)}
               </h1>
@@ -174,47 +149,6 @@ export function FacturationGalaxie() {
               </p>
             </div>
           )}
-          <div
-            role="radiogroup"
-            aria-label="Période"
-            className="mt-3 grid grid-cols-4 gap-0.5 rounded-lg bg-white/5 p-0.5"
-          >
-            {CHOIX.map((c) => (
-              <button
-                key={c.cle}
-                type="button"
-                role="radio"
-                aria-checked={periode.choix === c.cle}
-                onClick={() => {
-                  setPeriode((p) => ({ ...p, choix: c.cle }))
-                  setSelectionId(null)
-                }}
-                className={`rounded-md px-1 py-1 text-[11px] font-medium transition-colors ${periode.choix === c.cle ? 'bg-white/15 text-slate-50 shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
-              >
-                {c.libelle}
-              </button>
-            ))}
-          </div>
-          {periode.choix === 'libre' && (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {(['du', 'au'] as const).map((b) => (
-                <label key={b} className="text-[10px] text-slate-500">
-                  {b === 'du' ? 'Du' : 'Au'}
-                  <input
-                    type="date"
-                    value={periode[b] ?? ''}
-                    onChange={(e) =>
-                      setPeriode((p) => ({ ...p, [b]: e.target.value }))
-                    }
-                    className="mt-0.5 block h-7 w-full rounded-md border border-white/10 bg-white/5 px-1.5 text-xs text-slate-100 [color-scheme:dark]"
-                  />
-                </label>
-              ))}
-            </div>
-          )}
-          <p className="mt-2 text-[11px] text-slate-500">
-            {libellePeriode(periode, aujourdhui)}, selon la date du tampon.
-          </p>
         </div>
 
         {/* Commandes de la vue. */}
