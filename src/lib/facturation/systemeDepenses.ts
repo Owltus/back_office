@@ -1,3 +1,5 @@
+import { disposerSystemes } from '#/lib/facturation/dispositionSystemes.ts'
+import type { Point } from '#/lib/facturation/dispositionSystemes.ts'
 import { formatSection } from '#/lib/facturation/imputationFormat.ts'
 import type { LigneDepense } from '#/lib/facturation/types.ts'
 
@@ -14,13 +16,21 @@ import type { LigneDepense } from '#/lib/facturation/types.ts'
  * (une planète est dessinée plus petite que son soleil), bornée en bas (un
  * astre sans montant reste visible) et en haut.
  *
- * Disposition SANS simulation, en temps linéaire (plus des tris) :
+ PHILOSOPHIE (retour utilisateur du 2026-12-10 : « plus ou moins proches en
+ * fonction des mots et de leur affinité, pour ne pas mélanger les choses ; le
+ * côté spirale c'est étrange ») : la TAILLE dit l'argent, la PROXIMITÉ dit
+ * l'affinité. Deux comptes dont le vocabulaire appris se ressemble (et qui
+ * partagent des fournisseurs) sont voisins ; deux comptes sans rapport sont
+ * loin l'un de l'autre.
+ *
+ * Disposition, sans simulation continue :
  *  - planètes sur orbites concentriques autour de leur soleil, triées par
  *    montant (la plus grosse au plus près), écartement dérivé des tailles ;
- *  - lunes sur orbites concentriques autour de leur planète, même règle ;
- *  - soleils sur une spirale d'Archimède triée par montant (le plus gros au
- *    centre), pas d'une spire supérieur au plus grand système : deux systèmes
- *    ne se recouvrent jamais ;
+ *  - lunes sur des anneaux autour de leur planète, même règle ;
+ *  - soleils : ici, en COURONNES autour du plus gros, triés par montant (le
+ *    dessin du premier affichage, avant que le vocabulaire ne soit lu) ; puis
+ *    `disposerParAffinite` (`affiniteDepenses.ts`) les rapproche selon leur
+ *    vocabulaire. Dans les deux cas, deux systèmes ne se recouvrent jamais ;
  *  - planètes réparties à l'angle d'or autour de leur soleil (jamais deux
  *    dans la même direction), décalage de départ tiré d'un hachage stable
  *    (FNV-1a) : mêmes données = même dessin, aucun Math.random.
@@ -41,6 +51,9 @@ export interface Astre {
   nom: string
   /** Précision (numéro de compte, code analytique, section). */
   detail: string
+  /** Clé métier : numéro de compte, code analytique ou clé du fournisseur
+   *  ('' = sans compte / sans fournisseur). */
+  cle: string
   section: string
   couleur: string
   /** Index du parent dans `astres`, -1 pour un soleil. */
@@ -87,6 +100,8 @@ export interface SystemeDepenses {
   /** Demi-largeur et demi-hauteur de la boîte englobante (centrée en 0, 0). */
   demiLargeur: number
   demiHauteur: number
+  /** Étirement horizontal appliqué aux centres des soleils. */
+  etirement: number
 }
 
 // Palette par SECTION (famille du plan analytique), clé en MAJUSCULES : tolère la
@@ -138,7 +153,6 @@ const RAYON_MIN: Record<NiveauAstre, number> = {
 }
 /** Écart entre deux orbites voisines, relatif au rayon du parent. */
 const ECART_ORBITE = { code: 1.4 }
-const ECART_SYSTEMES = 4
 /** Angle d'or (rad) : répartit les planètes sans alignement. */
 const ANGLE_OR = Math.PI * (3 - Math.sqrt(5))
 /** Demi-ouverture du secteur sous un soleil gardé libre pour son libellé. */
@@ -188,9 +202,9 @@ const parMontant = (
 const finiPositif = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0)
 
 /**
- * Étirement horizontal de la spirale des soleils par défaut : les écrans sont
- * plus larges que hauts. Étirer en x ne fait qu'ÉLOIGNER deux soleils : la
- * garantie « deux systèmes ne se recouvrent jamais » tient toujours.
+ * Étirement horizontal de la disposition des soleils par défaut : les écrans
+ * sont plus larges que hauts. Étirer en x ne fait qu'ÉLOIGNER deux soleils :
+ * la garantie « deux systèmes ne se recouvrent jamais » tient toujours.
  */
 export const ETIREMENT_DEFAUT = 1.5
 
@@ -335,6 +349,7 @@ export function construireSysteme(
             niveau: 'fournisseur',
             nom: l.nom,
             detail: formatSection(p.section),
+            cle: l.cle,
             section: p.section,
             couleur: couleurSection(p.section),
             parent: astresPlanetes.length, // provisoire (index planète)
@@ -365,6 +380,7 @@ export function construireSysteme(
         niveau: 'code',
         nom: p.nom,
         detail: p.code,
+        cle: p.code,
         section: p.section,
         couleur: couleurSection(p.section),
         parent: si,
@@ -387,6 +403,7 @@ export function construireSysteme(
       niveau: 'compte',
       nom: s.nom,
       detail: s.compte,
+      cle: s.compte,
       section: sectionS,
       couleur: couleurSection(sectionS),
       parent: -1,
@@ -414,90 +431,48 @@ export function construireSysteme(
   for (const l of astresLunes) l.parent = nbS + l.parent
   const astres = astresSoleils.concat(astresPlanetes, astresLunes)
 
-  // 4. Soleils sur une spirale d'Archimède r = b·θ, triés par montant.
-  let maxEtendue = 0
-  for (const s of astresSoleils) maxEtendue = Math.max(maxEtendue, s.etendue)
-  const pas = 2 * maxEtendue + ECART_SYSTEMES // distance radiale par spire
-  const b = pas / TAU
-  const centres: SystemeSoleil[] = []
-  let theta = 0
-  let rayonScene = 0
-  for (let si = 0; si < nbS; si++) {
-    const e = astresSoleils[si].etendue
-    if (si === 0) {
-      theta = 0
-    } else {
-      const ePrec = astresSoleils[si - 1].etendue
-      const d = e + ePrec + ECART_SYSTEMES
-      const rPrec = b * theta
-      if (si === 1 || rPrec < d) {
-        // Premier pas : on s'écarte du centre d'au moins d.
-        theta = Math.max(theta + 0.5, (rPrec + d) / b)
-      } else {
-        // Corde d'au moins d sur la spirale (angle borné à un demi-tour).
-        theta += Math.min(Math.PI, 2 * Math.asin(Math.min(1, d / (2 * rPrec))))
-      }
-    }
-    // Jamais sur le système central.
-    if (si > 0)
-      theta = Math.max(
-        theta,
-        (astresSoleils[0].etendue + e + ECART_SYSTEMES) / b,
-      )
-    const r = b * theta
-    const a = theta + 0.6 // orientation d'ensemble
-    const x = r * Math.cos(a) * etirement
-    const y = r * Math.sin(a)
-    rayonScene = Math.max(rayonScene, r + e)
-    centres.push({ x, y })
-  }
-
-  // Recentrage : la spirale est décentrée (le plus gros soleil en son cœur) ;
-  // on centre la boîte englobante sur l'origine pour cadrer au plus juste.
-  if (nbS > 1) {
-    let x0 = Infinity
-    let x1 = -Infinity
-    let y0 = Infinity
-    let y1 = -Infinity
-    for (let si = 0; si < nbS; si++) {
-      const e = astresSoleils[si].etendue
-      x0 = Math.min(x0, centres[si].x - e)
-      x1 = Math.max(x1, centres[si].x + e)
-      y0 = Math.min(y0, centres[si].y - e)
-      y1 = Math.max(y1, centres[si].y + e)
-    }
-    const mx = (x0 + x1) / 2
-    const my = (y0 + y1) / 2
-    rayonScene = 0
-    for (let si = 0; si < nbS; si++) {
-      centres[si].x -= mx
-      centres[si].y -= my
-      rayonScene = Math.max(
-        rayonScene,
-        Math.hypot(centres[si].x, centres[si].y) + astresSoleils[si].etendue,
-      )
-    }
-  }
-
-  let demiLargeur = RAYON_MAX
-  let demiHauteur = RAYON_MAX
-  for (let si = 0; si < nbS; si++) {
-    const e = astresSoleils[si].etendue
-    demiLargeur = Math.max(demiLargeur, Math.abs(centres[si].x) + e)
-    demiHauteur = Math.max(demiHauteur, Math.abs(centres[si].y) + e)
-  }
-
+  // 4. Soleils en couronnes autour du plus gros (premier dessin).
+  const d = disposerSystemes(
+    astresSoleils.map((a) => a.etendue),
+    null,
+    { etirement, rayonMin: RAYON_MAX },
+  )
   return {
     astres,
-    soleils: centres,
-    demiLargeur,
-    demiHauteur,
+    soleils: d.centres,
+    demiLargeur: d.demiLargeur,
+    demiHauteur: d.demiHauteur,
+    rayonScene: d.rayonScene,
+    etirement,
     nbSoleils: nbS,
     nbPlanetes: nbP,
     total,
     factures,
     sansMontant,
-    rayonScene: Math.max(rayonScene, RAYON_MAX),
+  }
+}
+
+/**
+ * Le même système (MÊMES astres, même tableau) avec ses soleils reposés :
+ * `groupe` = indices de soleils placés entre eux et leurs positions (avant
+ * étirement) ; les autres en couronnes autour.
+ */
+export function avecGroupe(
+  sys: SystemeDepenses,
+  groupe: { indices: readonly number[]; positions: readonly Point[] } | null,
+): SystemeDepenses {
+  const etendues: number[] = []
+  for (let i = 0; i < sys.nbSoleils; i++) etendues.push(sys.astres[i].etendue)
+  const d = disposerSystemes(etendues, groupe, {
+    etirement: sys.etirement,
+    rayonMin: RAYON_MAX,
+  })
+  return {
+    ...sys,
+    soleils: d.centres,
+    demiLargeur: d.demiLargeur,
+    demiHauteur: d.demiHauteur,
+    rayonScene: d.rayonScene,
   }
 }
 
@@ -523,6 +498,115 @@ export function positionsFixes(
     sortie[o + 1] = sortie[po + 1] + a.orbite * Math.sin(a.angle0)
   }
   return sortie
+}
+
+/** Une ligne d'une répartition (fiche d'un fournisseur). */
+export interface LigneRepartition {
+  /** Astre où aller (soleil d'un compte, planète d'un code). */
+  index: number
+  nom: string
+  detail: string
+  couleur: string
+  montant: number
+  /** Part du total du fournisseur (0..1). */
+  part: number
+  factures: number
+  sansMontant: number
+}
+
+export interface FicheFournisseur {
+  cle: string
+  nom: string
+  montant: number
+  /** Part du total de la période (0..1). */
+  part: number
+  factures: number
+  sansMontant: number
+  /** Indices de ses lunes (une par rattachement compte × code). */
+  rattachements: number[]
+  parCompte: LigneRepartition[]
+  parCode: LigneRepartition[]
+}
+
+/**
+ * Fiche d'un FOURNISSEUR, depuis l'une de ses lunes : toutes ses imputations
+ * confondues (toutes les lunes de même clé), puis réparties par compte
+ * comptable et par code analytique (une planète = un code dans un compte).
+ * Calcul pur sur le système déjà construit, aucune lecture.
+ */
+export function ficheFournisseur(
+  sys: SystemeDepenses,
+  index: number,
+): FicheFournisseur | null {
+  const lune = sys.astres.at(index)
+  if (!lune || lune.niveau !== 'fournisseur' || index < 0) return null
+  const rattachements: number[] = []
+  const parSoleil = new Map<number, LigneRepartition>()
+  const parPlanete = new Map<number, LigneRepartition>()
+  let centimes = 0
+  let factures = 0
+  let sansMontant = 0
+  const cumuler = (
+    m: Map<number, LigneRepartition>,
+    i: number,
+    l: Astre,
+    detail: string,
+  ) => {
+    const a = sys.astres[i]
+    let r = m.get(i)
+    if (!r) {
+      r = {
+        index: i,
+        nom: a.nom,
+        detail,
+        couleur: a.couleur,
+        montant: 0,
+        part: 0,
+        factures: 0,
+        sansMontant: 0,
+      }
+      m.set(i, r)
+    }
+    r.montant += Math.round(l.montant * 100)
+    r.factures += l.factures
+    r.sansMontant += l.sansMontant
+  }
+  for (let i = sys.nbSoleils + sys.nbPlanetes; i < sys.astres.length; i++) {
+    const l = sys.astres[i]
+    if (l.cle !== lune.cle) continue
+    rattachements.push(i)
+    centimes += Math.round(l.montant * 100)
+    factures += l.factures
+    sansMontant += l.sansMontant
+    cumuler(parSoleil, l.soleil, l, sys.astres[l.soleil].detail)
+    const p = sys.astres[l.parent]
+    const compte = sys.astres[l.soleil]
+    cumuler(
+      parPlanete,
+      l.parent,
+      l,
+      [p.detail, compte.detail || compte.nom].filter(Boolean).join(' · '),
+    )
+  }
+  const montant = centimes / 100
+  const finir = (m: Map<number, LigneRepartition>) =>
+    [...m.values()]
+      .map((r) => {
+        const e = r.montant / 100
+        return { ...r, montant: e, part: montant > 0 ? e / montant : 0 }
+      })
+      .sort((a, b) => b.montant - a.montant || a.index - b.index)
+  return {
+    cle: lune.cle,
+    nom: lune.nom,
+    montant,
+    part: sys.total > 0 ? montant / sys.total : 0,
+    factures,
+    sansMontant,
+    rattachements,
+    parCompte: finir(parSoleil),
+    parCode: finir(parPlanete),
+  }
 }
 
 /** Part en pourcentage lisible : « 12,4 % », « < 0,1 % ». */

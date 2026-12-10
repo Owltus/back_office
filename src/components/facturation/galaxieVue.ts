@@ -5,10 +5,17 @@ import type { SystemeDepenses } from '#/lib/facturation/systemeDepenses.ts'
  * ce qu'il montre : qui est éclairé, qui s'efface, quelles lunes paraissent.
  * Aucun canvas ici : testable en Node.
  *
- * Divulgation progressive (retour utilisateur du 2026-12-09 : « illisible ») :
- *  - vue d'ensemble : soleils et planètes, pas de lune ;
+ * Divulgation progressive (retours utilisateur des 2026-12-09 et 10 :
+ * « illisible », puis « les satellites toujours affichés sans le texte dans un
+ * premier temps, juste visibles, et quand je me rapproche je vois plus
+ * d'info ») :
+ *  - TOUS les astres sont dessinés, lunes comprises (petites, discrètes) ;
  *  - un soleil ou une planète survolé ou choisi (le « foyer ») : son système
- *    reste éclairé, les autres s'atténuent, et les lunes du foyer paraissent.
+ *    reste éclairé, les lunes du foyer s'allument, le reste s'atténue ;
+ *  - les LIBELLÉS suivent la taille de l'astre à l'écran (zoom sémantique,
+ *    `libelleSelonTaille`) : loin, les comptes ; plus près, les codes ;
+ *    encore plus près, les fournisseurs et leur montant. Jamais deux libellés
+ *    l'un sur l'autre (place libre vérifiée au dessin).
  */
 
 export interface VueGalaxieProps {
@@ -28,6 +35,41 @@ export const RAYON_SURVOL_MIN_PX = 7
 export const OPACITE_ATTENUEE = 0.22
 /** Opacité d'une planète sœur de la planète regardée. */
 export const OPACITE_SOEUR = 0.6
+/** Opacité d'une lune au repos (visible, discrète, sans texte). */
+export const OPACITE_LUNE = 0.5
+
+/**
+ * Rayon À L'ÉCRAN (px) à partir duquel un astre a son libellé, par niveau.
+ * Un compte l'a toujours. Le zoom grossit tous les astres d'un même facteur :
+ * les codes passent le seuil avant les fournisseurs, les gros avant les
+ * petits. La place libre (aucun chevauchement) tranche ensuite.
+ */
+export const SEUIL_LIBELLE_PX = {
+  compte: 0,
+  code: 15,
+  fournisseur: 9,
+} as const
+
+/**
+ * En vue d'ensemble (zoom ≤ ce facteur de l'échelle d'ensemble), seuls les
+ * comptes sont nommés, quelle que soit la taille des planètes (« dans un
+ * premier temps, juste visibles »).
+ */
+export const ZOOM_DETAIL = 1.25
+
+/**
+ * L'astre a-t-il droit à son libellé ? `rayonPx` : taille à l'écran ;
+ * `zoom` : échelle courante rapportée à celle de la vue d'ensemble.
+ */
+export function libelleSelonTaille(
+  niveau: keyof typeof SEUIL_LIBELLE_PX,
+  rayonPx: number,
+  zoom: number,
+): boolean {
+  if (niveau === 'compte') return true
+  if (zoom < ZOOM_DETAIL) return false
+  return rayonPx >= SEUIL_LIBELLE_PX[niveau]
+}
 
 /** Rectangle occupé par un libellé (pour éviter les chevauchements). */
 export interface Rect {
@@ -39,6 +81,52 @@ export interface Rect {
 
 export const seChevauchent = (a: Rect, b: Rect) =>
   a.x < b.x + b.l && b.x < a.x + a.l && a.y < b.y + b.h && b.y < a.y + a.h
+
+/**
+ * Grille de rectangles (cases de `cote` px) : « ce rectangle touche-t-il un
+ * rectangle posé ? » sans tout parcourir (des centaines de lunes à l'écran).
+ */
+export class GrilleRects {
+  private cases = new Map<number, number[]>()
+  private rects: Rect[] = []
+  private ids: number[] = []
+  constructor(private cote = 64) {}
+  private cle = (cx: number, cy: number) => cx * 100003 + cy
+  ajouter(r: Rect, id = -1): void {
+    const k = this.rects.length
+    this.rects.push(r)
+    this.ids.push(id)
+    const c = this.cote
+    for (let cx = Math.floor(r.x / c); cx <= Math.floor((r.x + r.l) / c); cx++)
+      for (
+        let cy = Math.floor(r.y / c);
+        cy <= Math.floor((r.y + r.h) / c);
+        cy++
+      ) {
+        const cle = this.cle(cx, cy)
+        const l = this.cases.get(cle)
+        if (l) l.push(k)
+        else this.cases.set(cle, [k])
+      }
+  }
+  /** Vrai si `r` chevauche un rectangle posé (sauf celui d'identifiant `sauf`). */
+  touche(r: Rect, sauf = -2): boolean {
+    const c = this.cote
+    for (let cx = Math.floor(r.x / c); cx <= Math.floor((r.x + r.l) / c); cx++)
+      for (
+        let cy = Math.floor(r.y / c);
+        cy <= Math.floor((r.y + r.h) / c);
+        cy++
+      ) {
+        const l = this.cases.get(this.cle(cx, cy))
+        if (!l) continue
+        for (const k of l)
+          if (this.ids[k] !== sauf && seChevauchent(this.rects[k], r))
+            return true
+      }
+    return false
+  }
+}
 
 /**
  * Le foyer d'un astre : le soleil de son système et la planète dont les
@@ -57,7 +145,7 @@ export function foyerDe(
 
 /**
  * Opacité de l'astre `i` quand on regarde `foyer` (index d'astre, -1 = vue
- * d'ensemble). 0 = non dessiné (lune hors du foyer).
+ * d'ensemble). Toujours > 0 : tout est dessiné.
  */
 export function opacite(
   sys: SystemeDepenses,
@@ -67,8 +155,11 @@ export function opacite(
   const a = sys.astres[i]
   const f = foyer >= 0 ? foyerDe(sys, foyer) : null
   if (a.niveau === 'fournisseur') {
-    if (!f || a.soleil !== f.soleil) return 0
-    return f.planete < 0 || a.parent === f.planete ? 1 : 0
+    if (!f) return OPACITE_LUNE
+    if (a.soleil !== f.soleil) return OPACITE_ATTENUEE * OPACITE_LUNE
+    return f.planete < 0 || a.parent === f.planete
+      ? 1
+      : OPACITE_SOEUR * OPACITE_LUNE
   }
   if (!f) return 1
   if (a.soleil !== f.soleil) return OPACITE_ATTENUEE

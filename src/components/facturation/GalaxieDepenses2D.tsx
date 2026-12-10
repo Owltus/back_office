@@ -3,11 +3,12 @@ import { useEffect, useRef } from 'react'
 import { positionsFixes } from '#/lib/facturation/systemeDepenses.ts'
 import type { SystemeDepenses } from '#/lib/facturation/systemeDepenses.ts'
 import {
+  GrilleRects,
+  libelleSelonTaille,
   mouvementReduit,
   opacite,
   RAYON_SURVOL_MIN_PX,
   rgb,
-  seChevauchent,
   sortieDouce,
 } from '#/components/facturation/galaxieVue.ts'
 import type {
@@ -24,8 +25,10 @@ import { montantCourt } from '#/components/facturation/galaxieFormat.ts'
  * Le dessin ne se refait que sur un geste : survol, clic, molette, glisser,
  * changement de taille. Seules les réponses à un geste s'animent, brièvement
  * (≤ 300 ms, sortie douce) : l'éclairage du système survolé, le recentrage
- * sur l'astre choisi, le retour à la vue d'ensemble. Aucune boucle au repos ;
- * `prefers-reduced-motion` : aucune transition.
+ * sur l'astre choisi, le retour à la vue d'ensemble. Une seule autre
+ * transition (≤ 400 ms) : quand le vocabulaire arrive, les systèmes glissent
+ * de leur couronne vers leur place par affinité (mêmes astres). Aucune boucle
+ * au repos ; `prefers-reduced-motion` : aucune transition.
  *
  * Fond (dégradé, étoiles fixes) peint UNE fois par taille dans sa couche ;
  * astres posés par des sprites en cache (aucun dégradé créé par image).
@@ -38,6 +41,8 @@ const ZOOM_MAX = 16
 const ZOOM_SELECTION = 7
 const DUREE_VUE = 280
 const DUREE_FOYER = 180
+/** Glissement des systèmes vers leur place par affinité. */
+const DUREE_PLACEMENT = 400
 /** Largeur occupée à droite par le panneau de détail (w-80 + marges). */
 const PANNEAU_PX = 352
 const POLICE = "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif"
@@ -98,7 +103,12 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
     let largeur = 0
     let hauteur = 0
     let sys = propsRef.current.systeme
-    let pos = positionsFixes(sys)
+    // `posCible` : positions définitives ; `pos` : affichées (égales hors du
+    // glissement de placement).
+    let posCible = positionsFixes(sys)
+    let pos = Float64Array.from(posCible)
+    let placement: { debut: number; de: Float64Array } | null = null
+    let interagi = false
     let couleurs: Rgb[] = []
     const preparer = () => {
       couleurs = sys.astres.map((a) => rgb(a.couleur))
@@ -257,6 +267,8 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         const a = astres[i]
         if (alpha[i] <= 0.01) continue
         if (a.niveau === 'fournisseur') {
+          // Anneaux des lunes : seulement autour du foyer (sinon un voile).
+          if (alpha[i] < 0.9) continue
           const cle = `${a.parent}|${a.orbite}`
           if (anneaux.has(cle)) continue
           anneaux.add(cle)
@@ -288,7 +300,10 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
       ctx.globalCompositeOperation = 'source-over'
 
       // Corps : soleils, planètes, lunes (ordre du tableau = du plus gros au
-      // plus petit niveau ; les enfants passent au-dessus).
+      // plus petit niveau ; les enfants passent au-dessus). Les lunes
+      // minuscules (vue d'ensemble) : un seul chemin par couleur et opacité,
+      // au lieu d'un sprite chacune (des centaines par image).
+      const points = new Map<string, number[]>()
       for (let i = 0; i < n; i++) {
         if (alpha[i] <= 0.01) continue
         const x = ecran[i * 3]
@@ -296,6 +311,13 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         const r = ecran[i * 3 + 2]
         if (horsCadre(x, y, r)) continue
         const niv = astres[i].niveau
+        if (niv === 'fournisseur' && r < 3.5) {
+          const cle = `${astres[i].couleur}|${alpha[i].toFixed(2)}`
+          const l = points.get(cle)
+          if (l) l.push(i)
+          else points.set(cle, [i])
+          continue
+        }
         ctx.globalAlpha = alpha[i]
         ctx.drawImage(
           sprite(
@@ -309,6 +331,19 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         )
       }
       ctx.globalAlpha = 1
+      for (const l of points.values()) {
+        const c = vers(couleurs[l[0]], BLANC, 0.45)
+        ctx.fillStyle = rgba(c, alpha[l[0]])
+        ctx.beginPath()
+        for (const i of l) {
+          const x = ecran[i * 3]
+          const y = ecran[i * 3 + 1]
+          const r = ecran[i * 3 + 2]
+          ctx.moveTo(x + r, y)
+          ctx.arc(x, y, r, 0, Math.PI * 2)
+        }
+        ctx.fill()
+      }
 
       // Anneau fin autour de l'astre choisi, plus discret autour du survolé
       // (une seule fois s'il est aussi le choisi).
@@ -339,28 +374,41 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
 
     /**
      * Libellés : seulement ceux qui ont la place, jamais deux qui se
-     * recouvrent, jamais sur un soleil. Ordre de priorité : l'astre regardé,
-     * les soleils (du plus gros au plus petit), les planètes et lunes du
-     * foyer, puis les planètes assez grandes à l'écran (zoom).
+     * recouvrent, jamais sur un soleil ou une planète. Ordre de priorité :
+     * l'astre regardé, les soleils (du plus gros au plus petit), les planètes
+     * et lunes du foyer, puis, selon leur taille À L'ÉCRAN (zoom sémantique,
+     * `libelleSelonTaille`), les planètes puis les lunes, plus grosses d'abord.
      */
     function dessinerLibelles(ecran: Float32Array, alpha: Float32Array) {
       if (!ctx) return
       const { astres } = sys
-      // Obstacles : les corps dessinés (un libellé ne couvre jamais un astre).
-      const obstacles: Rect[] = []
-      for (let i = 0; i < astres.length; i++) {
-        // Soleils et planètes, toujours (un libellé ne saute pas d'un côté à
-        // l'autre au survol) ; les lunes, petites, ne repoussent rien.
-        if (astres[i].niveau === 'fournisseur') continue
-        const r = ecran[i * 3 + 2] + 2
-        obstacles.push({
-          x: ecran[i * 3] - r,
-          y: ecran[i * 3 + 1] - r,
-          l: r * 2,
-          h: r * 2,
-        })
+      const visible = (i: number, marge: number) => {
+        const x = ecran[i * 3]
+        const y = ecran[i * 3 + 1]
+        const r = ecran[i * 3 + 2] + marge
+        return x > -r && y > -r && x < largeur + r && y < hauteur + r
       }
-      const occupes: Rect[] = []
+      // Obstacles : les corps à l'écran (un libellé ne couvre jamais un
+      // astre). Soleils et planètes toujours (un libellé ne saute pas d'un côté
+      // à l'autre au survol) ; une lune seulement quand elle est assez grosse
+      // pour qu'on la cache.
+      const obstacles = new GrilleRects()
+      for (let i = 0; i < astres.length; i++) {
+        const lune = astres[i].niveau === 'fournisseur'
+        if (lune && ecran[i * 3 + 2] < 4) continue
+        if (!visible(i, 120)) continue
+        const r = ecran[i * 3 + 2] + (lune ? 1 : 2)
+        obstacles.ajouter(
+          {
+            x: ecran[i * 3] - r,
+            y: ecran[i * 3 + 1] - r,
+            l: r * 2,
+            h: r * 2,
+          },
+          i,
+        )
+      }
+      const occupes = new GrilleRects()
       const vus = new Set<number>()
       const ordre: number[] = []
       const ajouter = (i: number) => {
@@ -383,10 +431,24 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         if (planete >= 0) for (const l of astres[planete].enfants) ajouter(l)
         for (const p of astres[soleil].enfants) ajouter(p)
       }
-      // Vue d'ensemble : pas de libellé de planète ; zoomé, ceux qui ont la place.
-      if (vue[2] >= echelleBase * 1.8)
-        for (let i = sys.nbSoleils; i < sys.nbSoleils + sys.nbPlanetes; i++)
-          if (ecran[i * 3 + 2] >= 6) ajouter(i)
+      // Zoom sémantique : planètes puis lunes assez grandes à l'écran.
+      const parTaille = (de: number, a: number) => {
+        const l: number[] = []
+        for (let i = de; i < a; i++)
+          if (
+            libelleSelonTaille(
+              astres[i].niveau,
+              ecran[i * 3 + 2],
+              vue[2] / echelleBase,
+            ) &&
+            visible(i, 0)
+          )
+            l.push(i)
+        l.sort((x, y) => ecran[y * 3 + 2] - ecran[x * 3 + 2] || x - y)
+        for (const i of l) ajouter(i)
+      }
+      parTaille(sys.nbSoleils, sys.nbSoleils + sys.nbPlanetes)
+      parTaille(sys.nbSoleils + sys.nbPlanetes, astres.length)
 
       ctx.textAlign = 'center'
       ctx.textBaseline = 'top'
@@ -428,14 +490,14 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
             c.y + h > hauteur - 4
           )
             continue
-          if (occupes.some((o) => seChevauchent(o, c))) continue
-          if (obstacles.some((o) => seChevauchent(o, c))) continue
+          if (occupes.touche(c)) continue
+          if (obstacles.touche(c, i)) continue
           rect = c
           break
         }
         if (!rect && force) rect = { x: essais[0][0], y: essais[0][1], l, h }
         if (!rect) continue
-        occupes.push(rect)
+        occupes.ajouter(rect)
         const cx = rect.x + l / 2
         const lisible = al < 0.5 ? 0.45 : 1
         ctx.lineWidth = 3.5
@@ -483,6 +545,20 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         foyerT = reduit ? 1 : Math.min(1, (now - foyerDebut) / DUREE_FOYER)
         if (foyerT < 1) encore = true
       }
+      if (placement) {
+        const k = reduit
+          ? 1
+          : Math.min(1, (now - placement.debut) / DUREE_PLACEMENT)
+        const e = sortieDouce(k)
+        const de = placement.de
+        for (let i = 0; i < pos.length; i++)
+          pos[i] = de[i] + (posCible[i] - de[i]) * e
+        if (k >= 1) {
+          placement = null
+          pos.set(posCible)
+          if (pointeur.dedans && !glisse) majSurvol()
+        } else encore = true
+      }
       dessiner()
       if (encore) demander()
     }
@@ -518,7 +594,7 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
         echelleBase * ZOOM_SELECTION,
         Math.max(echelleBase * 1.2, (Math.min(l, hauteur) / 2 / champ) * 0.92),
       )
-      return [pos[cadre * 2] + panneau / 2 / e, pos[cadre * 2 + 1], e]
+      return [posCible[cadre * 2] + panneau / 2 / e, posCible[cadre * 2 + 1], e]
     }
 
     // ── Taille. ──
@@ -605,6 +681,7 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
           canvas.style.cursor = 'grabbing'
         }
         if (glisse.bouge) {
+          interagi = true
           vue = [
             glisse.vue[0] - dx / vue[2],
             glisse.vue[1] + dy / vue[2],
@@ -646,6 +723,7 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
       vue = [ax - (p.x - largeur / 2) / e2, ay + (p.y - hauteur / 2) / e2, e2]
       borner()
       anim = null
+      interagi = true
       demander()
       majSurvol()
     }
@@ -658,8 +736,24 @@ export function GalaxieDepenses2D(props: VueGalaxieProps) {
 
     commande.current = {
       setSysteme(s) {
+        if (s.astres === sys.astres) {
+          // Mêmes astres, systèmes reposés (le vocabulaire est arrivé) : ils
+          // glissent de leur place affichée vers la nouvelle ; sélection et
+          // survol tiennent. La vue suit si l'utilisateur n'a pas bougé.
+          sys = s
+          placement = { debut: performance.now(), de: Float64Array.from(pos) }
+          posCible = positionsFixes(s)
+          echelleBase = ensemble()[2]
+          if (selection >= 0) animerVers(cadrage(selection))
+          else if (!interagi) animerVers(ensemble())
+          demander()
+          return
+        }
         sys = s
-        pos = positionsFixes(s)
+        posCible = positionsFixes(s)
+        pos = Float64Array.from(posCible)
+        placement = null
+        interagi = false
         preparer()
         selection = -1
         survol = -1

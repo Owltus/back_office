@@ -1,13 +1,18 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { ChevronRight, X } from 'lucide-react'
 
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
 import { nbFactures } from '#/components/facturation/galaxieFormat.ts'
 import { formatMontant } from '#/lib/facturation/montant.ts'
 import {
+  ficheFournisseur,
   formatPart,
-  type Astre,
-  type SystemeDepenses,
+} from '#/lib/facturation/systemeDepenses.ts'
+import type {
+  Astre,
+  LigneRepartition,
+  SystemeDepenses,
 } from '#/lib/facturation/systemeDepenses.ts'
 import { formatSection } from '#/lib/facturation/imputationFormat.ts'
 import { computeStats, rankWords } from '#/lib/facturation/wordpool.ts'
@@ -16,7 +21,9 @@ import { computeStats, rankWords } from '#/lib/facturation/wordpool.ts'
  * Panneau de détail de la galaxie des dépenses : l'astre choisi, ce qu'il
  * contient (codes d'un compte et leurs fournisseurs, fournisseurs d'un code),
  * montants et parts. Pour un CODE, les mots appris restent visibles dans une
- * partie REPLIÉE (D3), lue seulement quand elle est ouverte.
+ * partie REPLIÉE (D3), lue seulement quand elle est ouverte. Pour une LUNE, la
+ * fiche du FOURNISSEUR entier (toutes ses imputations), répartie par compte
+ * puis par code (demande utilisateur du 2026-12-10).
  */
 
 const NIVEAU = {
@@ -100,6 +107,120 @@ function LigneEnfant({
   )
 }
 
+function LigneRepartie({
+  ligne,
+  onChoisir,
+}: {
+  ligne: LigneRepartition
+  onChoisir: (i: number) => void
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onChoisir(ligne.index)}
+        className="group flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-white/5"
+      >
+        <Pastille couleur={ligne.couleur} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-sm text-slate-100">{ligne.nom}</span>
+            <span className="shrink-0 text-sm text-slate-200 tabular-nums">
+              {formatMontant(ligne.montant)}
+            </span>
+          </span>
+          <span className="flex justify-between gap-2 text-[11px] text-slate-500 tabular-nums">
+            <span className="truncate">
+              {[ligne.detail, nbFactures(ligne.factures)]
+                .filter(Boolean)
+                .join(' · ')}
+              {ligne.sansMontant > 0 && ` · ${ligne.sansMontant} sans montant`}
+            </span>
+            <span>{formatPart(ligne.part)}</span>
+          </span>
+          <Barre part={ligne.part} couleur={ligne.couleur} />
+        </span>
+      </button>
+    </li>
+  )
+}
+
+function FicheFournisseurPanneau({
+  sys,
+  index,
+  onChoisir,
+  onFermer,
+}: {
+  sys: SystemeDepenses
+  index: number
+  onChoisir: (i: number) => void
+  onFermer: () => void
+}) {
+  const fiche = useMemo(() => ficheFournisseur(sys, index), [sys, index])
+  if (!fiche) return null
+  return (
+    <aside
+      aria-label={`Fournisseur : ${fiche.nom}`}
+      className="absolute top-4 right-4 bottom-4 z-10 flex w-80 max-w-[calc(100%-2rem)] flex-col rounded-2xl border border-white/10 bg-[#0a0d1c]/95 shadow-2xl backdrop-blur"
+    >
+      <div className="border-b border-white/10 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] tracking-[0.2em] text-slate-500 uppercase">
+              Fournisseur
+            </p>
+            <h2 className="text-base leading-snug font-semibold text-slate-100">
+              {fiche.nom}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onFermer}
+            aria-label="Fermer le détail"
+            className="shrink-0 rounded p-1 text-slate-400 transition-colors hover:bg-white/10 hover:text-slate-200"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+        <p className="mt-3 text-2xl font-semibold text-slate-50 tabular-nums">
+          {formatMontant(fiche.montant)}
+          <span className="ml-1 text-xs font-normal text-slate-400">HT</span>
+        </p>
+        <p className="text-xs text-slate-400 tabular-nums">
+          {formatPart(fiche.part)} des dépenses · toutes imputations confondues
+        </p>
+        <p className="text-xs text-slate-400 tabular-nums">
+          {nbFactures(fiche.factures)}
+          {fiche.sansMontant > 0 &&
+            ` · ${fiche.sansMontant} sans montant (non comptée${fiche.sansMontant > 1 ? 's' : ''} dans le total)`}
+        </p>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        <section>
+          <h3 className="mb-1 px-2 text-[10px] tracking-[0.2em] text-slate-500 uppercase">
+            Par compte comptable
+          </h3>
+          <ul>
+            {fiche.parCompte.map((l) => (
+              <LigneRepartie key={l.index} ligne={l} onChoisir={onChoisir} />
+            ))}
+          </ul>
+        </section>
+        <section>
+          <h3 className="mb-1 px-2 text-[10px] tracking-[0.2em] text-slate-500 uppercase">
+            Par code analytique
+          </h3>
+          <ul>
+            {fiche.parCode.map((l) => (
+              <LigneRepartie key={l.index} ligne={l} onChoisir={onChoisir} />
+            ))}
+          </ul>
+        </section>
+      </div>
+    </aside>
+  )
+}
+
 function MotsAppris({ code }: { code: string }) {
   const [ouvert, setOuvert] = useState(false)
   // Lecture du nuage serveur SEULEMENT une fois la partie ouverte.
@@ -173,6 +294,15 @@ export function PanneauDepense({
   onFermer: () => void
 }) {
   const a: Astre = sys.astres[index]
+  if (a.niveau === 'fournisseur')
+    return (
+      <FicheFournisseurPanneau
+        sys={sys}
+        index={index}
+        onChoisir={onChoisir}
+        onFermer={onFermer}
+      />
+    )
   const parent = a.parent >= 0 ? sys.astres[a.parent] : null
   const grandParent =
     parent && parent.parent >= 0 ? sys.astres[parent.parent] : null

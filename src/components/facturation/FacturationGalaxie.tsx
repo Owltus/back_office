@@ -7,6 +7,9 @@ import { PageContainer } from '#/components/shared/PageContainer.tsx'
 import { GalaxieDepenses } from '#/components/facturation/GalaxieDepenses.tsx'
 import { PanneauDepense } from '#/components/facturation/PanneauDepense.tsx'
 import { TableauDepenses } from '#/components/facturation/TableauDepenses.tsx'
+import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
+import type { LectureModele } from '#/components/facturation/useFacturationModel.ts'
+import { disposerParAffinite } from '#/lib/facturation/affiniteDepenses.ts'
 import { nbFactures } from '#/components/facturation/galaxieFormat.ts'
 import { fetchDepenses } from '#/lib/facturation/cloudService.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
@@ -27,9 +30,14 @@ import { messageErreur } from '#/lib/facturation/erreurs.ts'
  * Page « Dépenses » (plan facturation-galaxie-depenses) : la quantité d'argent
  * en système solaire. Comptes comptables = soleils, codes analytiques =
  * planètes, fournisseurs = lunes (D1) ; l'aire de chaque astre suit le
- * montant HT. Une seule lecture : l'agrégat calculé par la base pour la
- * période (date du TAMPON, D4).
+ * montant HT, la proximité des systèmes l'affinité de leur vocabulaire.
+ * Deux lectures : l'agrégat calculé par la base pour la période (date du
+ * TAMPON, D4), et le nuage de mots appris (déjà lu par les autres pages de la
+ * facturation, même clé). Le dessin n'attend pas le nuage : couronnes par
+ * montant d'abord, puis les systèmes glissent vers leur place par affinité.
  */
+
+const LECTURES: readonly LectureModele[] = ['pool']
 
 const CHOIX: { cle: ChoixPeriode; libelle: string }[] = [
   { cle: 'tout', libelle: 'Tout' },
@@ -53,11 +61,22 @@ export function FacturationGalaxie() {
     placeholderData: keepPreviousData,
   })
 
-  const { systeme, modeleMs } = useMemo(() => {
+  const { base, modeleMs } = useMemo(() => {
     const t0 = performance.now()
     const s = construireSysteme(depensesQ.data ?? [])
-    return { systeme: s, modeleMs: performance.now() - t0 }
+    return { base: s, modeleMs: performance.now() - t0 }
   }, [depensesQ.data])
+
+  // Nuage de mots : vide tant que non lu (ou en échec) → `null`, identité
+  // stable (le hook rend un nuage vide neuf à chaque rendu).
+  const { serverPool } = useFacturationModel({ lire: LECTURES })
+  const pool = Object.keys(serverPool.perCode).length > 0 ? serverPool : null
+  const { systeme, affiniteMs } = useMemo(() => {
+    if (!pool) return { systeme: base, affiniteMs: 0 }
+    const t0 = performance.now()
+    const s = disposerParAffinite(base, pool)
+    return { systeme: s, affiniteMs: performance.now() - t0 }
+  }, [base, pool])
 
   const [vueEnsemble, setVueEnsemble] = useState(0)
   const [tableau, setTableau] = useState(false)
@@ -87,6 +106,7 @@ export function FacturationGalaxie() {
       <div
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-[#03050c]"
         data-modele-ms={modeleMs.toFixed(2)}
+        data-affinite-ms={affiniteMs.toFixed(2)}
       >
         <div className="absolute inset-0">
           {enLecture ? (
@@ -257,8 +277,8 @@ export function FacturationGalaxie() {
             )}
             <p className="text-slate-500">
               Soleils : comptes · planètes : codes · lunes : fournisseurs. La
-              surface suit le montant. Survoler pour voir les fournisseurs,
-              cliquer pour zoomer, glisser pour déplacer.
+              surface suit le montant, la proximité le vocabulaire. Zoomer pour
+              lire les noms, cliquer pour le détail, glisser pour déplacer.
             </p>
           </div>
         )}

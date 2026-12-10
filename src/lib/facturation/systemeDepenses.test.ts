@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   construireSysteme,
+  ficheFournisseur,
   formatPart,
   hash01,
   NOM_SANS_COMPTE,
@@ -244,6 +245,66 @@ describe('construireSysteme', () => {
     expect(s.astres).toHaveLength(0)
     expect(s.total).toBe(0)
     expect(positionsFixes(s)).toHaveLength(0)
+  })
+})
+
+describe('ficheFournisseur', () => {
+  const l = [
+    ligne('606', 'A', 'x', 100, { factures: 2 }),
+    ligne('606', 'B', 'x', 30.1, { sansMontant: 1 }),
+    ligne('615', 'A', 'x', 400.2),
+    ligne('615', 'C', 'y', 50),
+    ligne('606', 'A', 'y', 10),
+  ]
+  const s = construireSysteme(l)
+  const lunesDe = (cle: string) =>
+    s.astres.flatMap((a, i) =>
+      a.niveau === 'fournisseur' && a.cle === cle ? [i] : [],
+    )
+
+  it('toutes imputations confondues : total = somme des rattachements', () => {
+    const xs = lunesDe('x')
+    expect(xs).toHaveLength(3)
+    for (const i of xs) {
+      const f = ficheFournisseur(s, i)!
+      expect(f.nom).toBe('Fournisseur x')
+      expect(f.rattachements.sort()).toEqual([...xs].sort())
+      expect(f.montant).toBeCloseTo(530.3, 9)
+      expect(f.factures).toBe(4)
+      expect(f.sansMontant).toBe(1)
+      expect(f.part).toBeCloseTo(530.3 / s.total, 9)
+    }
+  })
+
+  it('répartition par compte puis par code, triée, parts sommant à 1', () => {
+    const f = ficheFournisseur(s, lunesDe('x')[0])!
+    expect(f.parCompte.map((r) => [s.astres[r.index].cle, r.montant])).toEqual([
+      ['615', 400.2],
+      ['606', 130.1],
+    ])
+    for (const r of f.parCompte) expect(s.astres[r.index].niveau).toBe('compte')
+    expect(
+      f.parCode.map((r) => [
+        s.astres[r.index].cle,
+        s.astres[s.astres[r.index].parent].cle,
+        r.montant,
+      ]),
+    ).toEqual([
+      ['A', '615', 400.2],
+      ['A', '606', 100],
+      ['B', '606', 30.1],
+    ])
+    for (const r of f.parCode) expect(s.astres[r.index].niveau).toBe('code')
+    const somme = (rs: { part: number }[]) => rs.reduce((t, r) => t + r.part, 0)
+    expect(somme(f.parCompte)).toBeCloseTo(1, 9)
+    expect(somme(f.parCode)).toBeCloseTo(1, 9)
+    expect(f.parCode[2].detail).toBe('B · 606')
+  })
+
+  it('n’ouvre une fiche que pour une lune', () => {
+    expect(ficheFournisseur(s, 0)).toBeNull()
+    expect(ficheFournisseur(s, -1)).toBeNull()
+    expect(ficheFournisseur(s, 999)).toBeNull()
   })
 })
 
