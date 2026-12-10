@@ -93,4 +93,8 @@ export const LAZY_EFFECTS: readonly LazyEffect[] = [
     id: 'jogger',
     load: () => import('./jogger.ts').then((m) => m.joggerEffect),
   },
+  {
+    id: 'gwennhadu',
+    load: () => import('./gwennhadu.ts').then((m) => m.gwennHaDuEffect),
+  },
 ]

@@ -4,6 +4,7 @@ import { confettiEffect } from './confetti.ts'
 import { diceEffect } from './dice.ts'
 import { fireworksEffect } from './fireworks.ts'
 import { flowersEffect } from './flowers.ts'
+import { gwennHaDuEffect } from './gwennhadu.ts'
 import { heartEffect } from './heart.ts'
 import { heartSwarmEffect } from './heartswarm.ts'
 import { joggerEffect } from './jogger.ts'
@@ -55,6 +56,7 @@ export const EFFECTS: readonly EffectDefinition[] = [
   tropicalFlowersEffect,
   barbellEffect,
   joggerEffect,
+  gwennHaDuEffect,
 ]
 
 /**
@@ -79,4 +81,5 @@ export const VALIDATED_EFFECT_IDS: ReadonlySet<string> = new Set([
   'tropicalflowers',
   'barbell',
   'jogger',
+  'gwennhadu',
 ])
