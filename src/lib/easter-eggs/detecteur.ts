@@ -13,11 +13,21 @@
  *     cours de frappe, vidé après chaque déclenchement ;
  *   - un mot-clé ne part que s'il est tapé COMME UN MOT ENTIER : le mot
  *     commence après un séparateur (espace, ponctuation, Entrée, clic) et se
- *     termine par un séparateur ou une courte pause (`DELAI_FIN_DE_MOT_MS`).
- *     Attendre la fin du mot, c'est ce qui permet à « lea » et à un mot-clé
- *     plus long qui commence pareil de vivre ensemble ;
+ *     termine par un séparateur ou une courte pause ;
  *   - le tiret fait partie du mot (« pierre-louis »), le chiffre aussi
  *     (« lina2 » n'est pas « lina »).
+ *
+ * DÉPART IMMÉDIAT (2026-12-13, signalement utilisateur : « une certaine
+ * latence, pas très fluide »). Attendre la fin du mot coûtait 700 ms à chaque
+ * fois. Ce qui empêche « axelle » + « a » de donner « lea », c'est l'oubli du
+ * mot après le départ, pas l'attente. Donc :
+ *   - hors champ, le mot-clé part à sa DERNIÈRE LETTRE ;
+ *   - dans un champ, il attend `DELAI_DANS_UN_CHAMP_MS` : on y écrit de vrais
+ *     mots (« lucien », « leader »), qui continuent avant la fin de ce délai ;
+ *   - si un autre mot-clé commence pareil (« lea » / « leanne »), il attend
+ *     `DELAI_FIN_DE_MOT_MS`, partout ;
+ *   - un mot abandonné est oublié après `DELAI_OUBLI_MS` : une lettre tapée
+ *     par erreur ne gâche plus le mot-clé tapé ensuite.
  *
  * Deux sources, jamais les deux pour la même frappe :
  *   - hors champ : `keydown` (touche d'une lettre) ;
@@ -41,8 +51,17 @@ export function normaliser(texte: string): string {
     .replace(/[^a-z]/g, '')
 }
 
-/** Pause après la dernière lettre qui vaut fin de mot. */
+/** Pause qui vaut fin de mot quand un autre mot-clé commence pareil. */
 export const DELAI_FIN_DE_MOT_MS = 700
+
+/** Pause qui vaut fin de mot dans un champ de saisie. */
+export const DELAI_DANS_UN_CHAMP_MS = 300
+
+/** Sans frappe pendant ce temps, le mot commencé est oublié. */
+export const DELAI_OUBLI_MS = 2_000
+
+/** Lettres tapées à partir desquelles l'effet est téléchargé d'avance. */
+const LETTRES_PRECHARGE = 3
 
 /** Nombre minimal de lettres d'un mot-clé (un mot plus court part tout seul). */
 export const LETTRES_MIN = 3
@@ -105,6 +124,9 @@ export function estChampTexte(el: Element | null): boolean {
  * - `vide()` : aucun mot commencé.
  * - `enAttente()` : le mot en cours EST un mot-clé, il n'attend que sa fin
  *   (séparateur ou pause).
+ * - `prolongeable()` : un autre mot-clé, plus long, commence par ce mot.
+ * - `probables()` : les mots-clés que ce début de mot annonce (pour charger
+ *   leur effet avant la dernière lettre).
  * - `finirMot()` : fin de mot sans caractère (pause, Entrée, clic) ; rend le
  *   mot-clé terminé, sinon `null`.
  * - `marquerColle()` : le mot touche des lettres déjà présentes dans le champ
@@ -171,6 +193,17 @@ export function creerDetecteur(motsCles: readonly string[]) {
     },
     enAttente(): boolean {
       return !colle && cibles.has(mot)
+    },
+    prolongeable(): boolean {
+      return [...cibles].some((c) => c !== mot && c.startsWith(mot))
+    },
+    probables(): string[] {
+      if (colle || mot === '') return []
+      return [...cibles].filter(
+        (c) =>
+          c.startsWith(mot) &&
+          mot.length >= Math.min(LETTRES_PRECHARGE, c.length - 1),
+      )
     },
     finirMot(): string | null {
       avantComposition = null

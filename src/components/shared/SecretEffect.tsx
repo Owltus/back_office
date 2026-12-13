@@ -4,7 +4,9 @@ import { useEffectTrigger } from './EffectOverlay.tsx'
 
 import type { EffectDefinition } from '#/lib/artefact/effects/types.ts'
 import {
+  DELAI_DANS_UN_CHAMP_MS,
   DELAI_FIN_DE_MOT_MS,
+  DELAI_OUBLI_MS,
   continueUnMot,
   creerDetecteur,
   estChampSecret,
@@ -33,7 +35,8 @@ export interface MotCleSecret {
   keyword: string
   /**
    * Charge l'effet — il n'est téléchargé QU'AU déclenchement (audit du
-   * 2026-09-21) : les animations ne pèsent rien tant que personne ne tape.
+   * 2026-09-21), ou dès que les premières lettres du mot l'annoncent : les
+   * animations ne pèsent rien tant que personne ne tape.
    */
   load: () => Promise<EffectDefinition>
 }
@@ -77,26 +80,45 @@ export function SecretEffect({ motsCles }: { motsCles: MotCleSecret[] }) {
     if (!detecteur.actif) return
     let minuterie: number | undefined
 
+    // Un téléchargement par effet, commencé dès les premières lettres.
+    const chargements = new Map<string, Promise<EffectDefinition>>()
+
+    function charger(motCle: string): Promise<EffectDefinition> | null {
+      const deja = chargements.get(motCle)
+      if (deja) return deja
+      const egg = motsRef.current.find((m) => normaliser(m.keyword) === motCle)
+      if (!egg) return null
+      const chargement = egg.load()
+      chargements.set(motCle, chargement)
+      // Un échec (réseau) n'est pas retenu : le prochain essai recommence.
+      chargement.catch(() => chargements.delete(motCle))
+      return chargement
+    }
+
     function declencher(motCle: string | null) {
       if (motCle === null) return
-      const egg = motsRef.current.find((m) => normaliser(m.keyword) === motCle)
-      if (!egg) return
-      // Premier déclenchement = un aller-retour réseau pour le chunk de
-      // l'effet ; un échec ne casse jamais la page, l'effet ne part pas.
-      void egg.load().then(
+      // Un échec ne casse jamais la page, l'effet ne part pas.
+      void charger(motCle)?.then(
         (effect) => triggerRef.current(effect),
         () => {},
       )
     }
 
-    /** Après chaque frappe : un mot-clé complet part après une courte pause. */
-    function armer() {
+    /**
+     * Après chaque frappe : un mot-clé complet part tout de suite hors champ,
+     * après une courte pause là où le mot peut encore continuer. Un mot
+     * abandonné finit oublié (`finirMot` ne rend rien).
+     */
+    function suivre(dansUnChamp: boolean) {
       window.clearTimeout(minuterie)
-      if (!detecteur.enAttente()) return
-      minuterie = window.setTimeout(
-        () => declencher(detecteur.finirMot()),
-        DELAI_FIN_DE_MOT_MS,
-      )
+      for (const motCle of detecteur.probables()) void charger(motCle)
+      let delai = DELAI_OUBLI_MS
+      if (detecteur.enAttente()) {
+        if (detecteur.prolongeable()) delai = DELAI_FIN_DE_MOT_MS
+        else if (dansUnChamp) delai = DELAI_DANS_UN_CHAMP_MS
+        else return finirMot()
+      }
+      minuterie = window.setTimeout(finirMot, delai)
     }
 
     function vider() {
@@ -126,7 +148,7 @@ export function SecretEffect({ motsCles }: { motsCles: MotCleSecret[] }) {
       }
       if (estChampTexte(el)) return
       declencher(detecteur.ajouter(e.key))
-      armer()
+      suivre(false)
     }
 
     // Dans un champ : le TEXTE inséré — clavier physique comme virtuel
@@ -154,7 +176,7 @@ export function SecretEffect({ motsCles }: { motsCles: MotCleSecret[] }) {
         declencher(detecteur.ajouter(saisie.data))
       }
       if (apres) detecteur.marquerColle()
-      armer()
+      suivre(true)
     }
 
     // Un clic ou un changement de champ termine le mot en cours.

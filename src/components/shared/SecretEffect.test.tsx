@@ -2,9 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 
+import type { EffectDefinition } from '#/lib/artefact/effects/types.ts'
 import { SecretEffect } from '#/components/shared/SecretEffect.tsx'
 import {
+  DELAI_DANS_UN_CHAMP_MS,
   DELAI_FIN_DE_MOT_MS,
+  DELAI_OUBLI_MS,
   creerDetecteur,
   problemeMotCle,
   estChampSecret,
@@ -53,20 +56,33 @@ function taperDansChamp(champ: HTMLElement, mot: string, virtuel = false) {
 
 function monter(...motsCles: string[]) {
   const mots = motsCles.length > 0 ? motsCles : ['lina']
-  const loads = mots.map(() => vi.fn(() => new Promise<never>(() => {})))
+  // `parts` : l'effet est JOUÉ ; `loads` : son code est téléchargé (parfois
+  // d'avance, dès les premières lettres).
+  const parts = mots.map(() => vi.fn(() => ({ frame: () => true })))
+  const loads = mots.map((keyword, i) =>
+    vi.fn(() =>
+      Promise.resolve<EffectDefinition>({
+        id: keyword,
+        label: keyword,
+        hint: '',
+        durationMs: 1000,
+        mode: 'svg',
+        create: parts[i],
+      }),
+    ),
+  )
   render(
     <SecretEffect
       motsCles={mots.map((keyword, i) => ({ keyword, load: loads[i] }))}
     />,
   )
-  const load = loads[0]
-  return Object.assign(load, { tous: loads })
+  return Object.assign(parts[0], { tous: parts, loads })
 }
 
 /** Laisse passer la pause qui vaut fin de mot. */
-function pause() {
-  act(() => {
-    vi.advanceTimersByTime(DELAI_FIN_DE_MOT_MS + 10)
+async function pause(ms = DELAI_FIN_DE_MOT_MS + 10) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
   })
 }
 
@@ -166,55 +182,55 @@ describe('détecteur', () => {
 })
 
 describe('SecretEffect', () => {
-  it('se déclenche hors de tout champ', () => {
-    const load = monter()
+  it('se déclenche hors de tout champ', async () => {
+    const effet = monter()
     act(() => taperTouches(document.body, 'lina'))
-    pause()
-    expect(load).toHaveBeenCalledTimes(1)
+    await pause()
+    expect(effet).toHaveBeenCalledTimes(1)
   })
 
-  it('se déclenche dans une zone de texte, une seule fois par frappe', () => {
-    const load = monter()
+  it('se déclenche dans une zone de texte, une seule fois par frappe', async () => {
+    const effet = monter()
     const zone = document.body.appendChild(document.createElement('textarea'))
     act(() => taperDansChamp(zone, 'lina'))
-    pause()
-    expect(load).toHaveBeenCalledTimes(1)
+    await pause()
+    expect(effet).toHaveBeenCalledTimes(1)
   })
 
-  it('se déclenche au clavier virtuel d’un téléphone (touche « Unidentified »)', () => {
-    const load = monter()
+  it('se déclenche au clavier virtuel d’un téléphone (touche « Unidentified »)', async () => {
+    const effet = monter()
     const champ = document.body.appendChild(document.createElement('input'))
     act(() => taperDansChamp(champ, 'lina', true))
-    pause()
-    expect(load).toHaveBeenCalledTimes(1)
+    await pause()
+    expect(effet).toHaveBeenCalledTimes(1)
   })
 
-  it('n’est pas masqué par un composant qui arrête la propagation', () => {
-    const load = monter()
+  it('n’est pas masqué par un composant qui arrête la propagation', async () => {
+    const effet = monter()
     const editeur = document.body.appendChild(
       document.createElement('textarea'),
     )
     editeur.addEventListener('beforeinput', (e) => e.stopPropagation())
     editeur.addEventListener('keydown', (e) => e.stopPropagation())
     act(() => taperDansChamp(editeur, 'lina'))
-    pause()
-    expect(load).toHaveBeenCalledTimes(1)
+    await pause()
+    expect(effet).toHaveBeenCalledTimes(1)
   })
 
-  it('ne lit JAMAIS un mot de passe, même affiché en clair', () => {
-    const load = monter()
+  it('ne lit JAMAIS un mot de passe, même affiché en clair', async () => {
+    const effet = monter()
     const mdp = document.body.appendChild(document.createElement('input'))
     mdp.type = 'password'
     act(() => taperDansChamp(mdp, 'lina'))
     const revele = document.body.appendChild(document.createElement('input'))
     revele.setAttribute('autocomplete', 'current-password')
     act(() => taperDansChamp(revele, 'lina'))
-    pause()
-    expect(load).not.toHaveBeenCalled()
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
   })
 
-  it('ne lit pas un mot de passe affiché, même sans keydown (clavier virtuel)', () => {
-    const load = monter()
+  it('ne lit pas un mot de passe affiché, même sans keydown (clavier virtuel)', async () => {
+    const effet = monter()
     const revele = document.body.appendChild(document.createElement('input'))
     revele.setAttribute('autocomplete', 'new-password')
     act(() => {
@@ -227,12 +243,12 @@ describe('SecretEffect', () => {
           }),
         )
     })
-    pause()
-    expect(load).not.toHaveBeenCalled()
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
   })
 
-  it('une frappe dans un mot de passe vide la mémoire', () => {
-    const load = monter()
+  it('une frappe dans un mot de passe vide la mémoire', async () => {
+    const effet = monter()
     const mdp = document.body.appendChild(document.createElement('input'))
     mdp.type = 'password'
     act(() => {
@@ -240,46 +256,47 @@ describe('SecretEffect', () => {
       taperDansChamp(mdp, 'x')
       taperTouches(document.body, 'na')
     })
-    pause()
-    expect(load).not.toHaveBeenCalled()
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
   })
 
-  it('« axelle » puis « a » ne déclenche pas « lea » (signalement du 2026-11-16)', () => {
-    const load = monter('axelle', 'lea')
+  it('« axelle » puis « a » ne déclenche pas « lea » (signalement du 2026-11-16)', async () => {
+    const effet = monter('axelle', 'lea')
     act(() => taperTouches(document.body, 'axelle'))
-    pause()
+    await pause()
     act(() => taperTouches(document.body, 'a'))
-    pause()
-    expect(load.tous[0]).toHaveBeenCalledTimes(1)
-    expect(load.tous[1]).not.toHaveBeenCalled()
+    await pause()
+    expect(effet.tous[0]).toHaveBeenCalledTimes(1)
+    expect(effet.tous[1]).not.toHaveBeenCalled()
   })
 
-  it('part tout de suite sur un espace, sans attendre la pause', () => {
-    const load = monter()
+  it('part tout de suite sur un espace, sans attendre la pause', async () => {
+    const effet = monter()
     act(() => taperTouches(document.body, 'lina '))
-    expect(load).toHaveBeenCalledTimes(1)
+    await pause(0)
+    expect(effet).toHaveBeenCalledTimes(1)
   })
 
-  it('ne part pas au milieu d’une phrase qui contient le mot-clé', () => {
-    const load = monter('lea')
+  it('ne part pas au milieu d’une phrase qui contient le mot-clé', async () => {
+    const effet = monter('lea')
     const zone = document.body.appendChild(document.createElement('textarea'))
     act(() => taperDansChamp(zone, 'elle a vu le nucléaire'))
-    pause()
-    expect(load).not.toHaveBeenCalled()
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
   })
 
-  it('ne part pas en tapant au milieu d’un mot déjà écrit', () => {
-    const load = monter('lea')
+  it('ne part pas en tapant au milieu d’un mot déjà écrit', async () => {
+    const effet = monter('lea')
     const zone = document.body.appendChild(document.createElement('textarea'))
     zone.value = 'nuc'
     zone.setSelectionRange(3, 3)
     act(() => taperDansChamp(zone, 'lea'))
-    pause()
-    expect(load).not.toHaveBeenCalled()
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
   })
 
-  it('un effacement oublie le mot', () => {
-    const load = monter()
+  it('un effacement oublie le mot', async () => {
+    const effet = monter()
     act(() => {
       taperTouches(document.body, 'lin')
       document.body.dispatchEvent(
@@ -287,7 +304,64 @@ describe('SecretEffect', () => {
       )
       taperTouches(document.body, 'a')
     })
-    pause()
-    expect(load).not.toHaveBeenCalled()
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
+  })
+
+  it('hors champ, part à la dernière lettre, sans attendre', async () => {
+    const effet = monter('axelle', 'lea')
+    act(() => taperTouches(document.body, 'axelle'))
+    await pause(0)
+    expect(effet.tous[0]).toHaveBeenCalledTimes(1)
+    // Et le mot est oublié : « a » ne finit pas « lea ».
+    act(() => taperTouches(document.body, 'a'))
+    await pause()
+    expect(effet.tous[1]).not.toHaveBeenCalled()
+  })
+
+  it('attend la suite quand un autre mot-clé commence pareil', async () => {
+    const effet = monter('lea', 'leanne')
+    act(() => taperTouches(document.body, 'lea'))
+    await pause(DELAI_DANS_UN_CHAMP_MS + 10)
+    expect(effet.tous[0]).not.toHaveBeenCalled()
+    act(() => taperTouches(document.body, 'nne'))
+    await pause(0)
+    expect(effet.tous[0]).not.toHaveBeenCalled()
+    expect(effet.tous[1]).toHaveBeenCalledTimes(1)
+  })
+
+  it('dans un champ, attend une courte pause : « lucien » n’est pas « lucie »', async () => {
+    const effet = monter('lucie')
+    const zone = document.body.appendChild(document.createElement('textarea'))
+    act(() => taperDansChamp(zone, 'lucie'))
+    await pause(DELAI_DANS_UN_CHAMP_MS - 50)
+    act(() => taperDansChamp(zone, 'n '))
+    await pause()
+    expect(effet).not.toHaveBeenCalled()
+    act(() => taperDansChamp(zone, 'lucie'))
+    await pause(DELAI_DANS_UN_CHAMP_MS + 10)
+    expect(effet).toHaveBeenCalledTimes(1)
+  })
+
+  it('une lettre perdue est oubliée, le mot-clé tapé ensuite part', async () => {
+    const effet = monter()
+    act(() => taperTouches(document.body, 'x'))
+    await pause(DELAI_OUBLI_MS + 10)
+    act(() => taperTouches(document.body, 'lina'))
+    await pause(0)
+    expect(effet).toHaveBeenCalledTimes(1)
+  })
+
+  it('télécharge l’effet avant la dernière lettre, une seule fois', async () => {
+    const effet = monter()
+    act(() => taperTouches(document.body, 'li'))
+    expect(effet.loads[0]).not.toHaveBeenCalled()
+    act(() => taperTouches(document.body, 'n'))
+    expect(effet.loads[0]).toHaveBeenCalledTimes(1)
+    expect(effet).not.toHaveBeenCalled()
+    act(() => taperTouches(document.body, 'a'))
+    await pause(0)
+    expect(effet.loads[0]).toHaveBeenCalledTimes(1)
+    expect(effet).toHaveBeenCalledTimes(1)
   })
 })
