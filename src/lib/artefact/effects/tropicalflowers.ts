@@ -1,4 +1,4 @@
-import type { EffectDefinition, EffectRunner, SvgEffectEnv } from './types.ts'
+import type { EffectDefinition, EffectEnv, EffectRunner } from './types.ts'
 
 /*
  * Fleurs tropicales — une gerbe d'hibiscus, de frangipaniers, de tiarés, de
@@ -6,8 +6,14 @@ import type { EffectDefinition, EffectRunner, SvgEffectEnv } from './types.ts'
  * course puis redescend en se balançant comme une feuille morte, avant de
  * sortir par le bas.
  *
- * Effet SVG (mode « svg ») : chaque fleur est un petit SVG vectoriel à
- * dégradés, posé dans le calque de l'overlay et déplacé par `transform`.
+ * Canvas 2D À TAMPONS (2026-12-13, signalement utilisateur : « très gourmand
+ * en ressources »). La première version posait ~130 petits SVG dans la page et
+ * transformait chaque pétale (~500 éléments) : le navigateur repeignait tous
+ * les tracés et dégradés à chaque image. Ici, chaque PIÈCE (un pétale par
+ * variété, un pistil, une feuille…) est peinte une seule fois dans un petit
+ * canvas, puis recopiée avec sa rotation et son échelle. Même dessin, même
+ * mouvement. Ne pas revenir à des éléments SVG animés un par un.
+ *
  * Physique propre à chaque élément :
  *   - montée balistique freinée, gravité proportionnelle à la hauteur d'écran ;
  *   - descente à vitesse limite (les pétales tombent plus lentement que les
@@ -18,27 +24,74 @@ import type { EffectDefinition, EffectRunner, SvgEffectEnv } from './types.ts'
  */
 
 const DURATION = 7000
-const NS_ID = 'tf'
-let runs = 0
-
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
 
-function rg(id: string, st: (number | string)[]): string {
-  let s = `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="20" cy="20" r="19">`
-  for (let i = 0; i < st.length; i += 2)
-    s += `<stop offset="${st[i]}" stop-color="${st[i + 1]}"/>`
-  return s + '</radialGradient>'
+/** Repère des dessins : un carré de 40 unités, centré sur (20, 20). */
+const COTE = 40
+/** Marge autour du carré : un trait qui dépasse n'est pas rogné. */
+const MARGE = 2
+/** Taille d'affichage maximale d'une fleur (px CSS) : finesse des tampons. */
+const TAILLE_MAX = 58
+const OMBRE = '#2C2C2A'
+const TAU = Math.PI * 2
+const DEG = Math.PI / 180
+
+type Ctx = CanvasRenderingContext2D
+type Arrets = readonly (readonly [number, string])[]
+
+/** Dégradé du cœur vers le bord d'une fleur. */
+function radial(c: Ctx, arrets: Arrets): CanvasGradient {
+  const g = c.createRadialGradient(20, 20, 0, 20, 20, 19)
+  for (const [o, couleur] of arrets) g.addColorStop(o, couleur)
+  return g
 }
 
-function lg(id: string, a: string, b: string): string {
-  return `<linearGradient id="${id}" x1="0" y1="1" x2="0.3" y2="0"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`
+/** Dégradé du bas vers le haut d'un pétale ou d'une feuille. */
+function montant(c: Ctx, bas: string, haut: string): CanvasGradient {
+  const g = c.createLinearGradient(9.6, 37.5, 16.2, 2.5)
+  g.addColorStop(0, bas)
+  g.addColorStop(1, haut)
+  return g
 }
 
-function wrap(s: string): string {
-  return `<svg viewBox="0 0 40 40" width="100%" height="100%" style="display:block;overflow:visible">${s}</svg>`
+function remplir(
+  c: Ctx,
+  d: string,
+  fond: string | CanvasGradient,
+  alpha = 1,
+): void {
+  c.globalAlpha = alpha
+  c.fillStyle = fond
+  c.fill(new Path2D(d))
+  c.globalAlpha = 1
 }
 
-const TS = 'style="transform-box:view-box;transform-origin:20px 20px"'
+function tracer(
+  c: Ctx,
+  d: string,
+  couleur: string,
+  epaisseur: number,
+  alpha = 1,
+): void {
+  c.globalAlpha = alpha
+  c.strokeStyle = couleur
+  c.lineWidth = epaisseur
+  c.stroke(new Path2D(d))
+  c.globalAlpha = 1
+}
+
+function disque(
+  c: Ctx,
+  x: number,
+  y: number,
+  rayon: number,
+  couleur: string,
+): void {
+  c.fillStyle = couleur
+  c.beginPath()
+  c.arc(x, y, rayon, 0, TAU)
+  c.fill()
+}
 
 // Hibiscus : deux rangées de pétales ondulés + pistil
 const HP =
@@ -49,11 +102,27 @@ const HS = 'M20 20 C10 17 3.5 9.5 8.5 4 C11.5 1 15.5 3.2 20 1.8 Z'
 const PP =
   'M20 20 C12.5 17.5 8.5 8.5 15.5 3 C23.5 1.5 29.5 8.5 27.5 14.5 C26 18 22.5 19.5 20 20 Z'
 
-type Genre = 'f' | 'h' | 'p' | 't' | 'l' | 'q'
+/** Une pièce peinte une fois pour toutes, recopiée à chaque image. */
+type Tampon = HTMLCanvasElement
+
+/** Les pièces d'un élément, dans l'ordre où elles se superposent. */
+interface Modele {
+  /** Pièce souple derrière les pétales (feuilles du tiaré). */
+  dessous?: Tampon
+  /** Couronnes de pétales, de l'arrière vers l'avant. */
+  couronnes: { petale: Tampon; nombre: number; depart: number }[]
+  /** Cœur, ou le dessin entier d'un pétale volant. */
+  coeur?: Tampon
+  /** Pièce souple devant (pistil). */
+  dessus?: Tampon
+  /** Feuille : se penche autour de sa tige au lieu de tourner. */
+  feuille?: Tampon
+  /** Pétales en hélice, qui se vrillent avec la rotation (frangipanier). */
+  vrille?: boolean
+}
 
 interface Fleur {
-  el: HTMLDivElement
-  type: Genre
+  modele: Modele
   s: number
   x: number
   y: number
@@ -74,208 +143,308 @@ interface Fleur {
   tum: number
   tf: number
   ph2: number
-  pts: NodeListOf<SVGGElement>
-  st: SVGGElement | null
   o: number
   lag: number
   fl: number
+  sorti: boolean
 }
 
-function create({ layer, width: W, height: H }: SvgEffectEnv): EffectRunner {
-  // Identifiants de dégradés propres à ce déclenchement : deux salves ne
-  // partagent jamais un `id` dans le document.
-  runs += 1
-  const P = `${NS_ID}${runs}-`
-  const u = (id: string) => `url(#${P}${id})`
+// --- Pièces ---
 
-  const DEFS =
-    '<defs>' +
-    rg(P + 'h1', [
-      0,
-      '#791F1F',
-      0.26,
-      '#791F1F',
-      0.52,
-      '#E24B4A',
-      1,
-      '#F09595',
-    ]) +
-    rg(P + 'h2', [
-      0,
-      '#72243E',
-      0.26,
-      '#72243E',
-      0.52,
-      '#D4537E',
-      1,
-      '#F4C0D1',
-    ]) +
-    rg(P + 'h3', [
-      0,
-      '#A32D2D',
-      0.26,
-      '#A32D2D',
-      0.52,
-      '#F0997B',
-      1,
-      '#F5C4B3',
-    ]) +
-    rg(P + 'h4', [
-      0,
-      '#E24B4A',
-      0.26,
-      '#E24B4A',
-      0.5,
-      '#FAC775',
-      1,
-      '#FAEEDA',
-    ]) +
-    rg(P + 'p1', [
-      0,
-      '#EF9F27',
-      0.26,
-      '#FAC775',
-      0.6,
-      '#FFFFFF',
-      1,
-      '#FFFFFF',
-    ]) +
-    rg(P + 'p2', [
-      0,
-      '#EF9F27',
-      0.26,
-      '#FAC775',
-      0.6,
-      '#F4C0D1',
-      1,
-      '#ED93B1',
-    ]) +
-    rg(P + 't1', [0, '#C0DD97', 0.3, '#FFFFFF', 0.8, '#FFFFFF', 1, '#F1EFE8']) +
-    lg(P + 'lf', '#0F6E56', '#5DCAA5') +
-    lg(P + 'q1', '#D4537E', '#F4C0D1') +
-    lg(P + 'q2', '#E24B4A', '#F7C1C1') +
-    lg(P + 'q3', '#D3D1C7', '#FFFFFF') +
-    lg(P + 'q4', '#D85A30', '#F5C4B3') +
-    lg(P + 'q5', '#EF9F27', '#FAEEDA') +
-    '</defs>'
+function petaleHibiscus(c: Ctx, arrets: Arrets, d: string): void {
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  remplir(c, HP, radial(c, arrets))
+  tracer(c, HP, d, 0.5)
+  remplir(c, HS, OMBRE, 0.16)
+  c.globalAlpha = 0.28
+  c.fillStyle = '#FFFFFF'
+  c.beginPath()
+  c.ellipse(26, 7, 4.2, 2.2, 28 * DEG, 0, TAU)
+  c.fill()
+  c.globalAlpha = 1
+  tracer(
+    c,
+    'M20 17 L20 6 M20 17 L14.5 7 M20 17 L25.5 7 M20 17 L10.5 10 M20 17 L29.5 10',
+    d,
+    0.4,
+    0.5,
+  )
+}
 
-  function hibiscus(gid: string, d: string): string {
-    let p = ''
-    for (let i = 0; i < 5; i++)
-      p += `<g transform="rotate(${i * 72 + 44} 20 20)"><g class="pt" ${TS}><path d="${HP}" fill="${d}" transform="translate(20 20) scale(0.93) translate(-20 -20)"/></g></g>`
-    for (let i = 0; i < 5; i++)
-      p +=
-        `<g transform="rotate(${i * 72 + 8} 20 20)"><g class="pt" ${TS}><path d="${HP}" fill="${u(gid)}" stroke="${d}" stroke-width="0.5" stroke-linejoin="round"/>` +
-        `<path d="${HS}" fill="#2C2C2A" fill-opacity="0.16"/>` +
-        '<ellipse cx="26" cy="7" rx="4.2" ry="2.2" fill="#FFFFFF" fill-opacity="0.28" transform="rotate(28 26 7)"/>' +
-        `<path d="M20 17 L20 6 M20 17 L14.5 7 M20 17 L25.5 7 M20 17 L10.5 10 M20 17 L29.5 10" stroke="${d}" stroke-width="0.4" stroke-opacity="0.5" fill="none" stroke-linecap="round"/></g></g>`
-    p += `<circle cx="20" cy="20" r="2.4" fill="${d}"/>`
-    p +=
-      `<g class="st" ${TS}><path d="M20.8 20.6 Q25.8 15.6 30.8 7.6" stroke="#2C2C2A" stroke-opacity="0.2" stroke-width="2" fill="none" stroke-linecap="round"/>` +
-      '<path d="M20 20 Q25 15 30 7" stroke="#FAEEDA" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="26.2" cy="11.2" r="1.1" fill="#EF9F27"/><circle cx="28.6" cy="10.6" r="1.1" fill="#FAC775"/><circle cx="27.2" cy="8.6" r="1.1" fill="#EF9F27"/><circle cx="29.8" cy="8.4" r="1" fill="#FAC775"/>' +
-      '<circle cx="30.4" cy="5.6" r="0.9" fill="#A32D2D"/><circle cx="31.8" cy="6.8" r="0.9" fill="#A32D2D"/><circle cx="29" cy="5.4" r="0.9" fill="#A32D2D"/></g>'
-    return wrap(p)
+function petaleArriere(c: Ctx, d: string): void {
+  c.translate(20, 20)
+  c.scale(0.93, 0.93)
+  c.translate(-20, -20)
+  remplir(c, HP, d)
+}
+
+function pistil(c: Ctx): void {
+  c.lineCap = 'round'
+  tracer(c, 'M20.8 20.6 Q25.8 15.6 30.8 7.6', OMBRE, 2, 0.2)
+  tracer(c, 'M20 20 Q25 15 30 7', '#FAEEDA', 1.8)
+  disque(c, 26.2, 11.2, 1.1, '#EF9F27')
+  disque(c, 28.6, 10.6, 1.1, '#FAC775')
+  disque(c, 27.2, 8.6, 1.1, '#EF9F27')
+  disque(c, 29.8, 8.4, 1, '#FAC775')
+  disque(c, 30.4, 5.6, 0.9, '#A32D2D')
+  disque(c, 31.8, 6.8, 0.9, '#A32D2D')
+  disque(c, 29, 5.4, 0.9, '#A32D2D')
+}
+
+function petaleFrangipanier(c: Ctx, arrets: Arrets, d: string): void {
+  c.lineJoin = 'round'
+  remplir(c, PP, radial(c, arrets))
+  tracer(c, PP, d, 0.5)
+  remplir(
+    c,
+    'M20 20 C12.5 17.5 8.5 8.5 15.5 3 C13.5 9 15 15 20 20 Z',
+    OMBRE,
+    0.13,
+  )
+  remplir(
+    c,
+    'M17 3.4 C23.5 2.4 28.6 8.5 27.4 13.5 C26.5 8.5 23 4.6 17 3.4 Z',
+    '#FFFFFF',
+    0.5,
+  )
+}
+
+function petaleTiare(c: Ctx): void {
+  const contour = 'M20 20 C15.5 15 15.5 6 20 1.5 C24.5 6 24.5 15 20 20 Z'
+  c.lineCap = 'round'
+  remplir(
+    c,
+    contour,
+    radial(c, [
+      [0, '#C0DD97'],
+      [0.3, '#FFFFFF'],
+      [0.8, '#FFFFFF'],
+      [1, '#F1EFE8'],
+    ]),
+  )
+  tracer(c, contour, '#B4B2A9', 0.45)
+  remplir(
+    c,
+    'M20 20 C15.5 15 15.5 6 20 1.5 C18.6 7 18.6 14 20 20 Z',
+    OMBRE,
+    0.1,
+  )
+  tracer(c, 'M20 18 L20 5', '#D3D1C7', 0.4)
+}
+
+function feuillesTiare(c: Ctx): void {
+  remplir(c, 'M20 20 C10 26 6 34 4 38 C12 37 18 30 20 20 Z', '#0F6E56')
+  remplir(c, 'M20 20 C30 25 35 32 37 37 C29 37 22 30 20 20 Z', '#1D9E75')
+  tracer(c, 'M20 20 Q11 28 5 37 M20 20 Q29 28 36 36', '#04342C', 0.5, 0.4)
+}
+
+function coeurTiare(c: Ctx): void {
+  disque(c, 20, 20, 2.6, '#FAC775')
+  c.strokeStyle = '#BA7517'
+  c.lineWidth = 0.5
+  c.stroke()
+  disque(c, 20, 20, 1, '#639922')
+}
+
+function feuille(c: Ctx): void {
+  const contour = 'M20 2 C31 8 35 24 22 38 C20 39 19 39 18 38 C5 25 9 8 20 2 Z'
+  c.lineCap = 'round'
+  remplir(c, contour, montant(c, '#0F6E56', '#5DCAA5'))
+  tracer(c, contour, '#0F6E56', 0.6)
+  remplir(
+    c,
+    'M20 2 C9 8 5 25 18 38 C19 39 20 39 20 38 Q21.5 20 20 2 Z',
+    '#04342C',
+    0.22,
+  )
+  tracer(
+    c,
+    'M20 5 Q21.5 20 20 36 M20.5 12 L14 9 M20.8 12 L27 9 M21 19 L12 16 M21 19 L29.5 16 M20.8 26 L13.5 24 M20.8 26 L28 24',
+    '#0F6E56',
+    0.6,
+  )
+}
+
+function petaleVolant(c: Ctx, bas: string, haut: string, d: string): void {
+  const contour = 'M20 37 C7 29 6 12 19 3 C22 2 24 3 25 4 C36 14 33 29 20 37 Z'
+  c.lineCap = 'round'
+  remplir(c, contour, montant(c, bas, haut))
+  tracer(c, contour, d, 0.8)
+  remplir(c, 'M20 37 C7 29 6 12 19 3 Q17 20 20 37 Z', OMBRE, 0.12)
+  tracer(c, 'M20 34 Q19 18 21 6', d, 0.7, 0.5)
+}
+
+// --- Variétés : couleurs du cœur vers le bord, puis couleur du contour ---
+
+const HIBISCUS: [Arrets, string][] = [
+  [
+    [
+      [0.26, '#791F1F'],
+      [0.52, '#E24B4A'],
+      [1, '#F09595'],
+    ],
+    '#A32D2D',
+  ],
+  [
+    [
+      [0.26, '#72243E'],
+      [0.52, '#D4537E'],
+      [1, '#F4C0D1'],
+    ],
+    '#993556',
+  ],
+  [
+    [
+      [0.26, '#A32D2D'],
+      [0.52, '#F0997B'],
+      [1, '#F5C4B3'],
+    ],
+    '#D85A30',
+  ],
+  [
+    [
+      [0.26, '#E24B4A'],
+      [0.5, '#FAC775'],
+      [1, '#FAEEDA'],
+    ],
+    '#EF9F27',
+  ],
+]
+
+const FRANGIPANIERS: [Arrets, string][] = [
+  [
+    [
+      [0, '#EF9F27'],
+      [0.26, '#FAC775'],
+      [0.6, '#FFFFFF'],
+    ],
+    '#D3D1C7',
+  ],
+  [
+    [
+      [0, '#EF9F27'],
+      [0.26, '#FAC775'],
+      [0.6, '#F4C0D1'],
+      [1, '#ED93B1'],
+    ],
+    '#D4537E',
+  ],
+]
+
+// Bas, haut, contour.
+const PETALES: [string, string, string][] = [
+  ['#D4537E', '#F4C0D1', '#D4537E'],
+  ['#E24B4A', '#F7C1C1', '#E24B4A'],
+  ['#D3D1C7', '#FFFFFF', '#B4B2A9'],
+  ['#D85A30', '#F5C4B3', '#D85A30'],
+  ['#EF9F27', '#FAEEDA', '#EF9F27'],
+]
+
+/** Peint toutes les pièces, à la finesse de l'écran (`echelle` = densité). */
+function preparer(echelle: number) {
+  const parUnite = (TAILLE_MAX * echelle) / COTE
+  function tampon(peindre: (c: Ctx) => void): Tampon {
+    const toile = document.createElement('canvas')
+    toile.width = toile.height = Math.ceil((COTE + 2 * MARGE) * parUnite)
+    const c = toile.getContext('2d')
+    if (c) {
+      const k = toile.width / (COTE + 2 * MARGE)
+      c.setTransform(k, 0, 0, k, MARGE * k, MARGE * k)
+      peindre(c)
+    }
+    return toile
   }
 
-  function plumeria(gid: string, d: string): string {
-    let p = ''
-    for (let i = 0; i < 5; i++)
-      p +=
-        `<g transform="rotate(${i * 72} 20 20)"><g class="pt" ${TS}><path d="${PP}" fill="${u(gid)}" stroke="${d}" stroke-width="0.5" stroke-linejoin="round"/>` +
-        '<path d="M20 20 C12.5 17.5 8.5 8.5 15.5 3 C13.5 9 15 15 20 20 Z" fill="#2C2C2A" fill-opacity="0.13"/>' +
-        '<path d="M17 3.4 C23.5 2.4 28.6 8.5 27.4 13.5 C26.5 8.5 23 4.6 17 3.4 Z" fill="#FFFFFF" fill-opacity="0.5"/></g></g>'
-    p += '<circle cx="20" cy="20" r="1.3" fill="#BA7517"/>'
-    return wrap(p)
+  const etamines = tampon(pistil)
+  const hibiscus = HIBISCUS.map(([arrets, d]): Modele => ({
+    couronnes: [
+      { petale: tampon((c) => petaleArriere(c, d)), nombre: 5, depart: 44 },
+      {
+        petale: tampon((c) => petaleHibiscus(c, arrets, d)),
+        nombre: 5,
+        depart: 8,
+      },
+    ],
+    coeur: tampon((c) => disque(c, 20, 20, 2.4, d)),
+    dessus: etamines,
+  }))
+  const coeurFrangipanier = tampon((c) => disque(c, 20, 20, 1.3, '#BA7517'))
+  const frangipaniers = FRANGIPANIERS.map(([arrets, d]): Modele => ({
+    couronnes: [
+      {
+        petale: tampon((c) => petaleFrangipanier(c, arrets, d)),
+        nombre: 5,
+        depart: 0,
+      },
+    ],
+    coeur: coeurFrangipanier,
+    vrille: true,
+  }))
+  const tiare: Modele = {
+    dessous: tampon(feuillesTiare),
+    couronnes: [{ petale: tampon(petaleTiare), nombre: 7, depart: 0 }],
+    coeur: tampon(coeurTiare),
+  }
+  return {
+    // Le tiaré compte double : une fleur sur quatre.
+    fleurs: [...hibiscus, ...frangipaniers, tiare, tiare],
+    feuille: { couronnes: [], feuille: tampon(feuille) } satisfies Modele,
+    petales: PETALES.map(([bas, haut, d]): Modele => ({
+      couronnes: [],
+      coeur: tampon((c) => petaleVolant(c, bas, haut, d)),
+    })),
+  }
+}
+
+function create({ ctx, width: W, height: H }: EffectEnv): EffectRunner {
+  const modeles = preparer(ctx.getTransform().a || 1)
+
+  /** Recopie une pièce, centrée sur l'origine du repère courant. */
+  function poser(piece: Tampon) {
+    const c = -COTE / 2 - MARGE
+    ctx.drawImage(piece, c, c, COTE + 2 * MARGE, COTE + 2 * MARGE)
   }
 
-  // Tiaré : 7 pétales blancs + deux feuilles derrière
-  function tiare(): string {
-    let p = `<g class="st" ${TS}><path d="M20 20 C10 26 6 34 4 38 C12 37 18 30 20 20 Z" fill="#0F6E56"/><path d="M20 20 C30 25 35 32 37 37 C29 37 22 30 20 20 Z" fill="#1D9E75"/><path d="M20 20 Q11 28 5 37 M20 20 Q29 28 36 36" stroke="#04342C" stroke-opacity="0.4" stroke-width="0.5" fill="none"/></g>`
-    for (let i = 0; i < 7; i++)
-      p +=
-        `<g transform="rotate(${i * 51.43} 20 20)"><g class="pt" ${TS}><path d="M20 20 C15.5 15 15.5 6 20 1.5 C24.5 6 24.5 15 20 20 Z" fill="${u('t1')}" stroke="#B4B2A9" stroke-width="0.45"/>` +
-        '<path d="M20 20 C15.5 15 15.5 6 20 1.5 C18.6 7 18.6 14 20 20 Z" fill="#2C2C2A" fill-opacity="0.1"/>' +
-        '<path d="M20 18 L20 5" stroke="#D3D1C7" stroke-width="0.4" stroke-linecap="round"/></g></g>'
-    p +=
-      '<circle cx="20" cy="20" r="2.6" fill="#FAC775" stroke="#BA7517" stroke-width="0.5"/><circle cx="20" cy="20" r="1" fill="#639922"/>'
-    return wrap(p)
+  /** Pièce souple : tourne autour du cœur, en retard sur le mouvement. */
+  function poserSouple(piece: Tampon, angle: number) {
+    ctx.save()
+    ctx.rotate(angle * DEG)
+    poser(piece)
+    ctx.restore()
   }
 
-  function leaf(): string {
-    return wrap(
-      `<g class="st" style="transform-box:view-box;transform-origin:20px 38px"><path d="M20 2 C31 8 35 24 22 38 C20 39 19 39 18 38 C5 25 9 8 20 2 Z" fill="${u('lf')}" stroke="#0F6E56" stroke-width="0.6"/><path d="M20 2 C9 8 5 25 18 38 C19 39 20 39 20 38 Q21.5 20 20 2 Z" fill="#04342C" fill-opacity="0.22"/><path d="M20 5 Q21.5 20 20 36 M20.5 12 L14 9 M20.8 12 L27 9 M21 19 L12 16 M21 19 L29.5 16 M20.8 26 L13.5 24 M20.8 26 L28 24" stroke="#0F6E56" stroke-width="0.6" fill="none" stroke-linecap="round"/></g>`,
-    )
-  }
-
-  function petal(gid: string, d: string): string {
-    return wrap(
-      `<path d="M20 37 C7 29 6 12 19 3 C22 2 24 3 25 4 C36 14 33 29 20 37 Z" fill="${u(gid)}" stroke="${d}" stroke-width="0.8"/><path d="M20 37 C7 29 6 12 19 3 Q17 20 20 37 Z" fill="#2C2C2A" fill-opacity="0.12"/><path d="M20 34 Q19 18 21 6" stroke="${d}" stroke-width="0.7" stroke-opacity="0.5" fill="none" stroke-linecap="round"/>`,
-    )
-  }
-
-  const FLOWERS: [Genre, () => string][] = [
-    ['h', () => hibiscus('h1', '#A32D2D')],
-    ['h', () => hibiscus('h2', '#993556')],
-    ['h', () => hibiscus('h3', '#D85A30')],
-    ['h', () => hibiscus('h4', '#EF9F27')],
-    ['p', () => plumeria('p1', '#D3D1C7')],
-    ['p', () => plumeria('p2', '#D4537E')],
-    ['t', tiare],
-    ['t', tiare],
-  ]
-  const PETALS: [string, string][] = [
-    ['q1', '#D4537E'],
-    ['q2', '#E24B4A'],
-    ['q3', '#B4B2A9'],
-    ['q4', '#D85A30'],
-    ['q5', '#EF9F27'],
-  ]
-
-  const root = document.createElement('div')
-  root.style.cssText = 'position:absolute;inset:0;overflow:hidden;'
-  root.innerHTML = `<svg width="0" height="0" style="position:absolute">${DEFS}</svg>`
-  layer.appendChild(root)
-
-  const parts: Fleur[] = []
+  let parts: Fleur[] = []
 
   function add(kind: 'f' | 'l' | 'q') {
-    const el = document.createElement('div')
     let s: number
-    let html: string
+    let modele: Modele
     let tum: number
     let vtK: number
-    let type: Genre = kind
     if (kind === 'f') {
-      const f = FLOWERS[Math.floor(Math.random() * FLOWERS.length)]
-      type = f[0]
-      s = 30 + Math.random() * 28
-      html = f[1]()
+      modele = modeles.fleurs[Math.floor(Math.random() * modeles.fleurs.length)]
+      s = 30 + Math.random() * (TAILLE_MAX - 30)
       tum = 0.26
       vtK = 0.4 + Math.random() * 0.16
     } else if (kind === 'l') {
+      modele = modeles.feuille
       s = 22 + Math.random() * 16
-      html = leaf()
       tum = 0.6
       vtK = 0.3 + Math.random() * 0.1
     } else {
-      const c = PETALS[Math.floor(Math.random() * PETALS.length)]
+      modele =
+        modeles.petales[Math.floor(Math.random() * modeles.petales.length)]
       s = 11 + Math.random() * 10
-      html = petal(c[0], c[1])
       tum = 0.85
       vtK = 0.2 + Math.random() * 0.12
     }
-    el.style.cssText = `position:absolute;left:0;top:0;width:${s}px;height:${s}px;will-change:transform;opacity:0;`
-    el.innerHTML = html
-    root.appendChild(el)
     const g = H * 2.0
     const peak = H * (0.42 + Math.random() * 0.6)
     const off = Math.random() - 0.5
     const v0 = Math.sqrt(2 * g * peak) * 1.1
     const big = kind === 'f'
     parts.push({
-      el,
-      type,
+      modele,
       s,
       x: W * (0.5 + off * 0.5),
       y: H + s,
@@ -296,11 +465,10 @@ function create({ layer, width: W, height: H }: SvgEffectEnv): EffectRunner {
       tum,
       tf: (big ? 1.6 : 3.2) + Math.random() * 2,
       ph2: Math.random() * 6.28,
-      pts: el.querySelectorAll<SVGGElement>('.pt'),
-      st: el.querySelector<SVGGElement>('.st'),
       o: 0.3,
       lag: 0,
       fl: 6 + Math.random() * 5,
+      sorti: false,
     })
   }
 
@@ -315,8 +483,9 @@ function create({ layer, width: W, height: H }: SvgEffectEnv): EffectRunner {
   return {
     frame(_elapsed, dtMs) {
       const dt = Math.min(0.034, dtMs / 1000)
-      for (let i = parts.length - 1; i >= 0; i--) {
-        const p = parts[i]
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+      let sortis = false
+      for (const p of parts) {
         if (p.delay > 0) {
           p.delay -= dt
           continue
@@ -336,8 +505,8 @@ function create({ layer, width: W, height: H }: SvgEffectEnv): EffectRunner {
         p.y += p.vy * dt
         p.rot += p.vr * dt
         if (p.vy > 0 && p.y > H + p.s * 1.5) {
-          p.el.remove()
-          parts.splice(i, 1)
+          p.sorti = true
+          sortis = true
           continue
         }
 
@@ -349,41 +518,54 @@ function create({ layer, width: W, height: H }: SvgEffectEnv): EffectRunner {
         const sc =
           1 -
           p.tum * (0.5 - 0.5 * Math.cos(p.t * p.tf + p.ph2)) * (0.35 + 0.65 * e)
-        p.el.style.opacity = '1'
-        p.el.style.transform = `translate(${(p.x + sx - p.s / 2).toFixed(1)}px,${(p.y - p.s / 2).toFixed(1)}px) rotate(${(p.rot + rk).toFixed(1)}deg) scaleY(${sc.toFixed(3)})`
+        ctx.save()
+        ctx.translate(p.x + sx, p.y)
+        ctx.rotate((p.rot + rk) * DEG)
+        ctx.scale(p.s / COTE, (p.s / COTE) * sc)
 
         // Pistil / feuilles : retard sur le mouvement horizontal
         const hv = p.vx + Math.cos(a) * p.amp * p.fq * e
         p.lag += (clamp(-hv * 0.14, -30, 30) - p.lag) * Math.min(1, dt * 7)
-        if (p.st)
-          p.st.style.transform =
-            p.type === 'l'
-              ? `skewX(${(p.lag * 0.6).toFixed(1)}deg)`
-              : `rotate(${p.lag.toFixed(1)}deg)`
+        const m = p.modele
+        if (m.feuille) {
+          // La feuille se penche autour de sa tige, 18 unités sous le centre.
+          ctx.translate(0, 18)
+          ctx.transform(1, 0, Math.tan(p.lag * 0.6 * DEG), 1, 0, 0)
+          ctx.translate(0, -18)
+          poser(m.feuille)
+        }
+        if (m.dessous) poserSouple(m.dessous, p.lag)
 
         // Pétales : fermés à la montée, ouverts au sommet, frémissement à la descente
-        if (p.pts.length) {
+        if (m.couronnes.length > 0) {
           const target =
             p.vy < 0
               ? 1 - 0.7 * clamp(-p.vy / (0.65 * p.v0), 0, 1)
               : 1 - 0.14 * clamp(p.vy / p.vt, 0, 1)
           p.o += (target - p.o) * Math.min(1, dt * 9)
-          const tw = p.type === 'p' ? clamp(p.vr * 0.035, -16, 16) : 0
-          for (let k = 0; k < p.pts.length; k++) {
-            const o = clamp(
-              p.o + Math.sin(p.t * p.fl + k * 1.9) * 0.08 * e,
-              0.2,
-              1.06,
-            )
-            p.pts[k].style.transform =
-              `rotate(${tw.toFixed(1)}deg) scale(${(0.72 + 0.28 * o).toFixed(3)},${(0.42 + 0.58 * o).toFixed(3)})`
+          const tw = m.vrille ? clamp(p.vr * 0.035, -16, 16) : 0
+          let k = 0
+          for (const { petale, nombre, depart } of m.couronnes) {
+            for (let i = 0; i < nombre; i++, k++) {
+              const o = clamp(
+                p.o + Math.sin(p.t * p.fl + k * 1.9) * 0.08 * e,
+                0.2,
+                1.06,
+              )
+              ctx.save()
+              ctx.rotate((depart + (i * 360) / nombre + tw) * DEG)
+              ctx.scale(0.72 + 0.28 * o, 0.42 + 0.58 * o)
+              poser(petale)
+              ctx.restore()
+            }
           }
         }
+        if (m.coeur) poser(m.coeur)
+        if (m.dessus) poserSouple(m.dessus, p.lag)
+        ctx.restore()
       }
+      if (sortis) parts = parts.filter((p) => !p.sorti)
       return parts.length > 0
-    },
-    destroy() {
-      root.remove()
     },
   }
 }
@@ -393,6 +575,5 @@ export const tropicalFlowersEffect: EffectDefinition = {
   label: 'Fleurs tropicales',
   hint: 'Une gerbe de fleurs jaillit puis retombe en se balançant',
   durationMs: DURATION,
-  mode: 'svg',
   create,
 }

@@ -25,7 +25,7 @@
  * TROISIÈME MODE, « svg » (2026-11-14) : l'effet reçoit le CALQUE plein écran
  * (un `<div>` en `pointer-events: none`, sans canvas) et y pose son propre SVG,
  * qu'il met à jour image par image. Pour les personnages et objets dessinés en
- * vectoriel (joggeuse, barre, fleurs tropicales), dont le rendu repose sur des
+ * vectoriel (joggeuse, barre), dont le rendu repose sur des
  * dégradés et des transformations SVG. La boucle, la durée maximale et le
  * démontage restent ceux de l'overlay : le calque disparaît avec lui.
  */
