@@ -8,6 +8,26 @@ avec audit et mise en place correcte avec des phases de test ».
 
 > **GO de l'utilisateur le 2026-12-13.** Réponses : D1 (A), D2 **(B)**, D3 (A).
 
+## Résultat (2026-12-13, six étapes faites, rien en production)
+
+| Mesure                                          | Avant | Après |
+| ----------------------------------------------- | ----- | ----- |
+| 34 factures réelles : exactes                   | 15    | 19    |
+| Fournisseurs neufs : avec une imputation fausse | 14    | 4     |
+| Fournisseurs neufs : fausse à 80 % ou plus      | 12    | 0     |
+| Fournisseurs neufs : rien proposé               | 1     | 8     |
+| Banc, 190 neufs : avec une imputation fausse    | 137   | 32    |
+| Banc, 190 neufs : avec une juste                | 67    | 67    |
+
+Vérifié : trois relectures adverses (leurs défauts prouvés sont corrigés), tests de
+l'app et de la base à neuf, SQL et TypeScript égaux sur données aléatoires, essai au
+navigateur en local. `pnpm lint` global n'aboutit pas (mémoire) : fichiers neufs
+contrôlés à part.
+
+Reste : « push » ; puis, sur accord séparé, « Reconstruire » en production, en
+comptant d'abord les factures sans émetteur ou citant un site de réservation hors
+des fiches reconnues.
+
 ---
 
 ## Contexte

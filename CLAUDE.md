@@ -3395,6 +3395,28 @@ les mots disent ce qui est vrai. »
   mesure là, sur plusieurs graines. 75-77 % de factures justes est un
   plafond de laboratoire (vocabulaires disjoints) ; mots partagés : 57 %,
   puis 26 %.
+- **MOTS PERTINENTS (2026-12-13, plan `plan/facturation-mots-pertinents-2026-12-13/`,
+  décisions utilisateur D1-D3)** : une seule facture de maintenance faisait
+  proposer la maintenance à presque tout nouveau fournisseur, par ses mentions
+  légales. Rien de sûr = RIEN proposé, et le message le dit.
+  - `motsPertinents.ts` = miroir exact de `public.facturation_savoir_global()` :
+    MOTS COURANTS (texte entier `deltas`, au moins 3 fournisseurs et 15 % d'entre
+    eux, au moins 2 imputations ; un mot d'une ligne claire ne compte que sous SON
+    imputation), ignorés présents ET absents ; UNE VOIX PAR FOURNISSEUR au nuage
+    global. Changer un seuil = les deux côtés.
+  - Un fournisseur connu est jugé par les AUTRES au nuage global (`sansSaVoix`) :
+    sinon, plus on l'apprend, moins il est reconnu. ESSAYÉ ET ÉCARTÉ : ignorer les
+    absences d'un mot vu chez un seul fournisseur (fausses 32 → 82 au banc).
+    Limite connue : un inconnu n'a souvent aucune proposition.
+  - Fournisseurs de la liste livrée (`SEED_RULES`, `estFournisseurLivre`) : AUCUN
+    mot retenu (noms de clients). Ligne gardée avec `claire` et `mots: {}`, et
+    `deltas: {}` (vider les lignes seules ferait apprendre toute la facture).
+    Marque durable `facturation_issuers.sans_mots`, lue par
+    `facturation_learn_document_v2` : le nom affiché est réécrit à chaque tampon.
+  - Effacer les mots déjà retenus = geste volontaire, « Reconstruire
+    l'apprentissage » (`facturation_vider_mots`), DÉFINITIF. ⚠ En PROD : accord
+    séparé de l'utilisateur, puis refaire la copie locale.
+  - Banc `fournisseursNeufs.banc.test.ts`.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
