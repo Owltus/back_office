@@ -39,6 +39,44 @@ describe('mots courants', () => {
     ).toEqual([])
   })
 
+  it('une facture à deux imputations : un mot de ligne claire garde SON imputation', () => {
+    const ligne = (code: string, mots: Record<string, number>) => ({
+      code,
+      montant: 1,
+      mots,
+      claire: true,
+    })
+    const vis = { tournevis: 1 }
+    const docs = [
+      doc('quincaillier un', ['VIS'], { ...vis, siret: 1 }, [
+        ligne('VIS', vis),
+      ]),
+      doc('quincaillier deux', ['VIS'], { ...vis, siret: 1 }, [
+        ligne('VIS', vis),
+      ]),
+      doc(
+        'quincaillier trois',
+        ['VIS', 'COLLE'],
+        { ...vis, mastic: 1, siret: 1 },
+        [ligne('VIS', vis), ligne('COLLE', { mastic: 1 })],
+      ),
+    ]
+    // « siret », hors ligne, compte pour les deux ; « tournevis » reste.
+    expect(courants(docs)).toEqual(['siret'])
+  })
+
+  it('il faut aussi 15 % des fournisseurs : une grande base garde ses produits', () => {
+    const base = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        doc(`fournisseur ${i}`, [i % 2 ? 'A' : 'B'], {
+          siret: 1,
+          ...(i < 3 ? { mastic: 1 } : {}),
+        }),
+      )
+    expect(courants(base(20))).toEqual(['mastic', 'siret'])
+    expect(courants(base(21))).toEqual(['siret'])
+  })
+
   it('compte des fournisseurs, pas des factures', () => {
     expect(
       courants(

@@ -10,7 +10,7 @@ import type { DocumentAppris } from '#/lib/facturation/nuagesEmetteur.ts'
  * (`public.facturation_savoir_global`).
  *
  * 1. MOTS COURANTS : vus dans le TEXTE ENTIER (`deltas`) des factures d'au moins
- *    `COURANT_FOURNISSEURS` fournisseurs ET sous au moins `COURANT_IMPUTATIONS`
+ *    `COURANT_FOURNISSEURS` fournisseurs (et `COURANT_POURCENT` % d'entre eux) ET sous au moins `COURANT_IMPUTATIONS`
  *    imputations (« siret », « banque », « livraison »). Le moteur les ignore, des
  *    deux côtés : ni présents, ni absents. Compter dans les mots APPRIS ne marche
  *    pas : une mention légale n'y entre que par les rares factures sans ligne
@@ -23,6 +23,9 @@ import type { DocumentAppris } from '#/lib/facturation/nuagesEmetteur.ts'
  */
 
 export const COURANT_FOURNISSEURS = 3
+/** Et au moins ce pourcentage des fournisseurs : un seuil fixe finirait par écarter des
+ *  produits quand la base grandit (220 sur 480 à 144 fournisseurs, en simulation). */
+export const COURANT_POURCENT = 15
 export const COURANT_IMPUTATIONS = 2
 
 export interface SavoirGlobal {
@@ -54,6 +57,7 @@ export function savoirGlobal(
   docs: DocumentAppris[],
   seuils = {
     fournisseurs: COURANT_FOURNISSEURS,
+    pourcent: COURANT_POURCENT,
     imputations: COURANT_IMPUTATIONS,
   },
 ): SavoirGlobal {
@@ -67,7 +71,13 @@ export function savoirGlobal(
     for (const [mot, n] of Object.entries(d.deltas)) {
       if (!(n > 0)) continue
       chez.ajouter(mot, e)
-      for (const c of d.codes) sous.ajouter(mot, c)
+      // Une ligne claire dit à quelle imputation le mot appartient ; les autres
+      // mots (mentions, en-tête) comptent pour toutes celles de la facture.
+      const claires = (d.lignes ?? []).filter(
+        (l) => l.claire && d.codes.includes(l.code) && (l.mots[mot] ?? 0) > 0,
+      )
+      for (const c of claires.length ? claires.map((l) => l.code) : d.codes)
+        sous.ajouter(mot, c)
     }
     for (const [code, mots] of Object.entries(apportsNuage(d))) {
       const v = voix.get(code) ?? new Ensembles()
@@ -78,6 +88,9 @@ export function savoirGlobal(
       }
     }
   }
+  const fournisseurs = new Set(
+    docs.map((d) => d.emetteur).filter(emetteurValide),
+  ).size
   const tailles = (x: Ensembles) =>
     Object.fromEntries([...x.table].map(([mot, s]) => [mot, s.size]))
   return {
@@ -85,6 +98,7 @@ export function savoirGlobal(
       .filter(
         ([mot, s]) =>
           s.size >= seuils.fournisseurs &&
+          s.size * 100 >= fournisseurs * seuils.pourcent &&
           (sous.table.get(mot)?.size ?? 0) >= seuils.imputations,
       )
       .map(([mot]) => mot)

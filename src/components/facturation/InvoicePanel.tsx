@@ -49,11 +49,13 @@ import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import {
   estFournisseurLivre,
   sansMots,
+  sansMotsRetenus,
 } from '#/lib/facturation/fournisseursLivres.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
+  marquerSansMots,
   nommerLearnedDoc,
   retenirEmplacementTampon,
   type EmplacementsTampon,
@@ -112,6 +114,10 @@ import { facturationKeys } from '#/lib/facturation/keys.ts'
  * codes sont déjà ordonnés meilleur d'abord. `immature` plafonne la teinte (jamais de
  * vert « fiable » trompeur) sans masquer le pourcentage réel.
  */
+/** Une lecture manque : la proposition (ou son absence) n'est pas fiable. */
+const SUGGESTIONS_INCOMPLETES =
+  "Suggestions incomplètes, une lecture a échoué. Vérifiez l'imputation."
+
 function ImputationList({
   codes,
   couleursCodes,
@@ -153,7 +159,7 @@ function ImputationList({
     return (
       <p className="text-xs text-muted-foreground">
         {detection?.incomplet
-          ? "Suggestions incomplètes : une lecture a échoué. Choisissez l'imputation."
+          ? SUGGESTIONS_INCOMPLETES
           : detection?.abstained
             ? 'Aucune imputation sûre pour cette facture. Choisissez-la.'
             : 'Aucune imputation — ajoutez-en une ou plusieurs.'}
@@ -162,6 +168,11 @@ function ImputationList({
   }
   return (
     <div className="flex flex-col gap-1.5">
+      {detection?.incomplet && (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          {SUGGESTIONS_INCOMPLETES}
+        </p>
+      )}
       {codes.map((code) => {
         const raw = probaFor(code, detection)
         const pct = raw === undefined ? null : Math.round(raw * 100)
@@ -558,9 +569,10 @@ export function InvoicePanel({
           deltas: countTokens(record.text),
           lignes: lignesApprises(record),
         }
-        const { deltas, lignes } = estFournisseurLivre(record.supplierName)
-          ? sansMots(brut)
-          : brut
+        const fiche = issuers.find((i) => i.name === name)
+        const sansMot =
+          estFournisseurLivre(record.supplierName) || sansMotsRetenus(fiche)
+        const { deltas, lignes } = sansMot ? sansMots(brut) : brut
         const learnedRefus = [...(record.refuses ?? [])]
         const { parCode: montantsAppris } = montantsDes(
           learnedCodes,
@@ -620,6 +632,16 @@ export function InvoicePanel({
               learnedRefus,
               learnedDoc: doc,
             })
+            // Marque durable : ce fournisseur reste « sans mots » même si son nom
+            // affiché change. Best-effort, son nom le protège déjà.
+            if (sansMot && name && !fiche?.sans_mots)
+              marquerSansMots(name)
+                .then(() =>
+                  queryClient.invalidateQueries({
+                    queryKey: facturationKeys.issuers(),
+                  }),
+                )
+                .catch((err: unknown) => log.warn('facturation', err))
             // Nom du fichier, pour reconnaître la facture dans l'historique.
             // Best-effort : sans lui, l'historique montre la date à la place.
             if (record.fileName)

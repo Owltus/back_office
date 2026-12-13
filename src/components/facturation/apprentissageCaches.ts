@@ -133,6 +133,7 @@ export function instantaneAJour(
 export function relireApprentissage(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: facturationKeys.clouds() })
   relireSavoirGlobal(qc)
+  void qc.invalidateQueries({ queryKey: facturationKeys.depensesToutes() })
   void qc.invalidateQueries({ queryKey: facturationKeys.issuers() })
   void qc.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   void qc.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })

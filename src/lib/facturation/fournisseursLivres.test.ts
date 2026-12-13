@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
+import { allRules } from '#/lib/facturation/detect.ts'
 import {
   estFournisseurLivre,
   sansMots,
+  sansMotsRetenus,
 } from '#/lib/facturation/fournisseursLivres.ts'
 import {
   apportsGlobal,
@@ -19,13 +21,29 @@ describe('estFournisseurLivre', () => {
       'OTA Insight Ltd',
       'Coriolis Télécom',
       'KPMG S.A.',
+      'Expedia\u00a0Travel',
+      'Booking\u2013Holdings',
+      'bookingcom',
+      'ExpediaGroup',
+      'LightspeedHQ',
+      'Day Use',
+      'American Express Carte France',
+      'Agence Nationale pour les Chèques-Vacances',
+      'Travelscape LLC',
     ])
       expect(estFournisseurLivre(nom), nom).toBe(true)
+  })
+  it('tous les mots-clés livrés sont reconnus seuls', () => {
+    for (const k of allRules().flatMap((r) => r.keywords))
+      expect(estFournisseurLivre(k), k).toBe(true)
   })
   it('jamais un morceau de mot, ni un nom vide ou une clé SIREN', () => {
     for (const nom of [
       'Pharmadyen',
       'Locamat',
+      'Lo Cam Serrurerie',
+      'Am Ex Transports',
+      'Boo King Pressing',
       'Boulangerie du coin',
       'siren:552100554',
       '',
@@ -33,6 +51,17 @@ describe('estFournisseurLivre', () => {
       undefined,
     ])
       expect(estFournisseurLivre(nom), String(nom)).toBe(false)
+  })
+})
+
+describe('sansMotsRetenus', () => {
+  it('la marque OU le nom suffit', () => {
+    expect(sansMotsRetenus({ display: 'Nouveau nom', sans_mots: true })).toBe(
+      true,
+    )
+    expect(sansMotsRetenus({ display: 'Expedia' })).toBe(true)
+    expect(sansMotsRetenus({ display: 'Nouveau nom' })).toBe(false)
+    expect(sansMotsRetenus(undefined)).toBe(false)
   })
 })
 

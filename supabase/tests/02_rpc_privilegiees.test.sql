@@ -182,6 +182,7 @@ insert into t_cas (nom, sql, prep, attendu) values
 ('facturation_savoir_global() — garde',
   $q$select count(*) from jsonb_array_elements_text(public.facturation_savoir_global() -> 'courants') m where m = 'zzgardemot'$q$,
   $q$set local session_replication_role = replica;
+     delete from public.facturation_learned_docs;  -- seuil de 15 % (annulé avec l'essai)
      insert into public.facturation_learned_docs (hash, issuer, codes, deltas) values
        ('zzgarde-mot-1', 'siren:garde0001', '{ZZGARDE}', '{"zzgardemot":1}'),
        ('zzgarde-mot-2', 'siren:garde0002', '{ZZGARDE}', '{"zzgardemot":1}'),

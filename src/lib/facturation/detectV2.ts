@@ -244,6 +244,30 @@ function parts(s: Source, t: string): { q: number; b: number } {
   return { q, b }
 }
 
+/** Voix du nuage global moins celle d'un fournisseur (les mots de son nuage). */
+const sansVoixCache = new WeakMap<
+  object,
+  WeakMap<object, Record<string, number>>
+>()
+function sansSaVoix(
+  voix: Record<string, number>,
+  siens: Record<string, number> | undefined,
+): Record<string, number> {
+  if (!siens) return voix
+  let parVoix = sansVoixCache.get(siens)
+  if (!parVoix) sansVoixCache.set(siens, (parVoix = new WeakMap()))
+  const deja = parVoix.get(voix)
+  if (deja) return deja
+  const out = { ...voix }
+  for (const t of Object.keys(siens)) {
+    if (!Object.hasOwn(out, t) || compte(siens[t]) === 0) continue
+    if (out[t] > 1) out[t] -= 1
+    else delete out[t]
+  }
+  parVoix.set(voix, out)
+  return out
+}
+
 /** Mots des règles livrées (graine du nuage global), calculés une fois. */
 let grainePrete: Set<string> | null = null
 export function motsDeGraine(): Set<string> {
@@ -305,12 +329,15 @@ export function caracteristiques(
     autres: Math.max(0, totalE - nE),
   }
   const g = c.global
-  const nG = compte(g.fournisseursCode[code])
-  const totalG = Math.max(compte(g.fournisseurs), nG)
-  const celluleG = g.voix[code] ?? {}
+  // Le nuage global est l'avis des AUTRES : la voix du fournisseur jugé en est
+  // retirée (il parle déjà par son propre nuage). Sans cela, chacun de ses mots de
+  // passage pesait une voix entière, et plus on apprenait, moins il était reconnu.
+  const nG = Math.max(0, compte(g.fournisseursCode[code]) - (nE > 0 ? 1 : 0))
+  const totalG = Math.max(compte(g.fournisseurs) - (totalE > 0 ? 1 : 0), nG)
+  const celluleG = sansSaVoix(g.voix[code] ?? {}, nuagesE[code])
   const sourceG: Source = {
     cellule: celluleG,
-    tot: g.total,
+    tot: sansSaVoix(g.total, sourceE.tot),
     // Une imputation semée sans fournisseur compte pour un.
     n: Math.max(nG, Object.keys(celluleG).length ? 1 : 0),
     autres: Math.max(0, totalG - nG),

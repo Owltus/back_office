@@ -28,12 +28,12 @@ import { computeStats, rankWords } from '#/lib/facturation/wordpool.ts'
 import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import {
+  fetchIssuers,
   reconstruireEmetteurs,
   viderMots,
 } from '#/lib/facturation/cloudService.ts'
-import { estFournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
-import { relireSavoirGlobal } from '#/components/facturation/apprentissageCaches.ts'
-import type { Issuer } from '#/lib/facturation/issuers.ts'
+import { sansMotsRetenus } from '#/lib/facturation/fournisseursLivres.ts'
+import { relireApprentissage } from '#/components/facturation/apprentissageCaches.ts'
 import type { ResumeReconstruction } from '#/lib/facturation/cloudService.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
 import { log } from '#/lib/log.ts'
@@ -324,16 +324,16 @@ function DocRow({
  * 20261209130000). Idempotent.
  */
 function ReconstructionEmetteurs({
-  issuers,
   confirm,
 }: {
-  issuers: Issuer[]
   confirm: ReturnType<typeof useConfirm>['confirm']
 }) {
   const queryClient = useQueryClient()
   const [enCours, setEnCours] = useState(false)
   const [resume, setResume] = useState<ResumeReconstruction | null>(null)
   const [erreur, setErreur] = useState(false)
+  /** Factures dont les mots viennent d'être effacés. */
+  const [videes, setVidees] = useState(0)
 
   async function lancer() {
     const ok = await confirm({
@@ -355,27 +355,26 @@ function ReconstructionEmetteurs({
     setEnCours(true)
     setErreur(false)
     setResume(null)
+    setVidees(0)
     try {
       // Fournisseurs de la liste livrée : leurs mots (noms de clients) quittent
-      // l'historique AVANT le calcul, sinon il les reprendrait.
-      const livres = issuers
-        .filter((i) => estFournisseurLivre(i.display))
-        .map((i) => i.name)
-      if (livres.length) await viderMots({ issuers: livres })
+      // l'historique AVANT le calcul, sinon il les reprendrait. Liste RELUE ici :
+      // une lecture en échec arrête tout, au lieu de ne rien effacer en silence.
+      const issuers = await queryClient.fetchQuery({
+        queryKey: facturationKeys.issuers(),
+        queryFn: fetchIssuers,
+        staleTime: 0,
+        retry: false,
+      })
+      const cibles = issuers.filter(sansMotsRetenus).map((i) => i.name)
+      if (cibles.length) setVidees(await viderMots({ issuers: cibles }))
       setResume(await reconstruireEmetteurs())
-      // Le journal change (factures reprises) et TOUS les nuages sont
-      // recalculés (par émetteur et global) : tout `clouds()` est relu.
-      void queryClient.invalidateQueries({
-        queryKey: facturationKeys.journal(),
-      })
-      void queryClient.invalidateQueries({
-        queryKey: facturationKeys.clouds(),
-      })
-      relireSavoirGlobal(queryClient)
     } catch (err) {
       log.warn('facturation', err)
       setErreur(true)
     } finally {
+      // Même en échec : l'effacement a pu être fait.
+      relireApprentissage(queryClient)
       setEnCours(false)
     }
   }
@@ -414,6 +413,12 @@ function ReconstructionEmetteurs({
             ? ` (${resume.globalRetires} sans facture retiré${resume.globalRetires > 1 ? 's' : ''})`
             : ''}
           .
+        </p>
+      )}
+      {videes > 0 && (
+        <p className="px-1 text-xs text-muted-foreground tabular-nums">
+          Mots effacés sur {videes} facture{videes > 1 ? 's' : ''} de
+          fournisseurs reconnus à leur nom.
         </p>
       )}
       {erreur && (
@@ -1020,7 +1025,7 @@ export function RevueDialog({
             </>
           )}
           {canManage && !enChargement && (
-            <ReconstructionEmetteurs issuers={issuers} confirm={confirm} />
+            <ReconstructionEmetteurs confirm={confirm} />
           )}
         </div>
         {confirmDialog}

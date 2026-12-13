@@ -8,7 +8,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(22);
 
 -- ------------------------------------------------------------ comptes ------
 set local session_replication_role = replica;
@@ -83,7 +83,18 @@ language sql as $$ select format('select coalesce((public.facturation_savoir_glo
 create function pg_temp.courant(p_mot text) returns text
 language sql as $$ select format('select (public.facturation_savoir_global() -> ''courants'' ? %L)::text', p_mot) $$;
 
+-- Sur une copie de la prod, le seuil de 15 % dépendrait des factures copiées.
+set local session_replication_role = replica;
+delete from public.facturation_learned_docs;
+set local session_replication_role = origin;
+
 -- ---------------------------------------------------------- mots courants ---
+select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zzvis'), pg_temp.f(2,'siren:pert2','PERT_A','zzvis'),
+  $$select public.facturation_learn_document_v2('pert-3-0000000000000000','siren:pert3','Pert','{PERT_A,PERT_B}',
+    '{"zzvis":1,"zzmastic":1,"zzlegal":1}','{}','native',
+    '[{"code":"PERT_A","montant":1,"mots":{"zzvis":1},"claire":true},{"code":"PERT_B","montant":1,"mots":{"zzmastic":1},"claire":true}]',null,null)$$],
+  $$select public.facturation_savoir_global() ->> 'courants'$$, true), '["zzlegal"]',
+  'deux imputations : le mot d''une ligne claire garde la sienne, la mention compte pour les deux');
 select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zzrose'), pg_temp.f(2,'siren:pert2','PERT_B','zzlilas')],
   pg_temp.courant('zzlegal'), true), 'false', 'deux fournisseurs : pas courant');
 select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zzrose'), pg_temp.f(2,'siren:pert2','PERT_B','zzlilas'),
@@ -131,6 +142,22 @@ select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zznom'), $$sel
   $$select public.facturation_vider_mots(null, array['siren:pert1'])::text$$, true), '0', 'une seconde fois : rien à faire');
 select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zznom')],
   $$select public.facturation_vider_mots(null, null)::text$$, true), '0', 'sans cible : rien');
+-- Marque durable : le nom affiché change, le fournisseur reste « sans mots ».
+select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zznom'), $$select public.facturation_vider_mots(null, array['siren:pert1'])$$,
+                              pg_temp.f(2,'siren:pert1','PERT_A','zzclient')]),
+  'pert-1-0000000000000000:{}:[{"code": "PERT_A", "mots": {}, "claire": true, "montant": 10, "provenance": "clique"}]:{"PERT_A": 10},'
+  'pert-2-0000000000000000:{}:[{"code": "PERT_A", "mots": {}, "claire": true, "montant": 10, "provenance": "clique"}]:{"PERT_A": 10}',
+  'facture suivante du fournisseur marqué : aucun mot, même envoyé');
+select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zzrose'), $$select public.facturation_marquer_sans_mots('siren:pert1')$$,
+                              pg_temp.f(2,'siren:pert1','PERT_A','zzclient')],
+  $$select string_agg(token, ',' order by token) from facturation_wordpool where code = 'PERT_A'$$), 'zzrose',
+  'marquer : les anciens mots restent, les nouveaux ne sont plus appris');
+select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zznom'), $$select public.facturation_vider_mots(array['pert-1-0000000000000000'], null)$$,
+                              pg_temp.f(2,'siren:pert1','PERT_A','zzrose')],
+  pg_temp.savoir('{voix,PERT_A,zzrose}'), true), '1', 'vider UNE facture ne marque pas son fournisseur');
+select is(pg_temp.apres(array[pg_temp.f(1,'siren:pert1','PERT_A','zzrose'),
+                              $$select public.facturation_learned_docs_record('pert-9-0000000000000000','siren:pert9',array['PERT_A'],'{"zz":"x"}'::jsonb,'native')$$],
+  pg_temp.savoir('{voix,PERT_A,zzrose}'), true), '1', 'une entrée mal formée ne casse pas la lecture');
 select ok(not has_function_privilege('anon', 'public.facturation_vider_mots(text[],text[])', 'execute')
       and not has_function_privilege('anon', 'public.facturation_savoir_global()', 'execute'), 'anon : aucun droit');
 

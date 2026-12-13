@@ -145,6 +145,8 @@ export function useFacturationModel(options?: {
   /** Mots courants et voix par fournisseur ; `null` tant que non lu ou en échec
    *  (la détection se dit alors incomplète). */
   savoirGlobal: SavoirGlobal | null
+  /** Fournisseurs, habitudes ou interdictions en ÉCHEC de lecture. */
+  lecturesManquantes: boolean
   /** État de chargement PAR lecture — cf. le commentaire du `return`. */
   chargement: {
     pool: boolean
@@ -257,6 +259,9 @@ export function useFacturationModel(options?: {
     savoirs: savoirsQ.savoirs,
     sirensHotel: sirensHotelQ.data ?? SANS_SIREN,
     savoirGlobal: savoirGlobalQ.data ?? null,
+    lecturesManquantes: [issuersQ, issuerCodesQ, issuerDenylistQ].some(
+      (q) => q.isError && q.data === undefined,
+    ),
     /*
      * ⚠ AJOUTÉ le 2026-09-24. Ce hook exposait HUIT lectures et AUCUN état de
      * chargement : chaque consommateur recevait un tableau vide sans pouvoir

@@ -192,6 +192,8 @@ interface Modele {
   savoirs: Record<string, SavoirEmetteur>
   /** Mots courants et voix par fournisseur ; `null` = pas lu. */
   savoirGlobal: SavoirGlobal | null
+  /** Fournisseurs, habitudes ou interdictions en échec de lecture. */
+  lecturesManquantes: boolean
   /** SIREN de l'hôtel (vus chez au moins 3 fournisseurs) : jamais celui d'un émetteur. */
   sirensHotel?: ReadonlySet<string>
 }
@@ -245,8 +247,13 @@ function detecter(
     ),
   )
   const detection = depuisV2(ancienne, v2)
+  // Une lecture manque : ni la proposition ni son absence ne sont fiables.
+  const incomplet =
+    m.lecturesManquantes ||
+    !m.savoirGlobal ||
+    (!!emetteur && !Object.hasOwn(m.savoirs, emetteur))
   return {
-    detection: m.savoirGlobal ? detection : { ...detection, incomplet: true },
+    detection: incomplet ? { ...detection, incomplet } : detection,
     emetteur,
     nom: known?.display ?? null,
   }
@@ -272,8 +279,7 @@ async function processInvoice(
     // Modèle lu APRÈS la lecture du PDF (plan facturation-seance-tampon,
     // étape 1) : une facture restée en file pendant qu'on en tamponnait
     // d'autres profite de ce qui vient d'être appris.
-    const modele = lireModele()
-    const { issuers, issuerMemory } = modele
+    let modele = lireModele()
     // Empreinte du document (natif → texte, OCR → octets) : identifie le PDF pour la détection
     // de doublon (déjà appris ?) et le journal d'apprentissage.
     const hash = await hashDocument(res.method, res.text, record.file)
@@ -284,11 +290,11 @@ async function processInvoice(
     // SIREN lu sur la facture (SIRET/SIREN validé Luhn) : identité émetteur fiable, calculée
     // UNE fois ici puis portée par le record → clé canonique cohérente pour reconnaître,
     // apprendre et curer. undefined si aucun numéro valide (repli nom).
-    const siren = sirenEmetteur(res.text, modele)
+    let siren = sirenEmetteur(res.text, modele)
     // Pré-remplissage de l'émetteur, par priorité : émetteur DÉJÀ appris (reconnu par SIREN
     // d'abord, sinon par son nom dans le texte) > mot-clé d'une règle reconnue > vide (jamais
     // deviné). Résolu AVANT la détection pour en dériver le prior émetteur et sa denylist.
-    const known = matchIssuer(res.text, issuers, siren)
+    let known = matchIssuer(res.text, modele.issuers, siren)
     // Savoir de cet émetteur lu AVANT de détecter (même clé que l'écran, en cache) :
     // la première proposition est déjà celle du moteur v2. Échec de lecture : v2
     // juge sans le nuage de l'émetteur (repli global), rien n'est bloqué.
@@ -310,6 +316,14 @@ async function processInvoice(
         log.warn('facturation', err)
       }
     }
+    // Modèle RELU après ces attentes : ce qui a été lu ou appris entre-temps n'a
+    // pas touché cette facture (encore « en lecture »), elle le manquerait.
+    modele = lireModele()
+    siren = sirenEmetteur(res.text, modele)
+    known = matchIssuer(res.text, modele.issuers, siren)
+    const { issuers, issuerMemory } = modele
+    savoirs = { ...savoirs, ...modele.savoirs }
+    savoirGlobal = modele.savoirGlobal ?? savoirGlobal
     const { detection: d, emetteur } = detecter(res.text, res.previews, siren, {
       ...modele,
       savoirs,
@@ -440,6 +454,7 @@ export function FacturationBoard() {
     savoirs,
     sirensHotel: sirensHotelListe,
     savoirGlobal,
+    lecturesManquantes,
   } = useFacturationModel({
     lire: LECTURES_ATELIER,
     emetteurs: emetteursOuverts,
@@ -461,6 +476,7 @@ export function FacturationBoard() {
     issuerMemory,
     savoirs,
     savoirGlobal,
+    lecturesManquantes,
     sirensHotel,
   })
   modeleRef.current = {
@@ -471,6 +487,7 @@ export function FacturationBoard() {
     issuerMemory,
     savoirs,
     savoirGlobal,
+    lecturesManquantes,
     sirensHotel,
   }
   const chargerSavoir = (emetteur: string) =>
@@ -548,8 +565,9 @@ export function FacturationBoard() {
         r.status !== 'ready' ||
         r.stamped ||
         r.learned ||
-        r.userEdited ||
-        !r.text
+        !r.text ||
+        // Modifiée à la main : seule une détection incomplète est refaite.
+        (r.userEdited && !r.detection?.incomplet)
       )
         continue
       const m: Modele = {
@@ -560,21 +578,22 @@ export function FacturationBoard() {
         issuerMemory,
         savoirs,
         savoirGlobal,
+        lecturesManquantes,
         sirensHotel,
       }
       // SIREN rechoisi : celui de l'hôtel, connu en cours de séance, est écarté.
       const siren = sirenEmetteur(r.text, m)
-      const patch = miseAJourSeance(
-        r,
-        detecter(r.text, r.previews, siren, m),
-        (nom, codes, garder) =>
-          fillComptes(codes, garder ? r.comptes : {}, (code) =>
-            preferredCompte(
-              issuerMemory,
-              cleEmetteur(nom, siren, issuers),
-              code,
-            ),
-          ),
+      const nouvelle = detecter(r.text, r.previews, siren, m)
+      if (r.userEdited) {
+        // Le message d'échec s'en va ; codes, comptes et nom saisis restent.
+        if (!nouvelle.detection.incomplet)
+          patchInvoice(r.id, { detection: nouvelle.detection })
+        continue
+      }
+      const patch = miseAJourSeance(r, nouvelle, (nom, codes, garder) =>
+        fillComptes(codes, garder ? r.comptes : {}, (code) =>
+          preferredCompte(issuerMemory, cleEmetteur(nom, siren, issuers), code),
+        ),
       )
       if (siren !== r.siren) patchInvoice(r.id, { ...patch, siren })
       else if (patch) patchInvoice(r.id, patch)
@@ -587,6 +606,7 @@ export function FacturationBoard() {
     issuerMemory,
     savoirs,
     savoirGlobal,
+    lecturesManquantes,
     sirensHotel,
   ])
 

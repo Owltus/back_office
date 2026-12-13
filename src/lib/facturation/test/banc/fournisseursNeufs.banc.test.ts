@@ -49,7 +49,7 @@ describe('scénario « fournisseurs neufs »', () => {
    * Avant les corrections (2026-12-13), sur ces dix graines qui n'ont PAS servi à
    * choisir les réglages : 137 premières factures sur 190 avec une imputation fausse,
    * dont 106 fausses à 80 % ou plus ; 67 avec une juste. La surreprésentée était
-   * proposée à tort à 34 inconnus sur 54 (graines de réglage). Après : 29, 13 et 67.
+   * proposée à tort à 34 inconnus sur 54 (graines de réglage). Après : 32, 17 et 67.
    */
   it('un inconnu ne reçoit plus la surreprésentée', () => {
     const total = { factures: 0, juste: 0, fausse: 0, sures: 0, murRien: 0 }
@@ -76,7 +76,7 @@ describe('scénario « fournisseurs neufs »', () => {
     }
     console.log('[neufs]', JSON.stringify(total), 'surreprésentée', touches)
     expect(total.factures).toBe(190)
-    expect(total.fausse).toBeLessThanOrEqual(137 / 2)
+    expect(total.fausse).toBeLessThanOrEqual(40)
     expect(total.juste).toBeGreaterThanOrEqual(63)
     expect(total.sures).toBeLessThanOrEqual(20)
     expect(total.murRien).toBe(0)

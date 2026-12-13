@@ -213,7 +213,7 @@ describe('detectV2 — chaque imputation jugée seule', () => {
   it('un montant habituel aide un peu, jamais seul', () => {
     const c = connaissance(
       Array.from({ length: 4 }, () => ({
-        lignes: [['A', 'bravolin castiron']] as [string, string][],
+        lignes: [['A', 'bravolin castiron doravel']] as [string, string][],
         montants: { A: 49.9 },
       })),
     )
@@ -225,7 +225,7 @@ describe('detectV2 — chaque imputation jugée seule', () => {
     expect(loin).toBe(sans)
     // Borné : moins que ce qu'apporte le mot manquant.
     const complet = detectV2(
-      { texte: 'bravolin castiron', emetteur: 'ombrelune' },
+      { texte: 'bravolin castiron doravel', emetteur: 'ombrelune' },
       c,
     ).scores[0].proba
     expect(avec - sans).toBeLessThan(complet - sans)
@@ -438,6 +438,32 @@ describe('detectV2 — un fournisseur jamais vu', () => {
         sait([...autres, ...Array.from({ length: n }, () => une)]),
       ).scores
     expect(scores(10)).toEqual(scores(1))
+  })
+
+  it('un fournisseur connu est jugé par les AUTRES au nuage global : apprendre ne le dessert pas', () => {
+    // Un mot stable et six mots de passage par facture (menu du jour, références).
+    const passage = (k: number) =>
+      Array.from({ length: 6 }, (_, i) =>
+        ['ba', 'ce', 'di', 'fo', 'gu', 'ly'][i].concat(
+          String.fromCharCode(97 + (k % 26), 97 + ((k * 7 + i) % 26)),
+          'mot',
+        ),
+      ).join(' ')
+    const proba = (n: number) => {
+      const c = sait([
+        ...['un', 'deux', 'trois', 'quatre'].map((x, i) =>
+          doc(`autre ${x}`, `C${i}`, `produit${'abcd'[i]}x`),
+        ),
+        ...Array.from({ length: n }, (_, k) =>
+          doc('cafetier', 'CAFE', `percolateur ${passage(k)}`),
+        ),
+      ])
+      return detectV2(
+        { texte: `percolateur ${passage(99)}`, emetteur: 'cafetier' },
+        c,
+      )
+    }
+    for (const n of [3, 10, 20]) expect(proba(n).codes).toEqual(['CAFE'])
   })
 
   it('un mot courant ne compte pas non plus comme absent', () => {

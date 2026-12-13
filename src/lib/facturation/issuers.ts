@@ -18,6 +18,8 @@ export interface Issuer {
   name: string // clé canonique (issuerKey) : « siren:<9 chiffres> » ou nom normalisé
   display: string // nom lisible à afficher
   count: number // nombre de confirmations
+  /** Aucun mot de ses factures n'est retenu (marque posée en base). */
+  sans_mots?: boolean
 }
 
 /** Texte réduit à ses mots (minuscules, sans accent, ponctuation et retours à

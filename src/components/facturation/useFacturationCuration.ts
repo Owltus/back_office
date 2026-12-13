@@ -5,6 +5,7 @@ import {
   corrigerLearnedDoc,
   regrouperEmetteurs,
   viderMots,
+  marquerSansMots,
   forgetCloudCode,
   forgetIssuerCode as forgetIssuerCodeApi,
   forgetLearnedDoc,
@@ -22,7 +23,11 @@ import {
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
-import { estFournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
+import {
+  estFournisseurLivre,
+  sansMotsRetenus,
+} from '#/lib/facturation/fournisseursLivres.ts'
+import { log } from '#/lib/log.ts'
 import { relireSavoirGlobal } from '#/components/facturation/apprentissageCaches.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
 
@@ -127,25 +132,19 @@ export function useFacturationCuration() {
     relireSavoirsEmetteurs()
   }
 
-  /** Facture passée à un fournisseur de la liste livrée (Expedia, Booking…) : ses
-   *  mots (noms de clients) ne sont pas gardés, comme au tampon. Rend l'échec au
-   *  lieu de le lancer : la correction, elle, est faite, et les caches doivent être
-   *  relus AVANT de le dire. */
-  async function viderSiLivre(
-    nom: string,
-    cible: { hashes?: string[]; issuers?: string[] },
-  ): Promise<{ erreur: unknown } | null> {
-    if (!estFournisseurLivre(nom)) return null
-    try {
-      await viderMots(cible)
-      void queryClient.invalidateQueries({
-        queryKey: facturationKeys.journal(),
-      })
-      return null
-    } catch (erreur) {
-      return { erreur }
-    }
-  }
+  /** Fournisseur connu sous cette clé (dictionnaire en cache). */
+  const ficheDe = (cle: string | null | undefined): Issuer | undefined =>
+    cle
+      ? queryClient
+          .getQueryData<Issuer[]>(facturationKeys.issuers())
+          ?.find((i) => i.name === cle)
+      : undefined
+
+  /** Totaux de la galaxie, calculés par la base. */
+  const relireDepenses = () =>
+    void queryClient.invalidateQueries({
+      queryKey: facturationKeys.depensesToutes(),
+    })
 
   /** Désapprend EXACTEMENT une facture du journal (par hash) : le serveur rejoue ses deltas
    *  figés en soustraction puis retire l'entrée. Pas besoin de re-déposer le PDF.
@@ -161,6 +160,7 @@ export function useFacturationCuration() {
     // Le serveur a décrémenté les compteurs partagés → resynchroniser.
     queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
     relireSavoirGlobal(queryClient)
+    relireDepenses()
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   }
@@ -177,8 +177,24 @@ export function useFacturationCuration() {
       comptes: Record<string, string>
     },
   ): Promise<void> {
+    // Quitte ou rejoint un fournisseur sans mots (Expedia, Booking…) : les mots de
+    // CETTE facture (noms de clients) partent AVANT la correction. Un échec arrête
+    // tout : jamais une facture corrigée dont les mots restent sans qu'on le sache.
+    const avant = ficheDe(
+      queryClient
+        .getQueryData<{ entries: JournalEntry[] }>(facturationKeys.journal())
+        ?.entries.find((e) => e.hash === hash)?.issuerKey,
+    )
+    const nouveauSans =
+      sansMotsRetenus(ficheDe(correction.issuer)) ||
+      estFournisseurLivre(correction.display)
+    const vider = nouveauSans || sansMotsRetenus(avant)
+    if (vider) await viderMots({ hashes: [hash] })
     await corrigerLearnedDoc({ hash, ...correction })
-    const echec = await viderSiLivre(correction.display, { hashes: [hash] })
+    if (nouveauSans && correction.issuer)
+      await marquerSansMots(correction.issuer).catch((err: unknown) =>
+        log.warn('facturation', err),
+      )
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
       facturationKeys.journal(),
       (old) => ({
@@ -189,6 +205,7 @@ export function useFacturationCuration() {
                 issuerKey: correction.issuer || null,
                 codes: [...correction.codes],
                 comptes: { ...correction.comptes },
+                ...(vider ? { deltas: {} } : {}),
               }
             : e,
         ),
@@ -197,19 +214,19 @@ export function useFacturationCuration() {
     // Compteurs partagés recalculés côté serveur → resynchroniser.
     queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
     relireSavoirGlobal(queryClient)
+    relireDepenses()
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
-    if (echec) throw echec.erreur
   }
 
   /** Regroupe deux émetteurs (même fournisseur) : tout passe sous `cible`. */
   async function regrouper(source: string, cible: string): Promise<void> {
+    // L'un des deux est « sans mots » : la cible le devient, AVANT d'en recevoir les
+    // factures (leurs mots restent à portée de « Reconstruire l'apprentissage »).
+    if (sansMotsRetenus(ficheDe(source)) || sansMotsRetenus(ficheDe(cible)))
+      await marquerSansMots(cible)
     await regrouperEmetteurs(source, cible)
-    const nomCible = queryClient
-      .getQueryData<Issuer[]>(facturationKeys.issuers())
-      ?.find((i) => i.name === cible)?.display
-    const echec = await viderSiLivre(nomCible ?? cible, { issuers: [cible] })
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
       facturationKeys.journal(),
       (old) => ({
@@ -221,13 +238,13 @@ export function useFacturationCuration() {
     // Nuages, refus et montants de la source passent sous la cible.
     relireSavoirsEmetteurs()
     relireSavoirGlobal(queryClient)
+    relireDepenses()
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
     queryClient.invalidateQueries({
       queryKey: facturationKeys.issuerDenylist(),
     })
-    if (echec) throw echec.erreur
   }
 
   return {

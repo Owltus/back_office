@@ -96,7 +96,7 @@ export async function fetchIssuers(): Promise<Issuer[]> {
   return readAllPages<Issuer>((from, to) =>
     supabase
       .from('facturation_issuers')
-      .select('name, display, count')
+      .select('name, display, count, sans_mots')
       .order('name', { ascending: true })
       .range(from, to),
   )
@@ -696,6 +696,15 @@ export async function viderMots(cible: {
   })
   if (error) throw error
   return typeof data === 'number' ? data : 0
+}
+
+/** Marque un fournisseur « sans mots » : plus rien n'est retenu de ses factures,
+ *  même si son nom affiché change. N'efface rien de ce qui est déjà appris. */
+export async function marquerSansMots(issuer: string): Promise<void> {
+  const { error } = await supabase.rpc('facturation_marquer_sans_mots', {
+    p_issuer: issuer,
+  })
+  if (error) throw error
 }
 
 /** SIREN vus sur les factures d'au moins 3 fournisseurs différents (l'hôtel). */

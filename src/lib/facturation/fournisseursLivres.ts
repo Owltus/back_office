@@ -1,9 +1,9 @@
 import { allRules } from '#/lib/facturation/detect.ts'
+import type { Issuer } from '#/lib/facturation/issuers.ts'
 import type {
   DocumentAppris,
   LigneNuage,
 } from '#/lib/facturation/nuagesEmetteur.ts'
-import { normalize } from '#/lib/facturation/text.ts'
 
 /*
  * Fournisseurs de la liste livrée (`SEED_RULES` : Expedia, Booking, Coriolis, KPMG…)
@@ -16,20 +16,61 @@ import { normalize } from '#/lib/facturation/text.ts'
  * autre fournisseur peut citer « booking » ou « amex ».
  */
 
-/** Un mot-clé livré = un ou plusieurs mots ENTIERS et voisins du nom
- *  (« OTA Insight » pour `otainsight`, jamais « Pharmadyen » pour `adyen`). */
-export function estFournisseurLivre(
-  nom: string | null | undefined,
-  mots: readonly string[] = allRules().flatMap((r) => r.keywords),
-): boolean {
-  const t = normalize(nom ?? '')
+/** Marques écrites en deux mots (« OTA Insight », « Day Use ») : seuls ces
+ *  mots-clés se cherchent à cheval sur des mots voisins (« Am Ex » n'est pas Amex). */
+const COMPOSES = [
+  'otainsight',
+  'dayuse',
+  'bnetwork',
+  'loungeup',
+  'lightspeed',
+  'backyou',
+  'olakala',
+]
+/** Mêmes fournisseurs sous leur nom complet ou celui de leur société. */
+const NOMS_COMPLETS = [
+  'american express',
+  'cheques vacances',
+  'travelscape',
+  'lodging partner services',
+]
+/** Mot-clé assez long pour commencer un mot (« ExpediaGroup », « bookingcom »)
+ *  sans confusion (« Locamat » n'est pas Locam). */
+const PREFIXE_MIN = 7
+
+export function estFournisseurLivre(nom: string | null | undefined): boolean {
+  // Découpé AVANT de retirer quoi que ce soit : une espace insécable ou un tiret
+  // long sépare deux mots.
+  const mots = (nom ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
-  return t.some((_, i) => {
-    let colle = ''
-    return t.slice(i, i + 3).some((m) => mots.includes((colle += m)))
-  })
+  const phrase = ` ${mots.join(' ')} `
+  return (
+    NOMS_COMPLETS.some((n) => phrase.includes(` ${n} `)) ||
+    allRules()
+      .flatMap((r) => r.keywords)
+      .some((k) =>
+        mots.some(
+          (m, i) =>
+            m === k ||
+            (k.length >= PREFIXE_MIN && m.startsWith(k)) ||
+            (COMPOSES.includes(k) &&
+              (m + (mots[i + 1] ?? '') === k ||
+                m + (mots[i + 1] ?? '') + (mots[i + 2] ?? '') === k)),
+        ),
+      )
+  )
 }
+
+/** Ce fournisseur ne retient aucun mot : marqué en base, ou reconnu à son nom.
+ *  La marque compte autant que le nom, réécrit à chaque tampon (« Expedia » puis
+ *  « Travelscape », même SIREN). */
+export const sansMotsRetenus = (
+  f: Pick<Issuer, 'display' | 'sans_mots'> | undefined,
+): boolean => !!f && (f.sans_mots === true || estFournisseurLivre(f.display))
 
 /**
  * Le document sans AUCUN mot ; imputations, montants, refus et lignes restent.
