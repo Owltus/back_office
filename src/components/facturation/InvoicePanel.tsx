@@ -46,6 +46,10 @@ import {
   ContextMenuTrigger,
 } from '#/components/ui/context-menu.tsx'
 import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
+import {
+  estFournisseurLivre,
+  sansMots,
+} from '#/lib/facturation/fournisseursLivres.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
   forgetLearnedDoc,
@@ -148,9 +152,11 @@ function ImputationList({
   if (codes.length === 0) {
     return (
       <p className="text-xs text-muted-foreground">
-        {detection?.abstained
-          ? 'Preuve insuffisante — ajoutez une imputation.'
-          : 'Aucune imputation — ajoutez-en une ou plusieurs.'}
+        {detection?.incomplet
+          ? "Suggestions incomplètes : une lecture a échoué. Choisissez l'imputation."
+          : detection?.abstained
+            ? 'Aucune imputation sûre pour cette facture. Choisissez-la.'
+            : 'Aucune imputation — ajoutez-en une ou plusieurs.'}
       </p>
     )
   }
@@ -539,7 +545,6 @@ export function InvoicePanel({
         // Le nom d'émetteur n'entre PAS dans les nuages : son signal vit dans le modèle
         // séparé émetteur→codes, ce qui garde les nuages propres.
         const learnedCodes = [...record.codes]
-        const deltas = countTokens(record.text)
         const learnSupplier = canLearn(record.supplierName, record.siren)
         const name = learnSupplier
           ? cleEmetteur(record.supplierName, record.siren, issuers)
@@ -547,7 +552,15 @@ export function InvoicePanel({
         const display = learnSupplier ? record.supplierName.trim() : ''
         // Lignes (montant cliqué et sa désignation), refus et montants HT : appris à
         // la ligne, dans la MÊME transaction que l'ancien apprentissage (étape 8).
-        const lignes = lignesApprises(record)
+        // Fournisseur de la liste livrée (Expedia, Booking…) : AUCUN mot retenu
+        // (noms de clients).
+        const brut = {
+          deltas: countTokens(record.text),
+          lignes: lignesApprises(record),
+        }
+        const { deltas, lignes } = estFournisseurLivre(record.supplierName)
+          ? sansMots(brut)
+          : brut
         const learnedRefus = [...(record.refuses ?? [])]
         const { parCode: montantsAppris } = montantsDes(
           learnedCodes,

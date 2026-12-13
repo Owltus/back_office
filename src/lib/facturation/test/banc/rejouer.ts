@@ -24,8 +24,13 @@ import type {
   LigneNuage,
 } from '#/lib/facturation/nuagesEmetteur.ts'
 import { detectV2, REGLAGES_V2 } from '#/lib/facturation/detectV2.ts'
-import type { ReglagesV2 } from '#/lib/facturation/detectV2.ts'
-import { depuisV2 } from '#/lib/facturation/connaissance.ts'
+import type { ConnaissanceV2, ReglagesV2 } from '#/lib/facturation/detectV2.ts'
+import { depuisV2, nuageGlobal } from '#/lib/facturation/connaissance.ts'
+import {
+  estFournisseurLivre,
+  sansMots,
+} from '#/lib/facturation/fournisseursLivres.ts'
+import { savoirGlobal } from '#/lib/facturation/motsPertinents.ts'
 
 /*
  * Banc de mesure — REJEU « une facture à la fois » (pur, en mémoire, rien n'est écrit).
@@ -84,8 +89,8 @@ export interface EtatAppris {
   vues: number
   /** Apprentissage à la ligne, par émetteur (miroir de la base v2). */
   emetteurs: EtatEmetteurs
-  /** Imputation → factures qui la portent, tous émetteurs. */
-  facturesCode: Record<string, number>
+  /** Journal des factures apprises (d'où viennent mots courants et voix). */
+  docs: DocumentAppris[]
 }
 
 export interface Proposition {
@@ -112,7 +117,7 @@ export function etatVide(): EtatAppris {
     issuerCodes: { perIssuer: {} },
     vues: 0,
     emetteurs: etatEmetteursVide(),
-    facturesCode: {},
+    docs: [],
   }
 }
 
@@ -148,7 +153,7 @@ export function apprendre(
   const codes = [...new Set(f.codes)]
   if (codes.length === 0) return etat
   const mots = motsDe(f)
-  const doc: DocumentAppris = {
+  const brut: DocumentAppris = {
     emetteur: f.emetteur,
     codes,
     deltas: mots,
@@ -156,6 +161,8 @@ export function apprendre(
     refus,
     montants: f.montants ?? null,
   }
+  // Liste livrée : aucun mot retenu, comme au tampon.
+  const doc = estFournisseurLivre(f.emetteur) ? sansMots(brut) : brut
   // Nuage global : mêmes apports que par émetteur (`apportsGlobal`, miroir de
   // `private.facturation_apports_global`) ; produit cartésien pour l'ancien chemin.
   const pool = mergePools(etat.pool, { perCode: apportsGlobal(doc) })
@@ -164,14 +171,12 @@ export function apprendre(
       ? bumpIssuerCodes(etat.issuerCodes, f.emetteur, codes)
       : etat.issuerCodes
   const emetteurs = apprendreDocument(etat.emetteurs, doc)
-  const facturesCode = { ...etat.facturesCode }
-  for (const c of codes) facturesCode[c] = (facturesCode[c] ?? 0) + 1
   return {
     pool,
     issuerCodes,
     vues: etat.vues + 1,
     emetteurs,
-    facturesCode,
+    docs: [...etat.docs, doc],
   }
 }
 
@@ -254,19 +259,33 @@ export const moteurAncien: Moteur = (f, etat) => {
   return { codes: d.codes, probas }
 }
 
+/** Savoir global (mots courants, voix), recalculé comme la base après chaque facture. */
+const savoirsGlobaux = new WeakMap<EtatAppris, ConnaissanceV2>()
+export function connaissanceDe(etat: EtatAppris): ConnaissanceV2 {
+  const deja = savoirsGlobaux.get(etat)
+  if (deja) return deja
+  const out: ConnaissanceV2 = {
+    emetteurs: etat.emetteurs,
+    global: nuageGlobal(
+      savoirGlobal(etat.docs),
+      etat.issuerCodes,
+      Object.entries(etat.emetteurs.factures).map(([name, count]) => ({
+        name,
+        display: name,
+        count,
+      })),
+    ),
+  }
+  savoirsGlobaux.set(etat, out)
+  return out
+}
+
 /** Moteur v2 (`detectV2`), réglages injectables (mutations, réglage au banc). */
 export function moteurV2Avec(r: ReglagesV2 = REGLAGES_V2): Moteur {
   return (f, etat) => {
     const d = detectV2(
       { texte: texteDe(f), emetteur: f.emetteur, montants: f.montantsLus },
-      {
-        emetteurs: etat.emetteurs,
-        global: {
-          pool: mergePools(seedPool(), etat.pool),
-          facturesCode: etat.facturesCode,
-          factures: etat.vues,
-        },
-      },
+      connaissanceDe(etat),
       r,
     )
     const probas: Record<string, number> = {}
@@ -295,10 +314,7 @@ export const moteurEcran: Moteur = (f, etat) => {
   )
   const v2 = detectV2(
     { texte, emetteur: f.emetteur, montants: f.montantsLus },
-    {
-      emetteurs: etat.emetteurs,
-      global: { pool, facturesCode: etat.facturesCode, factures: etat.vues },
-    },
+    connaissanceDe(etat),
   )
   const d = depuisV2(ancienne, v2)
   const probas: Record<string, number> = {}

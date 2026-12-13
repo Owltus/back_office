@@ -7,6 +7,10 @@ describe('facturationKeys', () => {
   it('fige les valeurs de chaque clé', () => {
     expect(facturationKeys.all).toEqual(['facturation'])
     expect(facturationKeys.clouds()).toEqual(['facturation', 'clouds'])
+    expect(facturationKeys.savoirGlobal()).toEqual([
+      'facturation',
+      'savoirGlobal',
+    ])
     expect(facturationKeys.issuers()).toEqual(['facturation', 'issuers'])
     expect(facturationKeys.issuerCodes()).toEqual([
       'facturation',

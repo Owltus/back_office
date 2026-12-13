@@ -26,6 +26,7 @@ vi.mock('#/lib/facturation/cloudService.ts', () => ({
   fetchBudgetLines: vi.fn(async () => []),
   fetchComptes: vi.fn(async () => []),
   fetchSirensHotel: vi.fn(async () => []),
+  fetchSavoirGlobal: vi.fn(async () => ({ courants: [], voix: {}, total: {} })),
   fetchSavoirEmetteur: vi.fn(async (e: string) => ({
     nuages: { A: { [e]: 1 } },
     refus: {},
@@ -116,6 +117,27 @@ describe('useFacturationModel — lectures à la demande', () => {
     rerender()
     rerender()
     expect(result.current.savoirs).toBe(avant)
+  })
+
+  it('mots courants : une lecture, null tant que non lus ou en échec', async () => {
+    const { result } = monter({ lire: LECTURES_ATELIER })
+    expect(result.current.savoirGlobal).toBeNull()
+    await waitFor(() =>
+      expect(result.current.savoirGlobal).toEqual({
+        courants: [],
+        voix: {},
+        total: {},
+      }),
+    )
+    expect(cloud.fetchSavoirGlobal).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    vi.mocked(cloud.fetchSavoirGlobal).mockRejectedValueOnce(new Error('panne'))
+    const panne = monter({ lire: LECTURES_ATELIER })
+    await waitFor(() =>
+      expect(panne.result.current.chargement.savoirGlobal).toBe(false),
+    )
+    expect(panne.result.current.savoirGlobal).toBeNull()
   })
 
   it('un dialogue fermé ne lit aucun savoir', async () => {

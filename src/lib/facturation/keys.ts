@@ -12,6 +12,9 @@ export const facturationKeys = {
    *  correction, reconstruction) le relit aussi. */
   savoirEmetteur: (emetteur: string) =>
     ['facturation', 'clouds', 'emetteur', emetteur] as const,
+  /** Mots courants et voix par fournisseur (`motsPertinents.ts`). À PART de
+   *  `clouds()` : relu seul après chaque tampon, sans relire les savoirs. */
+  savoirGlobal: () => ['facturation', 'savoirGlobal'] as const,
   issuers: () => ['facturation', 'issuers'] as const,
   issuerCodes: () => ['facturation', 'issuerCodes'] as const,
   issuerDenylist: () => ['facturation', 'issuerDenylist'] as const,

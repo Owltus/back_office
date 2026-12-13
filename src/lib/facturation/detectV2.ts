@@ -3,7 +3,6 @@ import type { EtatEmetteurs } from '#/lib/facturation/nuagesEmetteur.ts'
 import { emetteurValide } from '#/lib/facturation/nuagesEmetteur.ts'
 import { normalize } from '#/lib/facturation/text.ts'
 import { tokenize } from '#/lib/facturation/wordpool.ts'
-import type { WordPool } from '#/lib/facturation/wordpool.ts'
 
 /*
  * Détection v2 — CHAQUE imputation jugée SEULE (logique pure, sans IA).
@@ -25,6 +24,11 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *    chemin (produit cartésien), d'où le retrait de la parade `transverses` (mots
  *    d'en-tête rangés sous toutes les imputations), sans effet mesuré sur un
  *    global propre.
+ *    Le nuage global se compte en FOURNISSEURS, une voix chacun, et les MOTS
+ *    COURANTS (vus chez 3 fournisseurs et sous 2 imputations) sont ignorés partout,
+ *    présents comme absents (2026-12-13, `motsPertinents.ts`) : une seule facture de
+ *    maintenance apprise en entier faisait proposer la maintenance à presque tout
+ *    nouveau fournisseur, par ses mentions légales.
  *    - mot PRÉSENT plus fréquent dans l'imputation que dans le fond : + ln(q / b)
  *      (« présents » ; un mot présent qui ne la concerne pas ne compte pas contre
  *      elle : il appartient à une autre ligne de la facture) ;
@@ -53,13 +57,23 @@ import type { WordPool } from '#/lib/facturation/wordpool.ts'
  *    habituelles à égalité : rien (pas de devinette).
  */
 
-/** Nuage global (ancien, graine + appris) et ses comptes de factures. */
+/**
+ * Ce que TOUS les fournisseurs disent ensemble, compté en FOURNISSEURS (une voix
+ * chacun, `motsPertinents.ts`), numérateurs et dénominateurs. La liste livrée y vaut
+ * une voix par mot-clé.
+ */
 export interface NuageGlobal {
-  pool: WordPool
-  /** Imputation → nombre de factures qui la portent, tous émetteurs. */
-  facturesCode: Record<string, number>
-  /** Nombre total de factures apprises. */
-  factures: number
+  /** Imputation → mot → nombre de fournisseurs. */
+  voix: Record<string, Record<string, number>>
+  /** Mot → nombre de fournisseurs, toutes imputations (un fournisseur à deux
+   *  imputations ne compte qu'une fois). */
+  total: Record<string, number>
+  /** Mots courants, ignorés partout (jamais un mot-clé livré). */
+  courants: ReadonlySet<string>
+  /** Imputation → nombre de fournisseurs qui la portent. */
+  fournisseursCode: Record<string, number>
+  /** Nombre de fournisseurs connus. */
+  fournisseurs: number
 }
 
 export interface ConnaissanceV2 {
@@ -232,7 +246,7 @@ function parts(s: Source, t: string): { q: number; b: number } {
 
 /** Mots des règles livrées (graine du nuage global), calculés une fois. */
 let grainePrete: Set<string> | null = null
-function motsDeGraine(): Set<string> {
+export function motsDeGraine(): Set<string> {
   grainePrete ??= new Set(
     allRules().flatMap((r) => r.keywords.flatMap((k) => tokenize(k))),
   )
@@ -291,15 +305,15 @@ export function caracteristiques(
     autres: Math.max(0, totalE - nE),
   }
   const g = c.global
-  const nG = compte(g.facturesCode[code])
-  const facturesG = Math.max(compte(g.factures), nG)
-  const celluleG = g.pool.perCode[code] ?? {}
+  const nG = compte(g.fournisseursCode[code])
+  const totalG = Math.max(compte(g.fournisseurs), nG)
+  const celluleG = g.voix[code] ?? {}
   const sourceG: Source = {
     cellule: celluleG,
-    tot: totaux(g.pool.perCode),
-    // Une imputation semée sans facture compte pour une (la graine pèse déjà).
+    tot: g.total,
+    // Une imputation semée sans fournisseur compte pour un.
     n: Math.max(nG, Object.keys(celluleG).length ? 1 : 0),
-    autres: Math.max(0, facturesG - nG),
+    autres: Math.max(0, totalG - nG),
   }
   const w = nE / (nE + REPLI)
 
@@ -316,6 +330,7 @@ export function caracteristiques(
   let presents = 0
   const mots = ctx.mots
   for (const t of mots) {
+    if (g.courants.has(t)) continue
     if (!(t in sourceE.cellule) && !(t in celluleG)) continue
     const { q, b } = partsMot(t)
     const llr = Math.log(q / b)
@@ -340,7 +355,7 @@ export function caracteristiques(
   ])
   for (const t of vocabulaire) {
     // Un mot-clé livré désigne UN fournisseur parmi d'autres : son absence ne dit rien.
-    if (mots.has(t) || graine.has(t)) continue
+    if (mots.has(t) || graine.has(t) || g.courants.has(t)) continue
     const { q, b } = partsMot(t)
     if (q <= b) continue
     const v = Math.max(Math.log((1 - q) / (1 - b)), -ABSENT_MAX)
@@ -351,7 +366,7 @@ export function caracteristiques(
   // Habitude : part (lissée) des factures de l'émetteur qui portent l'imputation,
   // repliée vers la part globale tant que l'émetteur est jeune.
   const pE = part((nE + 0.5) / (totalE + 1))
-  const pG = part((nG + 0.5) / (facturesG + 1))
+  const pG = part((nG + 0.5) / (totalG + 1))
   const wE = totalE / (totalE + REPLI)
   const p = part(wE * pE + (1 - wE) * pG)
   const habitude = Math.log(p / (1 - p))
@@ -436,8 +451,8 @@ export function imputationsPossibles(
     ? vues
     : [
         ...vues,
-        ...Object.keys(c.global.facturesCode),
-        ...Object.keys(c.global.pool.perCode),
+        ...Object.keys(c.global.fournisseursCode),
+        ...Object.keys(c.global.voix),
         ...regles,
       ]
   return [...new Set(toutes)].filter((code) => !entree.deny?.has(code))

@@ -5,6 +5,7 @@ import type { IssuerDenylist } from '#/lib/facturation/issuerDenylist.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import type { IssuerMemory } from '#/lib/facturation/issuerMemory.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
+import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
 import type { EmplacementTampon } from '#/lib/facturation/emplacementTampon.ts'
 import type {
   BudgetLine,
@@ -663,6 +664,38 @@ export async function retenirEmplacementTampon(entry: {
     p_sirens: entry.sirens,
   })
   if (error) throw error
+}
+
+const estObjet = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Mots courants et voix par fournisseur, calculés dans la base (un seul objet). */
+export async function fetchSavoirGlobal(): Promise<SavoirGlobal> {
+  const { data, error } = await supabase.rpc('facturation_savoir_global')
+  if (error) throw error
+  const d: unknown = data
+  if (!estObjet(d) || !Array.isArray(d.courants) || !estObjet(d.voix))
+    throw new Error('Savoir global illisible')
+  return {
+    courants: d.courants as string[],
+    voix: d.voix as SavoirGlobal['voix'],
+    total: (estObjet(d.total) ? d.total : {}) as SavoirGlobal['total'],
+  }
+}
+
+/** Efface DÉFINITIVEMENT les mots retenus des factures `hashes` et de toutes celles
+ *  des fournisseurs `issuers` (montants, imputations et dates restent). Rend le
+ *  nombre de factures vidées. */
+export async function viderMots(cible: {
+  hashes?: string[]
+  issuers?: string[]
+}): Promise<number> {
+  const { data, error } = await supabase.rpc('facturation_vider_mots', {
+    p_hashes: cible.hashes ?? [],
+    p_issuers: cible.issuers ?? [],
+  })
+  if (error) throw error
+  return typeof data === 'number' ? data : 0
 }
 
 /** SIREN vus sur les factures d'au moins 3 fournisseurs différents (l'hôtel). */

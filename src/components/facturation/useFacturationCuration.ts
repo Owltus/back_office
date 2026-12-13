@@ -4,6 +4,7 @@ import {
   addIssuerDeny,
   corrigerLearnedDoc,
   regrouperEmetteurs,
+  viderMots,
   forgetCloudCode,
   forgetIssuerCode as forgetIssuerCodeApi,
   forgetLearnedDoc,
@@ -20,6 +21,9 @@ import {
 } from '#/lib/facturation/issuerDenylist.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
+import type { Issuer } from '#/lib/facturation/issuers.ts'
+import { estFournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
+import { relireSavoirGlobal } from '#/components/facturation/apprentissageCaches.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
 
 /*
@@ -107,6 +111,7 @@ export function useFacturationCuration() {
       delete perCode[code]
       return { perCode }
     })
+    relireSavoirGlobal(queryClient)
   }
 
   /** Lève une interdiction émetteur↔code (undo d'un ban) → le code redevient candidat. */
@@ -122,6 +127,26 @@ export function useFacturationCuration() {
     relireSavoirsEmetteurs()
   }
 
+  /** Facture passée à un fournisseur de la liste livrée (Expedia, Booking…) : ses
+   *  mots (noms de clients) ne sont pas gardés, comme au tampon. Rend l'échec au
+   *  lieu de le lancer : la correction, elle, est faite, et les caches doivent être
+   *  relus AVANT de le dire. */
+  async function viderSiLivre(
+    nom: string,
+    cible: { hashes?: string[]; issuers?: string[] },
+  ): Promise<{ erreur: unknown } | null> {
+    if (!estFournisseurLivre(nom)) return null
+    try {
+      await viderMots(cible)
+      void queryClient.invalidateQueries({
+        queryKey: facturationKeys.journal(),
+      })
+      return null
+    } catch (erreur) {
+      return { erreur }
+    }
+  }
+
   /** Désapprend EXACTEMENT une facture du journal (par hash) : le serveur rejoue ses deltas
    *  figés en soustraction puis retire l'entrée. Pas besoin de re-déposer le PDF.
    *  `clouds()` couvre aussi le savoir par émetteur (clé rangée dessous). */
@@ -135,6 +160,7 @@ export function useFacturationCuration() {
     )
     // Le serveur a décrémenté les compteurs partagés → resynchroniser.
     queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
+    relireSavoirGlobal(queryClient)
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   }
@@ -152,6 +178,7 @@ export function useFacturationCuration() {
     },
   ): Promise<void> {
     await corrigerLearnedDoc({ hash, ...correction })
+    const echec = await viderSiLivre(correction.display, { hashes: [hash] })
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
       facturationKeys.journal(),
       (old) => ({
@@ -169,14 +196,20 @@ export function useFacturationCuration() {
     )
     // Compteurs partagés recalculés côté serveur → resynchroniser.
     queryClient.invalidateQueries({ queryKey: facturationKeys.clouds() })
+    relireSavoirGlobal(queryClient)
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
+    if (echec) throw echec.erreur
   }
 
   /** Regroupe deux émetteurs (même fournisseur) : tout passe sous `cible`. */
   async function regrouper(source: string, cible: string): Promise<void> {
     await regrouperEmetteurs(source, cible)
+    const nomCible = queryClient
+      .getQueryData<Issuer[]>(facturationKeys.issuers())
+      ?.find((i) => i.name === cible)?.display
+    const echec = await viderSiLivre(nomCible ?? cible, { issuers: [cible] })
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
       facturationKeys.journal(),
       (old) => ({
@@ -187,12 +220,14 @@ export function useFacturationCuration() {
     )
     // Nuages, refus et montants de la source passent sous la cible.
     relireSavoirsEmetteurs()
+    relireSavoirGlobal(queryClient)
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuers() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
     queryClient.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })
     queryClient.invalidateQueries({
       queryKey: facturationKeys.issuerDenylist(),
     })
+    if (echec) throw echec.erreur
   }
 
   return {

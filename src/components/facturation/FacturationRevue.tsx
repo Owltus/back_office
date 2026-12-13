@@ -27,7 +27,13 @@ import { reviewQueue, type Anomaly } from '#/lib/facturation/anomalies.ts'
 import { computeStats, rankWords } from '#/lib/facturation/wordpool.ts'
 import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
-import { reconstruireEmetteurs } from '#/lib/facturation/cloudService.ts'
+import {
+  reconstruireEmetteurs,
+  viderMots,
+} from '#/lib/facturation/cloudService.ts'
+import { estFournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
+import { relireSavoirGlobal } from '#/components/facturation/apprentissageCaches.ts'
+import type { Issuer } from '#/lib/facturation/issuers.ts'
 import type { ResumeReconstruction } from '#/lib/facturation/cloudService.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
 import { log } from '#/lib/log.ts'
@@ -318,8 +324,10 @@ function DocRow({
  * 20261209130000). Idempotent.
  */
 function ReconstructionEmetteurs({
+  issuers,
   confirm,
 }: {
+  issuers: Issuer[]
   confirm: ReturnType<typeof useConfirm>['confirm']
 }) {
   const queryClient = useQueryClient()
@@ -335,7 +343,10 @@ function ReconstructionEmetteurs({
           Tous les mots appris sont recalculés depuis l'historique des factures,
           par fournisseur et pour l'ensemble. Les factures à plusieurs
           imputations sans montant cliqué ne sont pas utilisées, et les mots qui
-          ne viennent d'aucune facture de l'historique sont retirés.
+          ne viennent d'aucune facture de l'historique sont retirés. Les mots
+          des factures des fournisseurs reconnus à leur nom (Expedia, Booking,
+          Coriolis…) sont effacés définitivement, car ils contiennent des noms
+          de clients. Les montants, imputations et dates restent.
         </>
       ),
       confirmLabel: 'Reconstruire',
@@ -345,6 +356,12 @@ function ReconstructionEmetteurs({
     setErreur(false)
     setResume(null)
     try {
+      // Fournisseurs de la liste livrée : leurs mots (noms de clients) quittent
+      // l'historique AVANT le calcul, sinon il les reprendrait.
+      const livres = issuers
+        .filter((i) => estFournisseurLivre(i.display))
+        .map((i) => i.name)
+      if (livres.length) await viderMots({ issuers: livres })
       setResume(await reconstruireEmetteurs())
       // Le journal change (factures reprises) et TOUS les nuages sont
       // recalculés (par émetteur et global) : tout `clouds()` est relu.
@@ -354,6 +371,7 @@ function ReconstructionEmetteurs({
       void queryClient.invalidateQueries({
         queryKey: facturationKeys.clouds(),
       })
+      relireSavoirGlobal(queryClient)
     } catch (err) {
       log.warn('facturation', err)
       setErreur(true)
@@ -1002,7 +1020,7 @@ export function RevueDialog({
             </>
           )}
           {canManage && !enChargement && (
-            <ReconstructionEmetteurs confirm={confirm} />
+            <ReconstructionEmetteurs issuers={issuers} confirm={confirm} />
           )}
         </div>
         {confirmDialog}

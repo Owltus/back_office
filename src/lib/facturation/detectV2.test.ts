@@ -9,8 +9,12 @@ import {
 } from '#/lib/facturation/detectV2.ts'
 import type { ConnaissanceV2 } from '#/lib/facturation/detectV2.ts'
 import { ISSUER_ONLY_MAX } from '#/lib/facturation/detect.ts'
+import { nuageGlobal } from '#/lib/facturation/connaissance.ts'
 import {
-  apportsNuage,
+  savoirGlobal,
+  savoirGlobalVide,
+} from '#/lib/facturation/motsPertinents.ts'
+import {
   apprendreDocument,
   etatEmetteursVide,
 } from '#/lib/facturation/nuagesEmetteur.ts'
@@ -35,8 +39,7 @@ function connaissance(
   }[],
 ): ConnaissanceV2 {
   let emetteurs: EtatEmetteurs = etatEmetteursVide()
-  const perCode: Record<string, Record<string, number>> = {}
-  const facturesCode: Record<string, number> = {}
+  const docs: DocumentAppris[] = []
   for (const f of factures) {
     const codes = [...new Set(f.lignes.map(([c]) => c))]
     const texte = f.lignes.map(([, t]) => t).join(' ')
@@ -54,18 +57,19 @@ function connaissance(
       montants: f.montants ?? null,
     }
     emetteurs = apprendreDocument(emetteurs, d)
-    for (const c of codes) facturesCode[c] = (facturesCode[c] ?? 0) + 1
-    // Nuage global : mêmes apports que par émetteur (lignes claires à leur code),
-    // comme dans une base repartie de zéro (plus de produit cartésien).
-    for (const [c, mots] of Object.entries(apportsNuage(d))) {
-      const cellule = (perCode[c] ??= {})
-      for (const [t, n] of Object.entries(mots))
-        cellule[t] = (cellule[t] ?? 0) + n
-    }
+    docs.push(d)
   }
   return {
     emetteurs,
-    global: { pool: { perCode }, facturesCode, factures: factures.length },
+    global: nuageGlobal(
+      savoirGlobal(docs),
+      { perIssuer: emetteurs.facturesCode },
+      Object.entries(emetteurs.factures).map(([name, count]) => ({
+        name,
+        display: name,
+        count,
+      })),
+    ),
   }
 }
 
@@ -190,8 +194,8 @@ describe('detectV2 — chaque imputation jugée seule', () => {
     ])
     c.emetteurs.facturesCode.ombrelune = { A: 9 }
     c.emetteurs.factures.ombrelune = 2
-    c.global.facturesCode = { A: 9 }
-    c.global.factures = 2
+    c.global.fournisseursCode = { A: 9 }
+    c.global.fournisseurs = 2
     const d = detectV2({ texte: 'bravolin castiron', emetteur: 'ombrelune' }, c)
     const a = d.scores.find((x) => x.code === 'A')!
     expect(Number.isFinite(a.detail.habitude)).toBe(true)
@@ -350,7 +354,7 @@ describe('detectV2 — invariants (propriétés)', () => {
 describe('detectV2 — base vide (départ à zéro)', () => {
   const vide: ConnaissanceV2 = {
     emetteurs: etatEmetteursVide(),
-    global: { pool: { perCode: {} }, facturesCode: {}, factures: 0 },
+    global: nuageGlobal(savoirGlobalVide(), { perIssuer: {} }, []),
   }
   it('rien appris : rien proposé, sans erreur', () => {
     const d = detectV2(
@@ -365,5 +369,98 @@ describe('detectV2 — base vide (départ à zéro)', () => {
       vide,
     )
     expect(d.codes).toEqual(['FACOMPTooo'])
+  })
+})
+
+describe('detectV2 — un fournisseur jamais vu', () => {
+  const legal = 'siret banque virement penalites'
+  /** Une facture ; `claires` faux : rien de clair, la facture entière est apprise. */
+  const doc = (
+    emetteur: string,
+    code: string,
+    produits: string,
+    claires = true,
+  ): DocumentAppris => ({
+    emetteur,
+    codes: [code],
+    deltas: countTokens(`${legal} ${produits}`),
+    lignes: claires
+      ? [{ code, montant: null, mots: countTokens(produits), claire: true }]
+      : [],
+    refus: [],
+    montants: null,
+  })
+  const sait = (docs: DocumentAppris[]): ConnaissanceV2 => {
+    const emetteurs = docs.reduce(apprendreDocument, etatEmetteursVide())
+    return {
+      emetteurs,
+      global: nuageGlobal(
+        savoirGlobal(docs),
+        { perIssuer: emetteurs.facturesCode },
+        Object.entries(emetteurs.factures).map(([name, count]) => ({
+          name,
+          display: name,
+          count,
+        })),
+      ),
+    }
+  }
+  const inconnu = (texte: string, c: ConnaissanceV2) =>
+    detectV2({ texte, emetteur: 'jamais vu' }, c)
+
+  it('les mentions légales ne désignent plus la surreprésentée', () => {
+    const c = sait([
+      doc('reparateur', 'MAINT', 'chaudiere joint', false),
+      doc('boulanger', 'PAIN', 'baguette brioche'),
+      doc('fleuriste', 'FLEUR', 'rose tulipe'),
+    ])
+    expect(inconnu(`${legal} tomate salade`, c).codes).toEqual([])
+    // Un vrai mot de produit, lui, la désigne toujours.
+    expect(inconnu(`${legal} chaudiere joint`, c).codes).toEqual(['MAINT'])
+  })
+
+  it('un mot vu chez trois fournisseurs d une MÊME imputation parle toujours', () => {
+    const c = sait([
+      doc('quincaillier un', 'VIS', 'tournevis colle'),
+      doc('quincaillier deux', 'VIS', 'tournevis colle'),
+      doc('quincaillier trois', 'VIS', 'tournevis colle'),
+      doc('boulanger', 'PAIN', 'baguette brioche'),
+    ])
+    expect(inconnu(`${legal} tournevis colle`, c).codes).toEqual(['VIS'])
+  })
+
+  it('dix factures d un fournisseur ne valent qu une voix', () => {
+    const autres = [doc('boulanger', 'PAIN', 'baguette brioche')]
+    const une = doc('reparateur', 'MAINT', 'chaudiere joint')
+    const scores = (n: number) =>
+      inconnu(
+        'chaudiere baguette',
+        sait([...autres, ...Array.from({ length: n }, () => une)]),
+      ).scores
+    expect(scores(10)).toEqual(scores(1))
+  })
+
+  it('un mot courant ne compte pas non plus comme absent', () => {
+    const c = sait([
+      doc('reparateur', 'MAINT', 'chaudiere joint', false),
+      doc('boulanger', 'PAIN', 'baguette'),
+      doc('fleuriste', 'FLEUR', 'rose'),
+    ])
+    const s = detectV2(
+      { texte: 'chaudiere', emetteur: 'reparateur' },
+      c,
+    ).scores.find((x) => x.code === 'MAINT')!
+    expect(s.manquants).toEqual(['joint'])
+  })
+
+  it('un mot-clé livré n est jamais un mot courant', () => {
+    const c = sait([
+      doc('agence un', 'A', 'booking rose'),
+      doc('agence deux', 'B', 'booking tulipe'),
+      doc('agence trois', 'C', 'booking lilas'),
+    ])
+    expect(c.global.courants.has('siret')).toBe(true)
+    expect(c.global.courants.has('booking')).toBe(false)
+    expect(inconnu('booking', c).codes).toContain('HECOMMOTAo')
   })
 })

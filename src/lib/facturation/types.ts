@@ -162,6 +162,9 @@ export interface Detection {
     /** Origine de la suggestion : prior émetteur, mots du document, ou règle. */
     source?: 'issuer' | 'words' | 'rule'
   }[]
+  /** Ce que savent les autres fournisseurs n'a pas pu être lu : proposition
+   *  partielle (jamais dite « aucune imputation sûre »). */
+  incomplet?: boolean
   abstained?: boolean
   /** Vrai quand l'imputation vient du SEUL prior émetteur (mots muets) : proposée par
    *  habitude, À VÉRIFIER par un humain (badge). Alimente la future file de revue. */

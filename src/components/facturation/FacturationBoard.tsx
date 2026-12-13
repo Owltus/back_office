@@ -48,6 +48,7 @@ import {
   LECTURES_ATELIER,
   emetteursTries,
   optionsSavoirEmetteur,
+  optionsSavoirGlobal,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
 import { detect, type IssuerHint } from '#/lib/facturation/detect.ts'
@@ -101,6 +102,8 @@ import {
   dernierChoix,
   designationDe,
 } from '#/lib/facturation/designations.ts'
+import { savoirGlobalVide } from '#/lib/facturation/motsPertinents.ts'
+import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
 import { createLimiter } from '#/lib/facturation/limiter.ts'
 import { miseAJourSeance } from '#/lib/facturation/seance.ts'
 import type { NouvelleDetection } from '#/lib/facturation/seance.ts'
@@ -187,6 +190,8 @@ interface Modele {
   issuerDenylist: IssuerDenylist
   issuerMemory: IssuerMemory
   savoirs: Record<string, SavoirEmetteur>
+  /** Mots courants et voix par fournisseur ; `null` = pas lu. */
+  savoirGlobal: SavoirGlobal | null
   /** SIREN de l'hôtel (vus chez au moins 3 fournisseurs) : jamais celui d'un émetteur. */
   sirensHotel?: ReadonlySet<string>
 }
@@ -195,6 +200,9 @@ interface Modele {
  *  facturation-seance-tampon) : jamais celui de l'hôtel. */
 const sirenEmetteur = (text: string, m: Modele): string | undefined =>
   choisirSiren(extractSirens(text), m.issuers, text, m.sirensHotel)
+
+/** Objet stable : la graine livrée y est calculée une fois. */
+const SAVOIR_VIDE = savoirGlobalVide()
 
 /** Montants lus sur les pages (appoint « montant habituel » du moteur v2). */
 const montantsLus = (previews: PagePreview[]): number[] =>
@@ -229,10 +237,16 @@ function detecter(
       montants: montantsLus(previews),
       deny: deny?.size ? deny : undefined,
     },
-    connaissance(m.pool, m.savoirs, m.issuerCodes, m.issuers),
+    connaissance(
+      m.savoirGlobal ?? SAVOIR_VIDE,
+      m.savoirs,
+      m.issuerCodes,
+      m.issuers,
+    ),
   )
+  const detection = depuisV2(ancienne, v2)
   return {
-    detection: depuisV2(ancienne, v2),
+    detection: m.savoirGlobal ? detection : { ...detection, incomplet: true },
     emetteur,
     nom: known?.display ?? null,
   }
@@ -249,6 +263,7 @@ async function processInvoice(
   record: InvoiceRecord,
   lireModele: () => Modele,
   chargerSavoir: (emetteur: string) => Promise<SavoirEmetteur>,
+  chargerSavoirGlobal: () => Promise<SavoirGlobal>,
 ) {
   try {
     // pdf.js (+ Tesseract au besoin) chargés seulement maintenant.
@@ -285,9 +300,20 @@ async function processInvoice(
         log.warn('facturation', err)
       }
     }
+    // Mots courants et voix : lus eux aussi AVANT de détecter. En échec, la
+    // détection se dit incomplète (`incomplet`), rien n'est bloqué.
+    let savoirGlobal = modele.savoirGlobal
+    if (!savoirGlobal) {
+      try {
+        savoirGlobal = await chargerSavoirGlobal()
+      } catch (err) {
+        log.warn('facturation', err)
+      }
+    }
     const { detection: d, emetteur } = detecter(res.text, res.previews, siren, {
       ...modele,
       savoirs,
+      savoirGlobal,
     })
     patchInvoice(record.id, {
       status: 'ready',
@@ -413,6 +439,7 @@ export function FacturationBoard() {
     issuerMemory,
     savoirs,
     sirensHotel: sirensHotelListe,
+    savoirGlobal,
   } = useFacturationModel({
     lire: LECTURES_ATELIER,
     emetteurs: emetteursOuverts,
@@ -433,6 +460,7 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     savoirs,
+    savoirGlobal,
     sirensHotel,
   })
   modeleRef.current = {
@@ -442,10 +470,13 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     savoirs,
+    savoirGlobal,
     sirensHotel,
   }
   const chargerSavoir = (emetteur: string) =>
     queryClient.ensureQueryData(optionsSavoirEmetteur(emetteur))
+  const chargerSavoirGlobal = () =>
+    queryClient.ensureQueryData(optionsSavoirGlobal())
 
   // Emplacement du tampon PAR FOURNISSEUR (plan facturation-seance-tampon,
   // étape 3) : une lecture bornée aux fournisseurs des factures ouvertes, sous
@@ -528,6 +559,7 @@ export function FacturationBoard() {
         issuerDenylist,
         issuerMemory,
         savoirs,
+        savoirGlobal,
         sirensHotel,
       }
       // SIREN rechoisi : celui de l'hôtel, connu en cours de séance, est écarté.
@@ -554,6 +586,7 @@ export function FacturationBoard() {
     issuerDenylist,
     issuerMemory,
     savoirs,
+    savoirGlobal,
     sirensHotel,
   ])
 
@@ -589,7 +622,12 @@ export function FacturationBoard() {
     created.forEach(
       (r) =>
         void runInvoice(() =>
-          processInvoice(r, () => modeleRef.current, chargerSavoir),
+          processInvoice(
+            r,
+            () => modeleRef.current,
+            chargerSavoir,
+            chargerSavoirGlobal,
+          ),
         ),
     )
   }

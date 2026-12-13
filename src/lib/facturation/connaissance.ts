@@ -4,6 +4,7 @@ import type {
   DetectionV2,
   NuageGlobal,
 } from '#/lib/facturation/detectV2.ts'
+import { motsDeGraine } from '#/lib/facturation/detectV2.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import {
@@ -16,6 +17,8 @@ import type {
   DocumentAppris,
   EtatEmetteurs,
 } from '#/lib/facturation/nuagesEmetteur.ts'
+import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
+import { seedPool } from '#/lib/facturation/wordpool.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 
 /*
@@ -84,29 +87,56 @@ export function etatEmetteurs(
   return etat
 }
 
-/** Nuage global de `detectV2` : nuages (graine + appris) et comptes de factures. */
+/** Voix et totaux augmentés de la liste livrée : une voix par mot-clé, en cache
+ *  (la détection est relancée pour chaque facture ouverte). */
+const grainesCache = new WeakMap<
+  SavoirGlobal,
+  Pick<NuageGlobal, 'voix' | 'total' | 'courants'>
+>()
+function avecGraine(
+  savoir: SavoirGlobal,
+): Pick<NuageGlobal, 'voix' | 'total' | 'courants'> {
+  const deja = grainesCache.get(savoir)
+  if (deja) return deja
+  const voix: NuageGlobal['voix'] = { ...savoir.voix }
+  const total = { ...savoir.total }
+  for (const [code, mots] of Object.entries(seedPool().perCode)) {
+    const cellule = (voix[code] = { ...(voix[code] ?? {}) })
+    for (const mot of Object.keys(mots)) {
+      cellule[mot] = (cellule[mot] ?? 0) + 1
+      total[mot] = (total[mot] ?? 0) + 1
+    }
+  }
+  const graine = motsDeGraine()
+  const courants = new Set(savoir.courants.filter((m) => !graine.has(m)))
+  const out = { voix, total, courants }
+  grainesCache.set(savoir, out)
+  return out
+}
+
+/** Nuage global de `detectV2` : voix (graine + appris) et comptes de fournisseurs. */
 export function nuageGlobal(
-  pool: WordPool,
+  savoir: SavoirGlobal,
   issuerCodes: IssuerCodes,
   issuers: Issuer[],
 ): NuageGlobal {
-  const facturesCode: Record<string, number> = {}
+  const fournisseursCode: Record<string, number> = {}
   for (const cellule of Object.values(issuerCodes.perIssuer))
     for (const [code, n] of Object.entries(cellule))
-      if (n > 0) facturesCode[code] = (facturesCode[code] ?? 0) + n
-  const factures = issuers.reduce((s, i) => s + Math.max(0, i.count), 0)
-  return { pool, facturesCode, factures }
+      if (n > 0) fournisseursCode[code] = (fournisseursCode[code] ?? 0) + 1
+  const fournisseurs = issuers.filter((i) => i.count > 0).length
+  return { ...avecGraine(savoir), fournisseursCode, fournisseurs }
 }
 
 export function connaissance(
-  pool: WordPool,
+  savoir: SavoirGlobal,
   savoirs: Record<string, SavoirEmetteur>,
   issuerCodes: IssuerCodes,
   issuers: Issuer[],
 ): ConnaissanceV2 {
   return {
     emetteurs: etatEmetteurs(savoirs, issuerCodes, issuers),
-    global: nuageGlobal(pool, issuerCodes, issuers),
+    global: nuageGlobal(savoir, issuerCodes, issuers),
   }
 }
 

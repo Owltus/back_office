@@ -32,6 +32,12 @@ export interface Apprentissage {
   display: string
 }
 
+/** Mots courants et voix : calculés par la base sur tous les fournisseurs, donc
+ *  RELUS après chaque écriture (une seule lecture) plutôt que recalculés ici. */
+export function relireSavoirGlobal(qc: QueryClient): void {
+  void qc.invalidateQueries({ queryKey: facturationKeys.savoirGlobal() })
+}
+
 export function patcherApresTampon(
   qc: QueryClient,
   a: Apprentissage,
@@ -40,6 +46,7 @@ export function patcherApresTampon(
   const { doc, emetteur, display } = a
   // Dépenses (galaxie) : totaux calculés par la base, relus au besoin.
   void qc.invalidateQueries({ queryKey: facturationKeys.depensesToutes() })
+  relireSavoirGlobal(qc)
   // Nuage global : mêmes apports que la base (lignes claires, facture à une
   // imputation à moitié, rien pour plusieurs imputations sans ligne). Pas
   // encore lu : rien posé (il serait faux, une seule facture dedans).
@@ -81,6 +88,7 @@ export function patcherApresOubli(
 ): void {
   const { doc, emetteur } = a
   void qc.invalidateQueries({ queryKey: facturationKeys.depensesToutes() })
+  relireSavoirGlobal(qc)
   qc.setQueryData<WordPool>(facturationKeys.clouds(), (old) =>
     old ? appliquerAuPool(old, doc, -1) : old,
   )
@@ -124,6 +132,7 @@ export function instantaneAJour(
  *  `clouds()`), émetteurs, codes, mémoire et journal. */
 export function relireApprentissage(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: facturationKeys.clouds() })
+  relireSavoirGlobal(qc)
   void qc.invalidateQueries({ queryKey: facturationKeys.issuers() })
   void qc.invalidateQueries({ queryKey: facturationKeys.issuerCodes() })
   void qc.invalidateQueries({ queryKey: facturationKeys.issuerMemory() })

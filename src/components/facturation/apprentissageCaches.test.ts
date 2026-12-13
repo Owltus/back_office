@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   instantaneAJour,
+  patcherApresOubli,
+  patcherApresTampon,
   relireApresOubli,
 } from '#/components/facturation/apprentissageCaches.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
@@ -57,7 +59,11 @@ describe('relireApresOubli', () => {
       refus: {},
       montants: {},
     })
+    qc.setQueryData(facturationKeys.savoirGlobal(), {})
     relireApresOubli(qc, 'h')
+    expect(
+      qc.getQueryState(facturationKeys.savoirGlobal())?.isInvalidated,
+    ).toBe(true)
     const j = qc.getQueryData<{ entries: JournalEntry[] }>(
       facturationKeys.journal(),
     )
@@ -67,5 +73,22 @@ describe('relireApresOubli', () => {
       qc.getQueryState(facturationKeys.savoirEmetteur('brumaval'))
         ?.isInvalidated,
     ).toBe(true)
+  })
+})
+
+describe('mots courants et voix', () => {
+  it('relus après un tampon comme après une annulation', () => {
+    const a = { doc, emetteur: 'brumaval', display: 'Brumaval' }
+    for (const geste of [
+      (qc: QueryClient) => patcherApresTampon(qc, a, entree()),
+      (qc: QueryClient) => patcherApresOubli(qc, a, 'h'),
+    ]) {
+      const qc = new QueryClient()
+      qc.setQueryData(facturationKeys.savoirGlobal(), {})
+      geste(qc)
+      expect(
+        qc.getQueryState(facturationKeys.savoirGlobal())?.isInvalidated,
+      ).toBe(true)
+    }
   })
 })

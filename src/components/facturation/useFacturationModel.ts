@@ -12,7 +12,9 @@ import {
   fetchJournal,
   fetchSavoirEmetteur,
   fetchSirensHotel,
+  fetchSavoirGlobal,
 } from '#/lib/facturation/cloudService.ts'
+import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
 import {
   setBudgetLines,
@@ -48,6 +50,7 @@ export type LectureModele =
   | 'budgetLines'
   | 'comptes'
   | 'sirensHotel'
+  | 'savoirGlobal'
 
 /**
  * Lectures de l'ÉCRAN PRINCIPAL (atelier) : tout, sauf le journal (le doublon
@@ -63,6 +66,7 @@ export const LECTURES_ATELIER: readonly LectureModele[] = [
   'budgetLines',
   'comptes',
   'sirensHotel',
+  'savoirGlobal',
 ]
 
 /**
@@ -75,6 +79,14 @@ export const optionsSavoirEmetteur = (emetteur: string) =>
   queryOptions({
     queryKey: facturationKeys.savoirEmetteur(emetteur),
     queryFn: () => fetchSavoirEmetteur(emetteur),
+    retry: false,
+  })
+
+/** Mots courants et voix : même lecture pour l'écran et pour un dépôt. */
+export const optionsSavoirGlobal = () =>
+  queryOptions({
+    queryKey: facturationKeys.savoirGlobal(),
+    queryFn: fetchSavoirGlobal,
     retry: false,
   })
 
@@ -130,6 +142,9 @@ export function useFacturationModel(options?: {
    *  (bloc client), jamais une clé d'émetteur. Vide tant que non lu ou en
    *  cas d'échec (rien n'est empêché). */
   sirensHotel: string[]
+  /** Mots courants et voix par fournisseur ; `null` tant que non lu ou en échec
+   *  (la détection se dit alors incomplète). */
+  savoirGlobal: SavoirGlobal | null
   /** État de chargement PAR lecture — cf. le commentaire du `return`. */
   chargement: {
     pool: boolean
@@ -141,6 +156,7 @@ export function useFacturationModel(options?: {
     budgetLines: boolean
     comptes: boolean
     sirensHotel: boolean
+    savoirGlobal: boolean
     /** Au moins un savoir d'émetteur demandé n'est pas encore lu. */
     savoirs: boolean
   }
@@ -204,6 +220,10 @@ export function useFacturationModel(options?: {
     staleTime: 30 * 60_000,
     enabled: lire('sirensHotel'),
   })
+  const savoirGlobalQ = useQuery({
+    ...optionsSavoirGlobal(),
+    enabled: lire('savoirGlobal'),
+  })
   const emetteurs = emetteursTries(actif ? (options?.emetteurs ?? []) : [])
   const cleEmetteurs = emetteurs.join('\u0000')
   // `combine` STABLE tant que la liste ne change pas : TanStack garde alors le
@@ -236,6 +256,7 @@ export function useFacturationModel(options?: {
     comptes,
     savoirs: savoirsQ.savoirs,
     sirensHotel: sirensHotelQ.data ?? SANS_SIREN,
+    savoirGlobal: savoirGlobalQ.data ?? null,
     /*
      * ⚠ AJOUTÉ le 2026-09-24. Ce hook exposait HUIT lectures et AUCUN état de
      * chargement : chaque consommateur recevait un tableau vide sans pouvoir
@@ -262,6 +283,7 @@ export function useFacturationModel(options?: {
       budgetLines: budgetLinesQ.isPending,
       comptes: comptesQ.isPending,
       sirensHotel: sirensHotelQ.isPending,
+      savoirGlobal: savoirGlobalQ.isPending,
       savoirs: savoirsQ.enAttente,
     },
   }

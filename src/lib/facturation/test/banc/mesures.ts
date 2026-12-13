@@ -173,3 +173,44 @@ export function rendreTableau(
     ...cellules.slice(1).map(rendre),
   ].join('\n')
 }
+
+/** Âge du fournisseur au moment de la facture : jamais vu, 1 ou 2 factures, 3 et plus. */
+export type Age = 'neuf' | 'jeune' | 'mur'
+
+export interface MesuresAge {
+  factures: number
+  /** Factures où au moins une proposition est bonne / mauvaise, et sans proposition. */
+  avecJuste: number
+  avecFausse: number
+  rien: number
+  /** Imputations fausses affichées à 80 % ou plus. */
+  faussesSures: number
+}
+
+/** Mesures par âge du fournisseur, dans l'ORDRE du rejeu (le passé seul compte). */
+export function mesurerParAge(
+  cas: (CasMesure & { emetteur: string | null })[],
+): Record<Age, MesuresAge> {
+  const vide = (): MesuresAge => ({
+    factures: 0,
+    avecJuste: 0,
+    avecFausse: 0,
+    rien: 0,
+    faussesSures: 0,
+  })
+  const out = { neuf: vide(), jeune: vide(), mur: vide() }
+  const vues: Record<string, number> = {}
+  for (const c of cas) {
+    const e = c.emetteur ?? ''
+    const n = vues[e] ?? 0
+    vues[e] = n + 1
+    const m = out[n === 0 ? 'neuf' : n < 3 ? 'jeune' : 'mur']
+    const fausses = c.proposes.filter((x) => !c.attendus.includes(x))
+    m.factures++
+    if (fausses.length < c.proposes.length) m.avecJuste++
+    if (fausses.length) m.avecFausse++
+    if (!c.proposes.length) m.rien++
+    m.faussesSures += fausses.filter((x) => (c.probas[x] ?? 0) >= 0.8).length
+  }
+  return out
+}

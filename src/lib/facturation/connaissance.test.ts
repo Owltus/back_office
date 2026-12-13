@@ -117,7 +117,7 @@ describe('adaptateur v2 → Detection', () => {
 })
 
 describe('connaissance lue par l écran', () => {
-  it('comptes de factures tirés des émetteurs et de leurs imputations', () => {
+  it('comptes tirés des émetteurs et de leurs imputations', () => {
     const issuerCodes: IssuerCodes = {
       perIssuer: { ombrelune: { A: 2, B: 1, Z: 0 }, quintavelle: { A: 1 } },
     }
@@ -131,7 +131,7 @@ describe('connaissance lue par l écran', () => {
       montants: { A: [12] },
     }
     const c = connaissance(
-      { perCode: {} },
+      { courants: ['siret'], voix: { A: { vis: 2 } }, total: { vis: 2 } },
       { ombrelune: savoir },
       issuerCodes,
       issuers,
@@ -140,8 +140,13 @@ describe('connaissance lue par l écran', () => {
     expect(c.emetteurs.facturesCode.ombrelune).toEqual({ A: 2, B: 1 })
     expect(c.emetteurs.nuages.ombrelune).toEqual(savoir.nuages)
     expect(c.emetteurs.nuages.quintavelle).toBeUndefined()
-    expect(c.global.facturesCode).toEqual({ A: 3, B: 1 })
-    expect(c.global.factures).toBe(4)
+    // Le global compte des FOURNISSEURS, pas des factures.
+    expect(c.global.fournisseursCode).toEqual({ A: 2, B: 1 })
+    expect(c.global.fournisseurs).toBe(2)
+    expect(c.global.voix.A).toEqual({ vis: 2 })
+    // La liste livrée vaut une voix par mot-clé.
+    expect(c.global.voix.HECOMMOTAo.booking).toBe(1)
+    expect([...c.global.courants]).toEqual(['siret'])
   })
 })
 
