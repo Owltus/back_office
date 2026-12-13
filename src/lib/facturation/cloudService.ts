@@ -19,8 +19,8 @@ import type {
  * le modèle agrégé (code, token, count), paginé pour dépasser 1000 lignes.
  * Écriture = JAMAIS en direct : la RPC SECURITY DEFINER `facturation_wordpool_learn`
  * incrémente les compteurs par delta, côté serveur (atomique, garde interne).
- * En l'absence de table (SQL pas encore exécuté) la lecture échoue → l'app retombe
- * sur la seule graine (dégradation gracieuse gérée par l'appelant).
+ * En l'absence de table (SQL pas encore exécuté) la lecture échoue →
+ * dégradation gracieuse gérée par l'appelant.
  */
 
 const TABLE = 'facturation_wordpool'
@@ -583,37 +583,6 @@ export async function fetchRefus(issuers: string[]): Promise<RefusEmetteurs> {
   return refus
 }
 
-/**
- * Montants tamponnés des SEULS émetteurs donnés (journal, colonne `montants`),
- * pour l'appoint « montant habituel » du moteur : émetteur -> code -> montants.
- * Lecture par lot d'émetteurs, factures chiffrées seulement, paginée sur `hash`.
- */
-export async function fetchMontantsEmetteurs(
-  issuers: string[],
-): Promise<Record<string, Record<string, number[]>>> {
-  const montants: Record<string, Record<string, number[]>> = {}
-  for (const lot of lotsEmetteurs(issuers)) {
-    const rows = await readAllPages<{
-      hash: string
-      issuer: string
-      montants: Record<string, number> | null
-    }>((from, to) =>
-      supabase
-        .from(JOURNAL_TABLE)
-        .select('hash, issuer, montants')
-        .in('issuer', lot)
-        .not('montants', 'is', null)
-        .order('hash', { ascending: true })
-        .range(from, to),
-    )
-    for (const r of rows)
-      for (const [code, m] of Object.entries(r.montants ?? {}))
-        if (typeof m === 'number' && Number.isFinite(m))
-          ((montants[r.issuer] ??= {})[code] ??= []).push(m)
-  }
-  return montants
-}
-
 /** Emplacement du tampon par fournisseur : clé émetteur -> emplacement. */
 export type EmplacementsTampon = Record<string, EmplacementTampon>
 
@@ -745,19 +714,17 @@ export async function fetchDepenses(
   }))
 }
 
-/** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus, montants). */
+/** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus). */
 export async function fetchSavoirEmetteur(
   issuer: string,
 ): Promise<SavoirEmetteur> {
-  const [nuages, refus, montants] = await Promise.all([
+  const [nuages, refus] = await Promise.all([
     fetchNuagesEmetteurs([issuer]),
     fetchRefus([issuer]),
-    fetchMontantsEmetteurs([issuer]),
   ])
   return {
     nuages: nuages[issuer] ?? {},
     refus: refus[issuer] ?? {},
-    montants: montants[issuer] ?? {},
   }
 }
 

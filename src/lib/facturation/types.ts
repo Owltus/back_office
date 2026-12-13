@@ -67,18 +67,15 @@ export interface LigneDepense {
   sansMontant: number
 }
 
-/**
- * Règle de correspondance fournisseur → code comptable. Le matching est
- * déterministe : on cherche les `keywords` (nom de marque, mot-clé récurrent)
- * dans le texte extrait. `learned` distingue les règles apprises (mémorisées par
- * l'utilisateur au fil des factures) des règles de départ livrées avec l'app.
- */
+/** Fournisseur connu d'avance (liste livrée) → code analytique. */
 export interface SupplierRule {
   id: string
   supplier: string
   code: string
   keywords: string[]
-  learned?: boolean
+  /** Ce qui le désigne dans le TEXTE d'une facture ; par défaut `keywords`. Vide :
+   *  jamais (un moyen de paiement est cité par tout le monde). */
+  dansTexte?: string[]
 }
 
 /** Méthode d'obtention du texte : couche texte native du PDF, ou OCR d'un scan. */
@@ -133,34 +130,18 @@ export interface ExtractResult {
   previews: PagePreview[]
 }
 
-/**
- * Indices best-effort récupérés par regex sur le texte (facultatifs, montrés à
- * titre d'aide — jamais critiques : une mise en page inhabituelle peut les rater).
- */
-export interface InvoiceHints {
-  date: string | null
-  invoiceNumber: string | null
-  amount: string | null
-}
-
-/** Résultat de la détection. `code`/`supplier`/`confidence` = meilleur candidat ;
- *  `codes` = tous les codes retenus (règles + nuages), pré-sélectionnés.
- *  `scores` = candidats des nuages avec proba et mots votants (explicabilité) ;
- *  `abstained` = preuve trop mince, à imputer à la main. */
+/** Résultat de la détection, dans la forme que l'écran affiche (`depuisV2`).
+ *  `codes` = imputations proposées, pré-sélectionnées ; `scores` = leurs pourcentages
+ *  et ceux des autres imputations que les mots soutiennent ; `abstained` = rien de sûr,
+ *  à imputer à la main. */
 export interface Detection {
-  supplier: string | null
-  code: string | null
   codes: string[]
-  matchedKeyword: string | null
-  confidence: number
-  learned: boolean
-  hints: InvoiceHints
   scores?: {
     code: string
     proba: number
     words: string[]
-    /** Origine de la suggestion : prior émetteur, mots du document, ou règle. */
-    source?: 'issuer' | 'words' | 'rule'
+    /** Origine de la suggestion : habitude du fournisseur, ou mots du document. */
+    source?: 'issuer' | 'words'
   }[]
   /** Ce que savent les autres fournisseurs n'a pas pu être lu : proposition
    *  partielle (jamais dite « aucune imputation sûre »). */

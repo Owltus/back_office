@@ -1,66 +1,60 @@
-import { allRules, ISSUER_ONLY_MAX } from '#/lib/facturation/detect.ts'
+import {
+  fournisseurLivre,
+  fournisseurLivreDans,
+} from '#/lib/facturation/fournisseursLivres.ts'
+import type { FournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
 import type { EtatEmetteurs } from '#/lib/facturation/nuagesEmetteur.ts'
 import { emetteurValide } from '#/lib/facturation/nuagesEmetteur.ts'
-import { normalize } from '#/lib/facturation/text.ts'
 import { tokenize } from '#/lib/facturation/wordpool.ts'
 
 /*
- * Détection v2 — CHAQUE imputation jugée SEULE (logique pure, sans IA).
- * Plan : `plan/facturation-apprentissage-par-ligne-2026-12-09/6-moteur-par-imputation.md`.
+ * LE moteur d'imputation (logique pure, sans IA). Trois cas, dans cet ordre :
  *
- * 1. L'émetteur dit ce qui est POSSIBLE : les imputations déjà vues chez lui (en
- *    factures), moins les interdites. Émetteur inconnu ou trop jeune (moins de
- *    `EMETTEUR_MUR` factures) : toutes les imputations connues, nuage global.
- * 2. Les mots disent ce qui est VRAI. Pour chaque imputation possible, et pour elle
- *    seule, un modèle de Bernoulli (présence des mots, « Naive Bayes ») :
+ * A. FOURNISSEUR CONNU (au moins une facture) : SON HISTOIRE décide.
+ *    Chaque imputation est jugée SEULE d'après les mots (voir plus bas). Si les mots
+ *    ne désignent rien, son imputation HABITUELLE est proposée (une seule, sur au
+ *    moins 80 % de ses factures), à `HABITUDE_PROBA`. Exception : dès `EMETTEUR_MUR`
+ *    factures, son vocabulaire est connu ; des mots qui parlent mais ne suffisent pas
+ *    disent alors « facture inhabituelle » : rien n'est proposé. Un fournisseur dont
+ *    on ne retient AUCUN mot (Expedia… ou factures sans ligne claire) est jugé sur son
+ *    habitude d'abord : les mots des autres ne disent rien de lui.
+ * B. INCONNU DE LA LISTE LIVRÉE (Expedia, Coriolis…) : son imputation, rien d'autre.
+ *    La liste ne parle JAMAIS pour un fournisseur connu : s'il a été rangé ailleurs,
+ *    c'est l'utilisateur qui a raison.
+ * C. INCONNU : les mots appris chez les AUTRES fournisseurs, sinon rien
+ *    (décision utilisateur : rien plutôt qu'une devinette).
+ *
+ * LES MOTS. Pour une imputation, un modèle de Bernoulli (présence des mots) :
  *      q = part des factures de l'imputation qui contiennent le mot ;
  *      b = part des AUTRES factures qui le contiennent (le bruit de fond).
- *    Les deux sont lus dans le nuage de l'émetteur × imputation, avec un REPLI pondéré
- *    vers le nuage global tant que l'émetteur × imputation a peu de factures (poids de
- *    l'émetteur = n / (n + REPLI)). Depuis 20261209130000, le nuage global suit les
- *    mêmes apports que par émetteur (lignes claires, une imputation sans ligne à
- *    moitié, rien pour plusieurs imputations sans ligne). L'apprentissage repart de
- *    zéro le 2026-12-09 (`11-depart-a-zero.md`) : plus aucune facture de l'ancien
- *    chemin (produit cartésien), d'où le retrait de la parade `transverses` (mots
- *    d'en-tête rangés sous toutes les imputations), sans effet mesuré sur un
- *    global propre.
- *    Le nuage global se compte en FOURNISSEURS, une voix chacun, et les MOTS
- *    COURANTS (vus chez 3 fournisseurs et sous 2 imputations) sont ignorés partout,
- *    présents comme absents (2026-12-13, `motsPertinents.ts`) : une seule facture de
- *    maintenance apprise en entier faisait proposer la maintenance à presque tout
- *    nouveau fournisseur, par ses mentions légales.
- *    - mot PRÉSENT plus fréquent dans l'imputation que dans le fond : + ln(q / b)
- *      (« présents » ; un mot présent qui ne la concerne pas ne compte pas contre
- *      elle : il appartient à une autre ligne de la facture) ;
- *    - mot ABSENT que l'imputation porte d'habitude : ln((1 − q) / (1 − b)), négatif
- *      (« absents » : un mot sur presque toutes ses factures, absent ici, pèse lourd) ;
+ *    Lus dans le nuage du fournisseur × imputation, avec un REPLI pondéré vers le
+ *    nuage global tant qu'il a peu de factures (poids = n / (n + REPLI)). Le nuage
+ *    global se compte en FOURNISSEURS, une voix chacun, sans celle du fournisseur
+ *    jugé ; les MOTS COURANTS sont ignorés partout (`motsPertinents.ts`).
+ *    - mot PRÉSENT plus fréquent ici que dans le fond : + ln(q / b). Un mot présent
+ *      qui ne la concerne pas ne compte pas contre elle (il est à une autre ligne) ;
+ *    - mot ABSENT que l'imputation porte d'habitude : ln((1 − q) / (1 − b)) ;
  *    - COUVERTURE = présents / (présents − absents) : la part de ce que l'imputation
- *      montre d'habitude qui se retrouve dans cette facture. C'est le signal principal,
- *      sans échelle : il vaut autant pour une facture de 10 mots que de 300 ;
- *    - habitude de l'émetteur (part de ses factures qui portent l'imputation) en
- *      log-cote ; elle déplace le score d'UNE imputation, jamais le nombre proposé ;
- *    - refus (proposée puis retirée chez cet émetteur) : rien tant qu'ils ne
- *      dépassent pas les factures qui la portent, puis − 4 × ln(1 + refus en trop) ;
- *    - montant proche d'un montant habituel (± 3 %) : petit appoint borné, seulement
- *      si au moins un mot parle déjà pour l'imputation (jamais suffisant seul) ;
- *    - mot-clé d'une règle livrée (`SEED_RULES`) : couche prioritaire de l'ancien
- *      moteur, gardée (au moins `REGLE_PROBA`).
- * 3. Le score devient un pourcentage par une régression logistique (Platt) apprise sur
- *    le banc puis écrite en constantes (`REGLAGES_V2`) : une proposition à X % est
- *    juste environ X fois sur 100 au banc. Jamais 100 % : plafond `plafondProba`
- *    selon le nombre de factures de l'imputation chez l'émetteur.
- * 4. Est proposée CHAQUE imputation au-dessus du seuil et soutenue par au moins un mot
- *    (pas de comparaison au meilleur, pas de plafond à 3 ; borne `PROPOSITIONS_MAX`).
- * 5. Abstention : aucun mot parlant pour aucune imputation → rien, sauf un émetteur
- *    mûr (en factures) et concentré sur UNE imputation (une seule à `CONCENTRE_PART`
- *    ou plus), proposée à `ISSUER_ONLY_MAX` au plus. Plusieurs imputations
- *    habituelles à égalité : rien (pas de devinette).
+ *      montre d'habitude, retrouvée ici. C'est le signal principal, sans échelle ;
+ *    - habitude (part de ses factures qui portent l'imputation), en log-cote ;
+ *    - refus (proposée puis retirée) : voir `retraitRefus`.
+ *    Le score devient un pourcentage par une régression logistique apprise au banc
+ *    (`REGLAGES_V2`), plafonné (`plafondProba`) : jamais 100 %. Est proposée CHAQUE
+ *    imputation au-dessus du seuil et soutenue par au moins un mot.
+ *
+ * MESURÉ PUIS ÉCARTÉ le 2026-12-13 (34 factures réelles, 10 bases de 19
+ * fournisseurs, 686 PDF générés), à ne pas réessayer sans mesure neuve :
+ *    - montant habituel (± 3 %) : aucun effet, retiré ;
+ *    - liste livrée aussi semée dans le nuage global : doublon de B, retiré ;
+ *    - descriptions du plan analytique comme premier savoir : deux fois plus
+ *      d'imputations fausses chez les inconnus ;
+ *    - « comme la facture la plus ressemblante du fournisseur » : 187 factures
+ *      exactes sur 393 contre 323 (fournisseurs à plusieurs imputations).
  */
 
 /**
  * Ce que TOUS les fournisseurs disent ensemble, compté en FOURNISSEURS (une voix
- * chacun, `motsPertinents.ts`), numérateurs et dénominateurs. La liste livrée y vaut
- * une voix par mot-clé.
+ * chacun, `motsPertinents.ts`), numérateurs et dénominateurs.
  */
 export interface NuageGlobal {
   /** Imputation → mot → nombre de fournisseurs. */
@@ -68,7 +62,7 @@ export interface NuageGlobal {
   /** Mot → nombre de fournisseurs, toutes imputations (un fournisseur à deux
    *  imputations ne compte qu'une fois). */
   total: Record<string, number>
-  /** Mots courants, ignorés partout (jamais un mot-clé livré). */
+  /** Mots courants, ignorés partout. */
   courants: ReadonlySet<string>
   /** Imputation → nombre de fournisseurs qui la portent. */
   fournisseursCode: Record<string, number>
@@ -83,9 +77,10 @@ export interface ConnaissanceV2 {
 
 export interface EntreeV2 {
   texte: string
+  /** Nom du fournisseur CHOISI à la main : c'est lui qu'on cherche dans la liste
+   *  livrée, plus le texte. */
+  nomChoisi?: string
   emetteur: string | null
-  /** Montants lus dans le PDF (euros), pour l'appoint « montant habituel ». */
-  montants?: number[]
   /** Imputations interdites pour cet émetteur (denylist). */
   deny?: Set<string>
 }
@@ -109,6 +104,8 @@ export interface DetectionV2 {
   abstention: boolean
   /** Vrai quand l'imputation proposée ne vient que de l'habitude de l'émetteur. */
   habitudeSeule: boolean
+  /** Cas B : fournisseur de la liste livrée. */
+  livre?: FournisseurLivre
 }
 
 export interface Caracteristiques {
@@ -121,7 +118,6 @@ export interface Caracteristiques {
   /** Log-cote de l'habitude (émetteur, replié vers le global). */
   habitude: number
   refus: number
-  montant: boolean
   /** Factures de l'imputation chez l'émetteur. */
   facturesEmetteur: number
 }
@@ -134,8 +130,6 @@ export interface ReglagesV2 {
   constante: number
   /** Retrait par refus en trop : refus × ln(1 + refus − factures), voir `retraitRefus`. */
   refus: number
-  /** Appoint du montant habituel (log-cote). */
-  montant: number
   /** Seuil de proposition (pourcentage calibré). */
   seuil: number
 }
@@ -149,8 +143,7 @@ export interface ReglagesV2 {
  * sortait NÉGATIVE, l'habitude aurait fait baisser une imputation fréquente),
  * `refus` (retrait 4 × ln(1 + refus en trop), `retraitRefus` : nul tant que les
  * refus ne dépassent pas les confirmations, décisif au-delà ; 8 refus pour 3
- * factures : plus proposée),
- * `montant` (appoint borné, sous l'effet d'un seul mot fort).
+ * factures : plus proposée).
  * Seuil 0,5 : proposée si plus probable que non (0,4 et 0,6 font à peine mieux sur
  * une mesure et pire sur l'autre).
  */
@@ -160,11 +153,11 @@ export const REGLAGES_V2: ReglagesV2 = {
   aHabitude: 0.3,
   constante: -4.78,
   refus: 4,
-  montant: 0.4,
   seuil: 0.5,
 }
 
-/** Factures d'un émetteur avant qu'il restreigne les imputations possibles. */
+/** Factures d'un émetteur avant que son vocabulaire soit tenu pour connu : il ne
+ *  propose plus que ses imputations, et des mots insuffisants valent un doute. */
 export const EMETTEUR_MUR = 3
 /** Poids du nuage de l'émetteur × imputation : n / (n + REPLI). */
 export const REPLI = 2
@@ -179,15 +172,15 @@ const Q_MAX = 0.97
 /** Bornes d'un mot (présent, absent). */
 const MOT_MAX = 4
 const ABSENT_MAX = 2.5
-/** Écart relatif d'un montant « habituel ». */
-const MONTANT_TOLERANCE = 0.03
-/** Pourcentage plancher d'une imputation désignée par une règle livrée (comme `detect`). */
-export const REGLE_PROBA = 0.6
+/** Pourcentage affiché d'un fournisseur de la liste livrée, jamais vu (cas B). */
+export const LIVRE_PROBA = 0.9
+/** Pourcentage au plus d'une imputation proposée par la SEULE habitude : l'histoire du
+ *  fournisseur ne prouve rien sur le contenu de CETTE facture. */
+export const HABITUDE_PROBA = 0.6
+/** Part de ses factures qui fait d'une imputation l'habituelle. */
+const HABITUDE_PART = 0.8
 /** Borne haute du nombre d'imputations proposées. */
 export const PROPOSITIONS_MAX = 6
-/** Émetteur « concentré » pour l'abstention : mûr et une imputation ≥ 80 % de ses factures. */
-const CONCENTRE_MIN = 5
-const CONCENTRE_PART = 0.8
 
 const borner = (x: number, a: number, b: number) =>
   Math.min(b, Math.max(a, Number.isFinite(x) ? x : a))
@@ -268,45 +261,10 @@ function sansSaVoix(
   return out
 }
 
-/** Mots des règles livrées (graine du nuage global), calculés une fois. */
-let grainePrete: Set<string> | null = null
-export function motsDeGraine(): Set<string> {
-  grainePrete ??= new Set(
-    allRules().flatMap((r) => r.keywords.flatMap((k) => tokenize(k))),
-  )
-  return grainePrete
-}
-
-/** Ce qui ne dépend que de la facture (calculé une fois pour toutes les imputations). */
-export interface ContexteFacture {
-  mots: Set<string>
-  /** Imputation → mot-clé d'une règle livrée trouvé dans le texte (`SEED_RULES`). */
-  regles: Map<string, string>
-  possibles: string[]
-}
-
-export function contexteFacture(
-  entree: EntreeV2,
-  c: ConnaissanceV2,
-): ContexteFacture {
-  const mots = new Set(tokenize(entree.texte))
-  const texte = normalize(entree.texte)
-  const regles = new Map<string, string>()
-  for (const regle of allRules())
-    for (const kw of regle.keywords)
-      if (kw && !regles.has(regle.code) && texte.includes(kw))
-        regles.set(regle.code, kw)
-  return {
-    mots,
-    regles,
-    possibles: imputationsPossibles(entree, c, [...regles.keys()]),
-  }
-}
-
 /** Caractéristiques d'une imputation pour une facture (le cœur du moteur). */
 export function caracteristiques(
   code: string,
-  ctx: ContexteFacture,
+  mots: ReadonlySet<string>,
   entree: EntreeV2,
   c: ConnaissanceV2,
 ): {
@@ -338,8 +296,7 @@ export function caracteristiques(
   const sourceG: Source = {
     cellule: celluleG,
     tot: sansSaVoix(g.total, sourceE.tot),
-    // Une imputation semée sans fournisseur compte pour un.
-    n: Math.max(nG, Object.keys(celluleG).length ? 1 : 0),
+    n: nG,
     autres: Math.max(0, totalG - nG),
   }
   const w = nE / (nE + REPLI)
@@ -355,7 +312,6 @@ export function caracteristiques(
 
   const parlants: [string, number][] = []
   let presents = 0
-  const mots = ctx.mots
   for (const t of mots) {
     if (g.courants.has(t)) continue
     if (!(t in sourceE.cellule) && !(t in celluleG)) continue
@@ -366,23 +322,14 @@ export function caracteristiques(
     presents += v
     parlants.push([t, v])
   }
-  // Mot-clé d'une règle livrée (sous-chaîne, comme l'ancien moteur) : un mot fort.
-  const kw = ctx.regles.get(code)
-  if (kw !== undefined && !parlants.some(([t]) => t === kw)) {
-    presents += MOT_MAX
-    parlants.push([kw, MOT_MAX])
-  }
-
   const manquants: [string, number][] = []
   let absents = 0
-  const graine = motsDeGraine()
   const vocabulaire = new Set([
     ...Object.keys(sourceE.cellule),
     ...(w < 1 ? Object.keys(celluleG) : []),
   ])
   for (const t of vocabulaire) {
-    // Un mot-clé livré désigne UN fournisseur parmi d'autres : son absence ne dit rien.
-    if (mots.has(t) || graine.has(t) || g.courants.has(t)) continue
+    if (mots.has(t) || g.courants.has(t)) continue
     const { q, b } = partsMot(t)
     if (q <= b) continue
     const v = Math.max(Math.log((1 - q) / (1 - b)), -ABSENT_MAX)
@@ -399,16 +346,6 @@ export function caracteristiques(
   const habitude = Math.log(p / (1 - p))
 
   const refus = e ? compte(E.refus[e]?.[code]) : 0
-  const habituels = e ? (E.montants[e]?.[code] ?? []) : []
-  const montant =
-    presents > 0 &&
-    (entree.montants ?? []).some((m) =>
-      habituels.some(
-        (h) =>
-          Math.abs(h) > 0 && Math.abs(m - h) <= MONTANT_TOLERANCE * Math.abs(h),
-      ),
-    )
-
   return {
     detail: {
       presents,
@@ -416,7 +353,6 @@ export function caracteristiques(
       couverture: presents > 0 ? presents / (presents - absents) : 0,
       habitude,
       refus,
-      montant,
       facturesEmetteur: nE,
     },
     parlants: parlants.sort((a, b) => b[1] - a[1]),
@@ -447,8 +383,7 @@ export function logitV2(d: Caracteristiques, r: ReglagesV2): number {
     r.aPresents * Math.log1p(d.presents) +
     r.aCouverture * d.couverture +
     r.aHabitude * d.habitude -
-    retraitRefus(d.refus, d.facturesEmetteur, r) +
-    (d.montant ? r.montant : 0)
+    retraitRefus(d.refus, d.facturesEmetteur, r)
   )
 }
 
@@ -459,30 +394,43 @@ export function logitV2(d: Caracteristiques, r: ReglagesV2): number {
 export const plafondProba = (n: number): number =>
   Math.min(0.99, 1 - 0.1 / (1 + Math.max(0, n) / 3))
 
-/** Imputations possibles pour l'émetteur (règle 1 en tête). */
+/** Imputations que ce fournisseur peut porter : les siennes dès qu'il est mûr, toutes
+ *  celles déjà apprises avant ; jamais une interdite. */
 export function imputationsPossibles(
   entree: EntreeV2,
   c: ConnaissanceV2,
-  /**
-   * Imputations d'une règle livrée trouvée dans le texte. Hors mur de l'émetteur,
-   * elles sont possibles même quand aucune facture ne les a encore apprises : une
-   * base repartie de zéro (2026-12-09, `11-depart-a-zero.md`) n'a plus de nuage
-   * global qui les contienne toutes, et les règles livrées ne servaient plus.
-   */
-  regles: string[] = [],
 ): string[] {
   const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
   const vues = e ? Object.keys(c.emetteurs.facturesCode[e] ?? {}) : []
-  const mur = e ? (c.emetteurs.factures[e] ?? 0) >= EMETTEUR_MUR : false
+  const mur = e ? compte(c.emetteurs.factures[e]) >= EMETTEUR_MUR : false
   const toutes = mur
     ? vues
     : [
         ...vues,
         ...Object.keys(c.global.fournisseursCode),
         ...Object.keys(c.global.voix),
-        ...regles,
       ]
   return [...new Set(toutes)].filter((code) => !entree.deny?.has(code))
+}
+
+/** L'imputation habituelle d'un fournisseur connu : UNE seule sur au moins
+ *  `HABITUDE_PART` de ses factures (deux toujours ensemble : en choisir une serait une
+ *  devinette), ni interdite, ni plus souvent refusée que retenue. */
+function imputationHabituelle(
+  entree: EntreeV2,
+  c: ConnaissanceV2,
+): { code: string; part: number } | null {
+  const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
+  const total = e ? compte(c.emetteurs.factures[e]) : 0
+  if (!e || total === 0) return null
+  const fortes = Object.entries(c.emetteurs.facturesCode[e] ?? {})
+    .map(([code, n]) => ({ code, n: compte(n), part: compte(n) / total }))
+    .filter((x) => x.part >= HABITUDE_PART)
+  if (fortes.length !== 1) return null
+  const [{ code, n, part: p }] = fortes
+  if (entree.deny?.has(code)) return null
+  if (compte(c.emetteurs.refus[e]?.[code]) > n) return null
+  return { code, part: p }
 }
 
 export function detectV2(
@@ -490,64 +438,90 @@ export function detectV2(
   c: ConnaissanceV2,
   r: ReglagesV2 = REGLAGES_V2,
 ): DetectionV2 {
-  const ctx = contexteFacture(entree, c)
-  const scores: ScoreV2[] = []
-  for (const code of ctx.possibles) {
-    const k = caracteristiques(code, ctx, entree, c)
-    // Règle livrée (mot-clé d'un fournisseur connu) : couche prioritaire de l'ancien
-    // moteur, gardée telle quelle (au moins `REGLE_PROBA`, jamais diluée par les nuages).
-    const proba = Math.max(
-      Math.min(
-        sigmoide(logitV2(k.detail, r)),
-        plafondProba(k.detail.facturesEmetteur),
-      ),
-      ctx.regles.has(code) ? REGLE_PROBA : 0,
-    )
-    scores.push({
+  const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
+  const factures = e ? compte(c.emetteurs.factures[e]) : 0
+
+  // B. Jamais vu, mais de la liste livrée : son imputation, rien d'autre.
+  const livre =
+    factures > 0
+      ? null
+      : entree.nomChoisi === undefined
+        ? fournisseurLivreDans(entree.texte)
+        : fournisseurLivre(entree.nomChoisi)
+  if (livre && !entree.deny?.has(livre.code))
+    return {
+      codes: [livre.code],
+      scores: [
+        {
+          code: livre.code,
+          proba: LIVRE_PROBA,
+          mots: [livre.motCle],
+          manquants: [],
+          detail: {
+            presents: MOT_MAX,
+            absents: 0,
+            couverture: 1,
+            habitude: 0,
+            refus: 0,
+            facturesEmetteur: 0,
+          },
+        },
+      ],
+      abstention: false,
+      habitudeSeule: false,
+      livre,
+    }
+
+  // A et C. Les mots, imputation par imputation.
+  const mots = new Set(tokenize(entree.texte))
+  const scores: ScoreV2[] = imputationsPossibles(entree, c).map((code) => {
+    const k = caracteristiques(code, mots, entree, c)
+    return {
       code,
-      proba: borner(proba, 0, 1),
+      proba: borner(
+        Math.min(
+          sigmoide(logitV2(k.detail, r)),
+          plafondProba(k.detail.facturesEmetteur),
+        ),
+        0,
+        1,
+      ),
       mots: k.parlants.slice(0, 4).map(([t]) => t),
       manquants: k.manquants.slice(0, 4).map(([t]) => t),
       detail: k.detail,
-    })
-  }
-  scores.sort((a, b) => b.proba - a.proba || (a.code < b.code ? -1 : 1))
-
-  const parlant = scores.some((s) => s.detail.presents > 0)
-  if (!parlant) {
-    // Aucun mot parlant : l'habitude d'un émetteur concentré, plafonnée, sinon rien.
-    const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
-    const total = e ? compte(c.emetteurs.factures[e]) : 0
-    // UNE imputation, et une seule, au-dessus de `CONCENTRE_PART` : un émetteur
-    // dont plusieurs imputations le sont porte d'habitude plusieurs imputations
-    // ensemble, et choisir l'une d'elles serait une devinette (ex. 25 factures à
-    // 4 imputations puis une à une seule, sans mot parlant).
-    const concentrees = e
-      ? Object.entries(c.emetteurs.facturesCode[e] ?? {}).filter(
-          ([code, n]) =>
-            !entree.deny?.has(code) &&
-            total > 0 &&
-            compte(n) / total >= CONCENTRE_PART,
-        )
-      : []
-    const habituelle = concentrees.length === 1 ? concentrees[0] : undefined
-    if (habituelle && total >= CONCENTRE_MIN) {
-      const proba = Math.min(habituelle[1] / total, ISSUER_ONLY_MAX)
-      const autres = scores.filter((s) => s.code !== habituelle[0])
-      const sienne = scores.find((s) => s.code === habituelle[0])
-      return {
-        codes: [habituelle[0]],
-        scores: sienne ? [{ ...sienne, proba }, ...autres] : autres,
-        abstention: false,
-        habitudeSeule: true,
-      }
     }
-    return { codes: [], scores, abstention: true, habitudeSeule: false }
-  }
-
+  })
+  scores.sort((a, b) => b.proba - a.proba || (a.code < b.code ? -1 : 1))
+  const habituelle = imputationHabituelle(entree, c)
+  const sansSesMots =
+    !!e &&
+    Object.values(c.emetteurs.nuages[e] ?? {}).every(
+      (m) => Object.keys(m).length === 0,
+    )
   const codes = scores
     .filter((s) => s.proba >= r.seuil && s.detail.presents > 0)
     .slice(0, PROPOSITIONS_MAX)
     .map((s) => s.code)
-  return { codes, scores, abstention: codes.length === 0, habitudeSeule: false }
+  if (codes.length && !(sansSesMots && habituelle))
+    return { codes, scores, abstention: false, habitudeSeule: false }
+
+  // A. Les mots ne désignent rien : l'habitude, sauf vocabulaire connu qui dit non.
+  const doute =
+    !sansSesMots &&
+    factures >= EMETTEUR_MUR &&
+    scores.some((s) => s.detail.presents > 0)
+  if (doute || !habituelle)
+    return { codes: [], scores, abstention: true, habitudeSeule: false }
+  return {
+    codes: [habituelle.code],
+    scores: scores
+      .map((s) =>
+        s.code === habituelle.code
+          ? { ...s, proba: Math.min(habituelle.part, HABITUDE_PROBA) }
+          : s,
+      )
+      .sort((a, b) => b.proba - a.proba || (a.code < b.code ? -1 : 1)),
+    abstention: false,
+    habitudeSeule: true,
+  }
 }

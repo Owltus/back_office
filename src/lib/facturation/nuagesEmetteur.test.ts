@@ -84,7 +84,6 @@ describe('apports d une facture (règle de la base v2)', () => {
     )
     expect(e.factures).toEqual({ ombrelune: 1 })
     expect(e.facturesCode).toEqual({ ombrelune: { A: 1, B: 1 } })
-    expect(e.montants).toEqual({ ombrelune: { A: [12.5] } })
   })
 
   it('émetteur de moins de 4 caractères : rien n est appris', () => {

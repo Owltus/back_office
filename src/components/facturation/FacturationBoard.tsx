@@ -51,7 +51,7 @@ import {
   optionsSavoirGlobal,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
-import { detect, type IssuerHint } from '#/lib/facturation/detect.ts'
+import { dateDeFacture } from '#/lib/facturation/detect.ts'
 import { detectV2 } from '#/lib/facturation/detectV2.ts'
 import {
   connaissance,
@@ -59,16 +59,12 @@ import {
   type SavoirEmetteur,
 } from '#/lib/facturation/connaissance.ts'
 import { log } from '#/lib/log.ts'
-import {
-  maturity,
-  mergePools,
-  seedPool,
-  type WordPool,
-} from '#/lib/facturation/wordpool.ts'
+import { maturity } from '#/lib/facturation/wordpool.ts'
 import {
   cleEmetteur,
   choisirSiren,
-  matchIssuer,
+  emetteurDeFacture,
+  nomChoisi,
   type Issuer,
 } from '#/lib/facturation/issuers.ts'
 import { extractSirens } from '#/lib/facturation/siret.ts'
@@ -76,11 +72,7 @@ import {
   preferredCompte,
   type IssuerMemory,
 } from '#/lib/facturation/issuerMemory.ts'
-import {
-  issuerMaturity,
-  issuerPrior,
-  type IssuerCodes,
-} from '#/lib/facturation/issuerCodes.ts'
+import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import {
   deniedCodes,
   type IssuerDenylist,
@@ -102,6 +94,7 @@ import {
   dernierChoix,
   designationDe,
 } from '#/lib/facturation/designations.ts'
+import { fournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
 import { savoirGlobalVide } from '#/lib/facturation/motsPertinents.ts'
 import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
 import { createLimiter } from '#/lib/facturation/limiter.ts'
@@ -125,7 +118,7 @@ import {
   removeInvoice,
   selectInvoice,
 } from '#/lib/facturation/store.ts'
-import type { InvoiceRecord, PagePreview } from '#/lib/facturation/types.ts'
+import type { Detection, InvoiceRecord } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 
 /*
@@ -142,49 +135,14 @@ import { cn } from '#/lib/utils.ts'
  * « Tout effacer » clôt la session.
  *
  * On lit le PDF (texte natif pdf.js, ou OCR Tesseract si c'est un scan), on en
- * déduit les imputations par DEUX couches (règles déterministes + nuages de mots),
- * puis on appose un tampon vectoriel (pdf-lib). Les nuages sont lus une fois
- * (TanStack Query) et fusionnés avec la graine client ; l'apprentissage se fait au
+ * déduit les imputations (`detectV2`), puis on appose un tampon vectoriel (pdf-lib).
+ * Le savoir est lu une fois (TanStack Query) ; l'apprentissage se fait au
  * tamponnage. Les libs lourdes sont chargées par import() dynamique.
  */
-
-/** Indice émetteur pour la détection : reconnaît l'émetteur dans le texte, puis fournit son
- *  PRIOR (uniquement si le modèle est assez MÛR — filtre prudent) et sa DENYLIST (toujours,
- *  indépendante de la maturité : une interdiction s'applique dès qu'elle existe). Renvoie
- *  `undefined` si aucun signal (émetteur inconnu, ni prior fort ni interdiction). */
-function issuerHintFor(
-  text: string,
-  issuers: Issuer[],
-  model: IssuerCodes,
-  denylist: IssuerDenylist,
-  siren?: string,
-): IssuerHint | undefined {
-  const known = matchIssuer(text, issuers, siren)
-  if (!known) return undefined
-  const deny = deniedCodes(denylist, known.name)
-  const mat = issuerMaturity(model, known.name)
-  // Guidage FAMILLE : mûrit plus vite que le prior code (seuil AA2 < seuil strong). On peut
-  // donc orienter au niveau famille pour un émetteur vu ~3 fois, avant de savoir deviner le
-  // code exact. INFORMATIF : n'altère pas la détection des codes (prior code inchangé).
-  const familyReady = familyGuidanceReady(model, known.name)
-  const familyPrior = familyReady
-    ? issuerFamilyPrior(model, known.name, budgetCategory)
-    : undefined
-  // Aucun signal du tout (émetteur trop peu vu, sans interdiction) → mots seuls.
-  if (!mat.strong && deny.size === 0 && !familyReady) return undefined
-  return {
-    prior: mat.strong ? issuerPrior(model, known.name) : {},
-    concentrated: mat.strong ? mat.concentrated : false,
-    deny: deny.size ? deny : undefined,
-    familyPrior,
-    familyReady,
-  }
-}
 
 /** Ce que la détection lit du modèle (passé tel quel : `processInvoice` vit hors
  *  composant et ne lit pas le cache TanStack Query). */
 interface Modele {
-  pool: WordPool
   issuers: Issuer[]
   issuerCodes: IssuerCodes
   issuerDenylist: IssuerDenylist
@@ -203,40 +161,31 @@ interface Modele {
 const sirenEmetteur = (text: string, m: Modele): string | undefined =>
   choisirSiren(extractSirens(text), m.issuers, text, m.sirensHotel)
 
-/** Objet stable : la graine livrée y est calculée une fois. */
 const SAVOIR_VIDE = savoirGlobalVide()
 
-/** Montants lus sur les pages (appoint « montant habituel » du moteur v2). */
-const montantsLus = (previews: PagePreview[]): number[] =>
-  previews.flatMap((p) => (p.montants ?? []).map((z) => z.valeur))
+/** Ce que `detecter` lit d'une facture. Le fournisseur CHOISI à la main prime sur
+ *  celui lu dans le texte. */
+interface ALire {
+  text: string
+  siren?: string
+  supplierName?: string
+  emetteurSaisi?: boolean
+}
 
 /**
- * Détection d'une facture lue : moteur v2 (chaque imputation jugée seule, plan
- * `facturation-apprentissage-par-ligne-2026-12-09`) SEUL : rien proposé plutôt
- * qu'une devinette (le repli sur l'ancien moteur est retiré). L'ancienne détection
- * ne fournit plus que les indices de la facture (date, montant), le fournisseur et
- * le guidage par famille (`depuisV2`). Rend aussi la clé de l'émetteur reconnu.
+ * Détection d'une facture lue : le moteur (`detectV2`) avec le fournisseur de la
+ * facture, plus le guidage par famille (section) de ce fournisseur, qui n'oriente que
+ * l'affichage. Rend aussi la clé du fournisseur reconnu.
  */
-function detecter(
-  text: string,
-  previews: PagePreview[],
-  siren: string | undefined,
-  m: Modele,
-): NouvelleDetection {
-  const ancienne = detect(
-    text,
-    undefined,
-    m.pool,
-    issuerHintFor(text, m.issuers, m.issuerCodes, m.issuerDenylist, siren),
-  )
-  const known = matchIssuer(text, m.issuers, siren)
+function detecter(facture: ALire, m: Modele): NouvelleDetection {
+  const known = emetteurDeFacture(facture, m.issuers)
   const emetteur = known?.name ?? null
   const deny = emetteur ? deniedCodes(m.issuerDenylist, emetteur) : undefined
   const v2 = detectV2(
     {
-      texte: text,
+      texte: facture.text,
+      nomChoisi: nomChoisi(facture),
       emetteur,
-      montants: montantsLus(previews),
       deny: deny?.size ? deny : undefined,
     },
     connaissance(
@@ -246,7 +195,15 @@ function detecter(
       m.issuers,
     ),
   )
-  const detection = depuisV2(ancienne, v2)
+  const detection: Detection = depuisV2(v2)
+  if (emetteur && familyGuidanceReady(m.issuerCodes, emetteur)) {
+    detection.familyReady = true
+    detection.familyPrior = issuerFamilyPrior(
+      m.issuerCodes,
+      emetteur,
+      budgetCategory,
+    )
+  }
   // Une lecture manque : ni la proposition ni son absence ne sont fiables.
   const incomplet =
     m.lecturesManquantes ||
@@ -255,13 +212,14 @@ function detecter(
   return {
     detection: incomplet ? { ...detection, incomplet } : detection,
     emetteur,
-    nom: known?.display ?? null,
+    // Jamais vu mais de la liste livrée : le mot lu sert de nom (« coriolis »).
+    nom: known?.display ?? v2.livre?.motCle ?? null,
   }
 }
 
 /** Lecture d'un PDF puis mise à jour du store (continue même après démontage).
- *  `pool` (graine + nuages serveur) et `issuerCodes` sont passés explicitement car cette
- *  fonction vit hors composant et ne peut pas lire le cache TanStack Query. */
+ *  Le modèle est passé explicitement : cette fonction vit hors composant et ne lit pas
+ *  le cache TanStack Query. */
 /** Une seule file pour la page : au plus 2 PDF traités en même temps, même
  * sur plusieurs dépôts successifs. */
 const runInvoice = createLimiter(2)
@@ -292,9 +250,9 @@ async function processInvoice(
     // apprendre et curer. undefined si aucun numéro valide (repli nom).
     let siren = sirenEmetteur(res.text, modele)
     // Pré-remplissage de l'émetteur, par priorité : émetteur DÉJÀ appris (reconnu par SIREN
-    // d'abord, sinon par son nom dans le texte) > mot-clé d'une règle reconnue > vide (jamais
-    // deviné). Résolu AVANT la détection pour en dériver le prior émetteur et sa denylist.
-    let known = matchIssuer(res.text, modele.issuers, siren)
+    // d'abord, sinon par son nom dans le texte) > fournisseur de la liste livrée > vide
+    // (jamais deviné). Résolu AVANT la détection : son histoire décide.
+    let known = emetteurDeFacture({ text: res.text, siren }, modele.issuers)
     // Savoir de cet émetteur lu AVANT de détecter (même clé que l'écran, en cache) :
     // la première proposition est déjà celle du moteur v2. Échec de lecture : v2
     // juge sans le nuage de l'émetteur (repli global), rien n'est bloqué.
@@ -320,15 +278,18 @@ async function processInvoice(
     // pas touché cette facture (encore « en lecture »), elle le manquerait.
     modele = lireModele()
     siren = sirenEmetteur(res.text, modele)
-    known = matchIssuer(res.text, modele.issuers, siren)
+    known = emetteurDeFacture({ text: res.text, siren }, modele.issuers)
     const { issuers, issuerMemory } = modele
     savoirs = { ...savoirs, ...modele.savoirs }
     savoirGlobal = modele.savoirGlobal ?? savoirGlobal
-    const { detection: d, emetteur } = detecter(res.text, res.previews, siren, {
-      ...modele,
-      savoirs,
-      savoirGlobal,
-    })
+    const {
+      detection: d,
+      emetteur,
+      nom,
+    } = detecter(
+      { text: res.text, siren },
+      { ...modele, savoirs, savoirGlobal },
+    )
     patchInvoice(record.id, {
       status: 'ready',
       method: res.method,
@@ -350,9 +311,8 @@ async function processInvoice(
       hash,
       siren,
       duplicate: connus.has(hash),
-      supplierName:
-        known?.display ?? (d.supplier ? (d.matchedKeyword ?? '') : ''),
-      invoiceDate: d.hints.date ?? '',
+      supplierName: nom ?? '',
+      invoiceDate: dateDeFacture(res.text) ?? '',
     })
   } catch (e) {
     patchInvoice(record.id, {
@@ -435,7 +395,7 @@ export function FacturationBoard() {
   }
 
   // Lectures Supabase (nuages appris + émetteurs), en cache et dégradation gracieuse
-  // (voir useFacturationModel). Le pool de scoring fusionne la graine avec l'appris.
+  // (voir useFacturationModel).
   // Le journal d'apprentissage N'EST PAS lu ici : le doublon se vérifie fichier
   // par fichier (`processInvoice`, `fetchHashesConnus`). Lectures de l'écran
   // principal seulement (plan `prouver-allegement-lectures`, étape 7).
@@ -455,11 +415,11 @@ export function FacturationBoard() {
     sirensHotel: sirensHotelListe,
     savoirGlobal,
     lecturesManquantes,
+    chargement,
   } = useFacturationModel({
     lire: LECTURES_ATELIER,
     emetteurs: emetteursOuverts,
   })
-  const pool = useMemo(() => mergePools(seedPool(), serverPool), [serverPool])
   const sirensHotelCle = sirensHotelListe.join(',')
   const sirensHotel = useMemo(
     () => new Set(sirensHotelCle ? sirensHotelCle.split(',') : []),
@@ -469,7 +429,6 @@ export function FacturationBoard() {
   // Modèle COURANT, lu par une facture à la fin de sa lecture (pas celui du
   // moment du dépôt).
   const modeleRef = useRef<Modele>({
-    pool,
     issuers,
     issuerCodes,
     issuerDenylist,
@@ -480,7 +439,6 @@ export function FacturationBoard() {
     sirensHotel,
   })
   modeleRef.current = {
-    pool,
     issuers,
     issuerCodes,
     issuerDenylist,
@@ -553,12 +511,29 @@ export function FacturationBoard() {
   const model = useMemo(() => maturity(serverPool), [serverPool])
   const immature = model.level !== 'ok'
 
-  // Re-détection en séance : quand le modèle appris évolue (pool enrichi après un
-  // tamponnage, ou denylist/co-occurrence modifiées par la curation), on ré-impute les
-  // factures ouvertes NON tamponnées et NON éditées à la main, depuis leur texte déjà
-  // lu (pas de ré-extraction PDF). On ne patche que si l'imputation change réellement
-  // → pas de rendu en boucle. Deps = modèle appris uniquement (jamais `records`, dont
-  // les changements ne doivent pas relancer la re-détection).
+  // Fournisseurs CHOISIS à la main et reconnus (déjà vus, ou de la liste livrée) : en
+  // choisir un relance la détection de sa facture. Une lettre tapée qui ne désigne
+  // personne ne change pas cette clé.
+  // `emetteurDetecte` en fait partie : l'histoire demandée peut déjà être là, ou en
+  // échec, et rien d'autre ne relancerait l'effet.
+  const emetteursChoisis = records
+    .filter((r) => r.emetteurSaisi && r.status === 'ready')
+    .map((r) =>
+      [
+        r.id,
+        emetteurDeFacture(r, issuers)?.name ??
+          fournisseurLivre(r.supplierName)?.code,
+        r.emetteurDetecte,
+      ].join(':'),
+    )
+    .join('|')
+
+  // Re-détection en séance : quand le modèle appris évolue (tamponnage, denylist ou
+  // co-occurrence modifiées par la curation) ou qu'un fournisseur est choisi, on
+  // ré-impute les factures ouvertes NON tamponnées et dont les imputations n'ont pas
+  // été touchées, depuis leur texte déjà lu (pas de ré-extraction PDF). On ne patche
+  // que si l'imputation change réellement → pas de rendu en boucle. Deps = modèle
+  // appris et fournisseurs choisis (jamais `records`).
   useEffect(() => {
     for (const r of facturationStore.state.records) {
       if (
@@ -571,7 +546,6 @@ export function FacturationBoard() {
       )
         continue
       const m: Modele = {
-        pool,
         issuers,
         issuerCodes,
         issuerDenylist,
@@ -583,15 +557,27 @@ export function FacturationBoard() {
       }
       // SIREN rechoisi : celui de l'hôtel, connu en cours de séance, est écarté.
       const siren = sirenEmetteur(r.text, m)
-      const nouvelle = detecter(r.text, r.previews, siren, m)
+      // Histoire de ce fournisseur pas encore lue : la demander (`emetteurDetecte`)
+      // et attendre, au lieu d'annoncer une lecture échouée.
+      const cle = emetteurDeFacture({ ...r, siren }, issuers)?.name
+      if (
+        cle &&
+        !Object.hasOwn(savoirs, cle) &&
+        (cle !== r.emetteurDetecte || chargement.savoirs)
+      ) {
+        if (cle !== r.emetteurDetecte)
+          patchInvoice(r.id, { emetteurDetecte: cle })
+        continue
+      }
+      const nouvelle = detecter({ ...r, siren }, m)
       if (r.userEdited) {
         // Le message d'échec s'en va ; codes, comptes et nom saisis restent.
         if (!nouvelle.detection.incomplet)
           patchInvoice(r.id, { detection: nouvelle.detection })
         continue
       }
-      const patch = miseAJourSeance(r, nouvelle, (nom, codes, garder) =>
-        fillComptes(codes, garder ? r.comptes : {}, (code) =>
+      const patch = miseAJourSeance(r, nouvelle, (nom, codes) =>
+        fillComptes(codes, {}, (code) =>
           preferredCompte(issuerMemory, cleEmetteur(nom, siren, issuers), code),
         ),
       )
@@ -599,7 +585,6 @@ export function FacturationBoard() {
       else if (patch) patchInvoice(r.id, patch)
     }
   }, [
-    pool,
     issuers,
     issuerCodes,
     issuerDenylist,
@@ -608,6 +593,8 @@ export function FacturationBoard() {
     savoirGlobal,
     lecturesManquantes,
     sirensHotel,
+    emetteursChoisis,
+    chargement.savoirs,
   ])
 
   function addFiles(files: FileList | File[]) {

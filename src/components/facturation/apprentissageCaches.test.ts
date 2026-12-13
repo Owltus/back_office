@@ -57,7 +57,6 @@ describe('relireApresOubli', () => {
     qc.setQueryData(facturationKeys.savoirEmetteur('brumaval'), {
       nuages: {},
       refus: {},
-      montants: {},
     })
     qc.setQueryData(facturationKeys.savoirGlobal(), {})
     relireApresOubli(qc, 'h')

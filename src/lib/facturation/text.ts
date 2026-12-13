@@ -32,7 +32,9 @@ const LEGAL_SUFFIXES = new Set([
  * (partagée avec la tokenisation des nuages) pour ne pas altérer le scoring.
  */
 export function normalizeIssuer(s: string): string {
-  const words = normalize(s)
+  // Espace insécable (nom collé d'un PDF) : `normalize` l'effacerait et collerait
+  // deux mots.
+  const words = normalize(s.replace(/\s/g, ' '))
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter(Boolean)

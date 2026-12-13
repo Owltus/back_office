@@ -21,32 +21,12 @@ import {
   etatEmetteursVide,
 } from '#/lib/facturation/nuagesEmetteur.ts'
 import type { DocumentAppris } from '#/lib/facturation/nuagesEmetteur.ts'
-import type { Detection } from '#/lib/facturation/types.ts'
-import { mergePools } from '#/lib/facturation/wordpool.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 
 /*
- * Bascule vers le moteur v2 (étape 8) : adaptateur vers la forme de l'écran,
- * règle de repli, et patchs optimistes = règle de la base.
+ * Adaptateur vers la forme de l'écran, connaissance lue, et patchs optimistes =
+ * règle de la base.
  */
-
-const ancienne = (d: Partial<Detection> = {}): Detection => ({
-  supplier: 'Fournisseur',
-  code: 'VIEUX',
-  codes: ['VIEUX', 'AUTRE'],
-  matchedKeyword: 'motcle',
-  confidence: 0.7,
-  learned: false,
-  hints: { date: '2026-12-01', invoiceNumber: 'F12', amount: '12,00' },
-  scores: [
-    { code: 'VIEUX', proba: 0.7, words: ['a'], source: 'words' },
-    { code: 'AUTRE', proba: 0.3, words: ['b'], source: 'words' },
-  ],
-  abstained: false,
-  familyPrior: { F: 1 },
-  familyReady: true,
-  ...d,
-})
 
 const score = (code: string, proba: number, presents = 1): ScoreV2 => ({
   code,
@@ -59,7 +39,6 @@ const score = (code: string, proba: number, presents = 1): ScoreV2 => ({
     couverture: 1,
     habitude: 0,
     refus: 0,
-    montant: false,
     facturesEmetteur: 3,
   },
 })
@@ -78,37 +57,28 @@ const v2 = (d: Partial<DetectionV2> = {}): DetectionV2 => ({
 })
 
 describe('adaptateur v2 → Detection', () => {
-  it('codes, pourcentages et indices de l ancienne détection', () => {
-    const d = depuisV2(ancienne(), v2())
+  it('codes et pourcentages', () => {
+    const d = depuisV2(v2())
     expect(d.codes).toEqual(['A', 'B'])
-    expect(d.code).toBe('A')
     expect(probaFor('A', d)).toBeCloseTo(0.95)
     expect(probaFor('B', d)).toBeCloseTo(0.8)
     // Une imputation que les mots soutiennent garde son % (liste de choix).
     expect(probaFor('C', d)).toBeCloseTo(0.2)
     // Sans aucun mot : pas montrée.
     expect(probaFor('D', d)).toBeUndefined()
-    // Ce qui ne vient pas du moteur reste celui de l'ancienne détection.
-    expect(d.hints).toEqual(ancienne().hints)
-    expect(d.familyPrior).toEqual({ F: 1 })
-    expect(d.supplier).toBe('Fournisseur')
     expect(d.abstained).toBe(false)
   })
 
   it('abstention : rien de proposé, rien de pré-coché', () => {
     const d = depuisV2(
-      ancienne(),
       v2({ codes: [], abstention: true, scores: [score('C', 0.2)] }),
     )
     expect(d.codes).toEqual([])
-    expect(d.code).toBeNull()
-    expect(d.confidence).toBe(0)
     expect(d.abstained).toBe(true)
   })
 
   it('habitude seule : marquée comme venant de l émetteur', () => {
     const d = depuisV2(
-      ancienne(),
       v2({ codes: ['A'], habitudeSeule: true, scores: [score('A', 0.7, 0)] }),
     )
     expect(d.fromIssuerOnly).toBe(true)
@@ -128,7 +98,6 @@ describe('connaissance lue par l écran', () => {
     const savoir: SavoirEmetteur = {
       nuages: { A: { bravolin: 2 } },
       refus: { B: 1 },
-      montants: { A: [12] },
     }
     const c = connaissance(
       { courants: ['siret'], voix: { A: { vis: 2 } }, total: { vis: 2 } },
@@ -144,8 +113,6 @@ describe('connaissance lue par l écran', () => {
     expect(c.global.fournisseursCode).toEqual({ A: 2, B: 1 })
     expect(c.global.fournisseurs).toBe(2)
     expect(c.global.voix.A).toEqual({ vis: 2 })
-    // La liste livrée vaut une voix par mot-clé.
-    expect(c.global.voix.HECOMMOTAo.booking).toBe(1)
     expect([...c.global.courants]).toEqual(['siret'])
   })
 })
@@ -181,7 +148,6 @@ const savoirDe = (
 ): SavoirEmetteur => ({
   nuages: etat.nuages[e] ?? {},
   refus: etat.refus[e] ?? {},
-  montants: etat.montants[e] ?? {},
 })
 
 describe('patch optimiste par émetteur = règle de la base', () => {
@@ -253,7 +219,14 @@ describe('patch optimiste par émetteur = règle de la base', () => {
           { perCode: {} },
         )
         const somme = docs.reduce<WordPool>(
-          (p, d) => mergePools(p, { perCode: apportsGlobal(d) }),
+          (p, d) => {
+            for (const [c, mots] of Object.entries(apportsGlobal(d)))
+              for (const [t, n] of Object.entries(mots)) {
+                const cellule = (p.perCode[c] ??= {})
+                cellule[t] = (cellule[t] ?? 0) + n
+              }
+            return p
+          },
           { perCode: {} },
         )
         expect(incremental).toEqual(somme)

@@ -146,3 +146,7 @@ autres ont une réponse par défaut.
 | Écran      | `useFacturationModel.ts`, `apprentissageCaches.ts`, `useFacturationCuration.ts`, `FacturationBoard.tsx`, `InvoicePanel.tsx`, `FacturationRevue.tsx` | —                                  |
 | Base       | `00_socle`, `02`, `verif_advisor.sql`                                                                                                               | 2 migrations d'ajout, 1 test pgTAP |
 | Banc       | `rejouer.ts`, `mesures.ts`, `detectV2.banc.test.ts`                                                                                                 | `scenarioFournisseursNeufs.ts`     |
+
+## Suite du même jour
+
+[7-moteur-simplifie.md](./7-moteur-simplifie.md) : une règle en trois temps, ancien moteur retiré, fournisseur choisi à la main pris en compte.

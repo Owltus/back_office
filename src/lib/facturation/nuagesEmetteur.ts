@@ -9,8 +9,6 @@
  *  - `nuages`       : émetteur → imputation → mot → compte
  *                     (`facturation_wordpool_emetteur`) ;
  *  - `refus`        : émetteur → imputation → nombre de refus (`facturation_refus`) ;
- *  - `montants`     : émetteur → imputation → montants tamponnés (lus au journal,
- *                     `facturation_learned_docs.montants`) ;
  *  - `facturesCode` : émetteur → imputation → nombre de FACTURES qui la portent
  *                     (`facturation_issuer_codes`, +1 par imputation distincte) ;
  *  - `factures`     : émetteur → nombre de FACTURES (`facturation_issuers.count`).
@@ -55,7 +53,6 @@ export interface DocumentAppris {
 export interface EtatEmetteurs {
   nuages: Record<string, Record<string, Record<string, number>>>
   refus: Record<string, Record<string, number>>
-  montants: Record<string, Record<string, number[]>>
   facturesCode: Record<string, Record<string, number>>
   factures: Record<string, number>
 }
@@ -64,7 +61,7 @@ export interface EtatEmetteurs {
 export const EMETTEUR_MIN_LONGUEUR = 4
 
 export function etatEmetteursVide(): EtatEmetteurs {
-  return { nuages: {}, refus: {}, montants: {}, facturesCode: {}, factures: {} }
+  return { nuages: {}, refus: {}, facturesCode: {}, factures: {} }
 }
 
 export const emetteurValide = (e: string | null): e is string =>
@@ -168,18 +165,6 @@ function appliquer(
   for (const c of refusComptes(d)) ajouterCompte(refusE, c, signe)
   nettoyer(out.refus, e)
 
-  const montantsE = (out.montants[e] ??= {})
-  for (const [code, m] of Object.entries(d.montants ?? {})) {
-    if (!Number.isFinite(m)) continue
-    const liste = (montantsE[code] ??= [])
-    if (signe === 1) liste.push(m)
-    else {
-      const i = liste.lastIndexOf(m)
-      if (i >= 0) liste.splice(i, 1)
-    }
-    if (liste.length === 0) delete montantsE[code]
-  }
-  nettoyer(out.montants, e)
   return out
 }
 

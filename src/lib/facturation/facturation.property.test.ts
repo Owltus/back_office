@@ -3,8 +3,6 @@ import fc from 'fast-check'
 
 import { issuerKey } from '#/lib/facturation/text.ts'
 import { levenshtein, similarity } from '#/lib/facturation/similarity.ts'
-import { detect } from '#/lib/facturation/detect.ts'
-import { mergePools, type WordPool } from '#/lib/facturation/wordpool.ts'
 import {
   bumpIssuerCodes,
   mergeIssuerCodes,
@@ -15,14 +13,13 @@ import {
   removeDeny,
   type IssuerDenylist,
 } from '#/lib/facturation/issuerDenylist.ts'
-import type { SupplierRule } from '#/lib/facturation/types.ts'
 
 /*
  * Propriétés générées (fast-check) sur le noyau de `src/lib/facturation/` — en COMPLÉMENT de
  * `facturation.test.ts` (couverture par l'exemple, ~107 cas), jamais en doublon. Ici : des
  * invariants vérifiés sur un grand nombre d'entrées ALÉATOIRES plutôt que des cas choisis à la
- * main — la distance de Levenshtein comme oracle mathématique, la denylist comme invariant de
- * sécurité, le sac de mots comme relation métamorphique, l'immutabilité des fusions de modèles.
+ * main — la distance de Levenshtein comme oracle mathématique, l'immutabilité des fusions de
+ * modèles. (La denylist du moteur : `detectV2.test.ts`.)
  */
 
 // --- Générateurs partagés --------------------------------------------------
@@ -135,14 +132,9 @@ describe('levenshtein — vraie distance (propriété, oracle mathématique)', (
 
   it('inégalité triangulaire : d(a,c) <= d(a,b) + d(b,c)', () => {
     fc.assert(
-      fc.property(
-        anyAsciiString,
-        anyAsciiString,
-        anyAsciiString,
-        (a, b, c) => {
-          return levenshtein(a, c) <= levenshtein(a, b) + levenshtein(b, c)
-        },
-      ),
+      fc.property(anyAsciiString, anyAsciiString, anyAsciiString, (a, b, c) => {
+        return levenshtein(a, c) <= levenshtein(a, b) + levenshtein(b, c)
+      }),
       { numRuns: 2000 },
     )
   })
@@ -162,104 +154,12 @@ describe('similarity — bornée dans [0, 1] (propriété)', () => {
   })
 })
 
-describe('detect — la denylist est TOUJOURS appliquée (invariant de sécurité)', () => {
-  // Univers FERMÉ et FIXE de codes/mots-clés : assez petit pour que règles, nuages et
-  // denylist se recoupent souvent (le test resterait trivialement vrai sur un univers trop
-  // épars, où la denylist ne rencontrerait jamais rien à retirer).
-  const ALL_CODES = ['C1', 'C2', 'C3', 'C4', 'C5']
-  const ALL_KEYWORDS = ['alpha', 'beta', 'gamma', 'delta', 'epsilon']
-
-  const codeArb = fc.constantFrom(...ALL_CODES)
-  const keywordArb = fc.constantFrom(...ALL_KEYWORDS)
-
-  const ruleArb = fc
-    .record({
-      code: codeArb,
-      keywords: fc.array(keywordArb, { minLength: 1, maxLength: 3 }),
-    })
-    .map(
-      (r): SupplierRule => ({
-        id: `rule-${r.code}-${r.keywords.join('-')}`,
-        supplier: `Fournisseur ${r.code}`,
-        code: r.code,
-        keywords: r.keywords,
-      }),
-    )
-
-  const rulesArb = fc.array(ruleArb, { minLength: 0, maxLength: 6 })
-
-  /** Nuage de mots arbitraire : quelques tokens par code, comptes non nuls. */
-  const poolArb: fc.Arbitrary<WordPool> = fc
-    .dictionary(
-      codeArb,
-      fc.dictionary(keywordArb, fc.integer({ min: 1, max: 20 })),
-    )
-    .map((perCode) => ({ perCode }))
-
-  /** Texte de la facture : un mélange de mots-clés connus (pour déclencher règles/nuages) et
-   *  de bruit ASCII, dans un ordre arbitraire. */
-  const textArb = fc
-    .array(fc.oneof(keywordArb, word), { minLength: 0, maxLength: 12 })
-    .map((ws) => ws.join(' '))
-
-  const priorArb = fc.dictionary(codeArb, fc.integer({ min: 0, max: 10 }))
-  const denyArb = fc.subarray(ALL_CODES, { minLength: 1 })
-
-  it('l’intersection entre codes détectés et codes bannis est toujours vide', () => {
-    fc.assert(
-      fc.property(
-        textArb,
-        rulesArb,
-        poolArb,
-        priorArb,
-        fc.boolean(),
-        denyArb,
-        (text, rules, pool, prior, concentrated, denyList) => {
-          const deny = new Set(denyList)
-          const detection = detect(text, rules, pool, {
-            prior,
-            concentrated,
-            deny,
-          })
-          const violatingCodes = detection.codes.filter((c) => deny.has(c))
-          const violatingTop = detection.code !== null && deny.has(detection.code)
-          return violatingCodes.length === 0 && !violatingTop
-        },
-      ),
-      { numRuns: 300 },
-    )
-  })
-})
-
-// NOTE (point 6 de la mission — scoreInvoice comme sac de mots) : la propriété « permuter
-// l'ordre des mots du texte ne change pas le résultat » a été ÉCRITE et EXÉCUTÉE, mais retirée
-// d'ici après avoir révélé un vrai défaut (conformément à la consigne « ne pas affaiblir une
-// propriété pour la faire passer »). Contre-exemple exact (seed 2109736515, path "0:1:1:2",
-// réduit à 3 reprises) : les textes ['zeta','alpha','eta'] et ['eta','zeta','alpha'] (mêmes mots,
-// ordre différent) donnent, avec le pool { X:{alpha,beta,gamma,delta}, Y:{epsilon,zeta,eta,theta} },
-// un résultat identique sur `code`/`score`/`proba` (0.5902983345987803 / 0.23611933383951214 pour
-// Y, 0.29514916729939017 / 0.07378729182484754 pour X) mais un champ `words` dans un ORDRE
-// différent : ["zeta","eta"] contre ["eta","zeta"]. Cause : `words` est construit en itérant
-// `Object.entries(q)` (le vecteur TF-IDF de la requête), dont l'ordre des clés suit l'ordre de
-// PREMIÈRE APPARITION dans `tokenize(rawText)` ; à poids égal (ici zeta et eta ont tous deux un
-// compte de 6 dans le pool Y, donc une contribution `part` égale), le tri `Array.prototype.sort`
-// (stable) départage par cet ordre d'insertion plutôt que par le contenu. Le cœur du scoring
-// (quel code, avec quelle confiance) EST bien un sac de mots ; seul le classement des mots
-// EX AEQUO dans la liste d'explicabilité `words` dépend de l'ordre du texte d'entrée.
-
 describe('immutabilité des fusions de modèles (propriété)', () => {
   const CODES = ['A', 'B', 'C', 'D']
-  const TOKENS = ['t1', 't2', 't3', 't4']
   const ISSUERS = ['martin', 'dupont', 'edf', 'sfr']
 
   const codeArb = fc.constantFrom(...CODES)
-  const tokenArb = fc.constantFrom(...TOKENS)
   const issuerArb = fc.constantFrom(...ISSUERS)
-
-  const cellArb = fc.dictionary(tokenArb, fc.integer({ min: 0, max: 20 }))
-  const poolArb: fc.Arbitrary<WordPool> = fc
-    .dictionary(codeArb, cellArb)
-    .map((perCode) => ({ perCode }))
 
   const countCellArb = fc.dictionary(codeArb, fc.integer({ min: 0, max: 20 }))
   const issuerCodesArb: fc.Arbitrary<IssuerCodes> = fc
@@ -267,27 +167,15 @@ describe('immutabilité des fusions de modèles (propriété)', () => {
     .map((perIssuer) => ({ perIssuer }))
 
   const denylistArb: fc.Arbitrary<IssuerDenylist> = fc
-    .dictionary(issuerArb, fc.uniqueArray(codeArb, { minLength: 0, maxLength: 4 }))
+    .dictionary(
+      issuerArb,
+      fc.uniqueArray(codeArb, { minLength: 0, maxLength: 4 }),
+    )
     .map((raw) => ({
       perIssuer: Object.fromEntries(
         Object.entries(raw).map(([k, arr]) => [k, new Set(arr)]),
       ),
     }))
-
-  it('mergePools ne modifie aucun de ses arguments', () => {
-    fc.assert(
-      fc.property(poolArb, poolArb, (a, b) => {
-        const aBefore = structuredClone(a)
-        const bBefore = structuredClone(b)
-        mergePools(a, b)
-        return (
-          JSON.stringify(a) === JSON.stringify(aBefore) &&
-          JSON.stringify(b) === JSON.stringify(bBefore)
-        )
-      }),
-      { numRuns: 200 },
-    )
-  })
 
   it('mergeIssuerCodes ne modifie aucun de ses arguments', () => {
     fc.assert(

@@ -20,18 +20,12 @@ export function confidenceTone(confidence: number): {
   return { text: 'text-muted-foreground', bar: 'bg-muted-foreground' }
 }
 
-/** Probabilité que `code` soit la bonne imputation, d'après la détection : score de
- *  nuage si présent, sinon confiance de la règle pour le meilleur code, sinon rien
- *  (code sans preuve → pas de probabilité). */
+/** Probabilité que `code` soit la bonne imputation, d'après la détection (code sans
+ *  preuve → pas de probabilité). */
 export function probaFor(
   code: string,
   d: Detection | null | undefined,
 ): number | undefined {
-  if (!d) return undefined
-  // Bornée à [0, 1] : le poids de l'émetteur peut pousser un score au-delà de 1, et
-  // « 100 % » ne doit vouloir dire que « sûr ».
-  const sc = d.scores?.find((s) => s.code === code)
-  if (sc) return Math.min(1, Math.max(0, sc.proba))
-  if (code === d.code) return Math.min(1, Math.max(0, d.confidence))
-  return undefined
+  const sc = d?.scores?.find((s) => s.code === code)
+  return sc && Math.min(1, Math.max(0, sc.proba))
 }

@@ -27,7 +27,9 @@ export interface Issuer {
  *  pareil des deux côtés (« Martin & Fils », « MARTIN-FILS » et un nom coupé sur
  *  deux lignes donnent tous « martin fils »). */
 export function motsDuTexte(rawText: string): string {
-  return ` ${normalize(rawText)
+  // `normalize` efface tout caractère non ASCII : une espace insécable (courante en
+  // PDF) y collait deux mots, et le nom n'était plus reconnu.
+  return ` ${normalize(rawText.replace(/\s/g, ' '))
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()} `
 }
@@ -156,6 +158,33 @@ export function cleEmetteur(
     if (memeNom[0]) return memeNom[0].name
   }
   return issuerKey(nom, siren)
+}
+
+/** Nom du fournisseur choisi à la main ; champ vidé = plus de choix. */
+export const nomChoisi = (f: {
+  supplierName?: string
+  emetteurSaisi?: boolean
+}): string | undefined =>
+  (f.emetteurSaisi && f.supplierName?.trim()) || undefined
+
+/**
+ * Fournisseur CONNU d'une facture : celui choisi à la main s'il l'a été (même clé que
+ * l'apprentissage, `cleEmetteur`), sinon celui reconnu dans le texte. Avant le
+ * 2026-12-13, choisir le fournisseur ne changeait rien aux imputations proposées.
+ */
+export function emetteurDeFacture(
+  f: {
+    text: string
+    siren?: string
+    supplierName?: string
+    emetteurSaisi?: boolean
+  },
+  issuers: Issuer[],
+): Issuer | null {
+  const nom = nomChoisi(f)
+  if (!nom) return matchIssuer(f.text, issuers, f.siren)
+  const cle = cleEmetteur(nom, f.siren, issuers)
+  return issuers.find((i) => i.name === cle) ?? null
 }
 
 /**

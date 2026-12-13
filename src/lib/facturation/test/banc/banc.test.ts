@@ -6,104 +6,29 @@ import {
   construireFacture,
   FOURNISSEURS,
   rendrePdf,
-  scenarioQuatrePuisUne,
   scenarioUtilisateur,
   VARIANTES,
 } from '#/lib/facturation/test/banc/factures.ts'
-import type { FactureGeneree } from '#/lib/facturation/test/banc/factures.ts'
 import { lirePdf } from '#/lib/facturation/test/banc/lirePdf.ts'
-import {
-  mesurer,
-  rendreTableau,
-  tranche,
-} from '#/lib/facturation/test/banc/mesures.ts'
+import { mesurer } from '#/lib/facturation/test/banc/mesures.ts'
 import {
   apprendre,
   etatVide,
-  moteurAncien,
+  moteurV2,
   moteurRien,
   moteurToutProposer,
   rejouer,
   texteDe,
 } from '#/lib/facturation/test/banc/rejouer.ts'
 import type { FactureBanc } from '#/lib/facturation/test/banc/rejouer.ts'
+import { versBancV2 } from '#/lib/facturation/test/banc/versBanc.ts'
 
 /*
  * Banc de mesure de la détection d'imputation (étape 1 du plan
- * `plan/facturation-apprentissage-par-ligne-2026-12-09/`). Les chiffres de départ
- * de l'ancien moteur sont AFFICHÉS (console) et recopiés dans `1-banc-de-mesure.md` ;
- * seules des bornes larges sont figées ici, pour que le banc reste un instrument et
- * non un verrou.
+ * `plan/facturation-apprentissage-par-ligne-2026-12-09/`) : le banc lui-même. Les
+ * chiffres du moteur sont dans `detectV2.banc.test.ts` (ceux de l'ancien moteur,
+ * retiré le 2026-12-13, dans `1-banc-de-mesure.md`).
  */
-
-const versBanc = (f: FactureGeneree, texte = f.texteConnu): FactureBanc => ({
-  id: f.id,
-  texte,
-  emetteur: f.emetteur,
-  codes: f.codes,
-  date: f.date,
-})
-
-/** Lit chaque facture générée par le vrai pdf.js (texte comme `readNativeText`). */
-async function parPdfjs(factures: FactureGeneree[]): Promise<FactureBanc[]> {
-  const out: FactureBanc[] = []
-  for (const [i, f] of factures.entries()) {
-    const lu = await lirePdf(await rendrePdf(f, i + 1))
-    out.push(versBanc(f, lu.texte))
-  }
-  return out
-}
-
-describe('mesures', () => {
-  it('compte justes, en trop, manquantes, abstentions et factures exactes', () => {
-    const m = mesurer([
-      { attendus: ['A'], proposes: ['A'], probas: { A: 0.9 } },
-      {
-        attendus: ['A', 'B'],
-        proposes: ['A', 'C'],
-        probas: { A: 0.55, C: 0.5 },
-      },
-      { attendus: ['B'], proposes: [], probas: {} },
-    ])
-    expect(m).toMatchObject({
-      factures: 3,
-      attendus: 4,
-      proposes: 3,
-      justes: 2,
-      enTrop: 1,
-      manquantes: 2,
-      entierementJustes: 1,
-      abstentions: 1,
-    })
-    expect(m.precision).toBeCloseTo(2 / 3)
-    expect(m.rappel).toBeCloseTo(0.5)
-    // 0,9 → tranche 90-100 ; 0,55 et 0,5 → tranche 50-60 (une juste sur deux).
-    expect(m.calibration[9]).toMatchObject({ propositions: 1, justes: 1 })
-    expect(m.calibration[5]).toMatchObject({
-      propositions: 2,
-      justes: 1,
-      part: 0.5,
-    })
-  })
-
-  it('range 100 % et plus dans la dernière tranche, un négatif dans la première', () => {
-    expect(tranche(1)).toBe(9)
-    expect(tranche(1.15)).toBe(9)
-    expect(tranche(-0.2)).toBe(0)
-    expect(tranche(0.0999)).toBe(0)
-    expect(tranche(0.1)).toBe(1)
-  })
-
-  it('rend un tableau lisible avec une colonne par moteur', () => {
-    const m = mesurer([{ attendus: ['A'], proposes: ['A'], probas: { A: 1 } }])
-    const t = rendreTableau([
-      { nom: 'x', mesures: m },
-      { nom: 'y', mesures: m },
-    ])
-    expect(t).toContain('| Justes')
-    expect(t.split('\n')[0]).toMatch(/\| x +\| y +\|/)
-  })
-})
 
 describe('rejeu', () => {
   it('le moteur ne voit que les factures d avant, puis apprend comme la base', () => {
@@ -235,80 +160,22 @@ describe('factures générées', () => {
 })
 
 describe('le banc voit une mutation grossière', () => {
-  it('« propose tout » et « ne propose rien » font nettement pire que l ancien moteur', () => {
-    const factures = scenarioUtilisateur().map((f) => versBanc(f))
-    const ancien = mesurer(rejouer(factures, moteurAncien).cas)
+  it('« propose tout » et « ne propose rien » font nettement pire que le moteur', () => {
+    const factures = scenarioUtilisateur().map((f) => versBancV2(f))
+    const moteur = mesurer(rejouer(factures, moteurV2).cas)
     const tout = mesurer(rejouer(factures, moteurToutProposer).cas)
     const rien = mesurer(rejouer(factures, moteurRien).cas)
 
     // « Propose tout » : rappel parfait (passé la première facture de chaque code),
     // mais précision effondrée et presque aucune facture entièrement juste.
-    expect(tout.precision!).toBeLessThan(ancien.precision! - 0.2)
-    expect(tout.enTrop).toBeGreaterThan(ancien.enTrop * 2)
+    expect(tout.precision!).toBeLessThan(moteur.precision! - 0.2)
+    expect(tout.enTrop).toBeGreaterThan(moteur.enTrop * 2)
     // « Rien » : zéro juste, tout manque, abstention partout.
     expect(rien.justes).toBe(0)
     expect(rien.abstentions).toBe(factures.length)
-    expect(ancien.rappel!).toBeGreaterThan(0.3)
+    expect(moteur.rappel!).toBeGreaterThan(0.3)
     // Les deux mutations ont moins de factures entièrement justes.
-    expect(tout.entierementJustes).toBeLessThan(ancien.entierementJustes)
-    expect(rien.entierementJustes).toBeLessThan(ancien.entierementJustes)
+    expect(tout.entierementJustes).toBeLessThan(moteur.entierementJustes)
+    expect(rien.entierementJustes).toBeLessThan(moteur.entierementJustes)
   })
-})
-
-describe('chiffres de départ de l ancien moteur (factures lues par pdf.js)', () => {
-  it('scénario utilisateur : fournisseur à 6 imputations', async () => {
-    const generees = scenarioUtilisateur()
-    const factures = await parPdfjs(generees)
-    const r = rejouer(factures, moteurAncien)
-    const tout = mesurer(r.cas)
-    // Par nombre d'imputations attendues, chez Ombrelune seulement.
-    const colonnes = [{ nom: 'Toutes', mesures: tout }]
-    for (const n of [1, 2, 3, 4]) {
-      const cas = r.cas.filter(
-        (c, i) =>
-          r.details[i].facture.emetteur === 'ombrelune' &&
-          c.attendus.length === n,
-      )
-      colonnes.push({ nom: `Ombrelune ${n} imp.`, mesures: mesurer(cas) })
-    }
-    // Après apprentissage (les 20 premières factures écartées de la mesure).
-    colonnes.push({ nom: 'Après 20', mesures: mesurer(r.cas.slice(20)) })
-    console.log(
-      `\n[banc] Ancien moteur, scénario utilisateur (${factures.length} factures, pdf.js) :\n${rendreTableau(colonnes)}`,
-    )
-
-    // Bornes larges : le banc reste un instrument, pas un verrou.
-    expect(tout.factures).toBe(generees.length)
-    expect(tout.rappel!).toBeGreaterThan(0.2)
-    expect(tout.precision!).toBeGreaterThan(0.2)
-    // Plafond structurel de l'ancien moteur : au plus 3 imputations proposées.
-    expect(
-      Math.max(...r.cas.map((c) => c.proposes.length)),
-    ).toBeLessThanOrEqual(3)
-  }, 120_000)
-
-  it('25 factures à 4 imputations puis une facture à une seule', async () => {
-    const lignes: string[] = []
-    const derniers = []
-    for (const derniere of ['IMP-A', 'IMP-B', 'IMP-C', 'IMP-D']) {
-      const factures = await parPdfjs(scenarioQuatrePuisUne(derniere))
-      const r = rejouer(factures, moteurAncien)
-      const fin = r.cas[r.cas.length - 1]
-      derniers.push(fin)
-      lignes.push(
-        `attendu ${derniere} → proposé ${fin.proposes.map((c) => `${c} ${Math.round((fin.probas[c] ?? 0) * 100)} %`).join(', ') || 'rien'}`,
-      )
-      if (derniere === 'IMP-A') {
-        const quatre = mesurer(r.cas.slice(5, 25))
-        console.log(
-          `\n[banc] Ancien moteur, factures 6 à 25 aux 4 mêmes imputations :\n${rendreTableau([{ nom: '4 imp.', mesures: quatre }])}`,
-        )
-      }
-    }
-    const m = mesurer(derniers)
-    console.log(
-      `\n[banc] Ancien moteur, la 26e facture (une seule imputation) :\n  ${lignes.join('\n  ')}\n${rendreTableau([{ nom: '26e facture', mesures: m }])}`,
-    )
-    expect(m.factures).toBe(4)
-  }, 120_000)
 })

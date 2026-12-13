@@ -816,12 +816,10 @@ export function InvoicePanel({
               <IssuerCombobox
                 value={record.supplierName}
                 siren={record.siren}
+                // Pas `userEdited` : le fournisseur choisi DÉCIDE des imputations
+                // proposées, il ne les fige pas.
                 onChange={(v) =>
-                  onPatch({
-                    supplierName: v,
-                    userEdited: true,
-                    emetteurSaisi: true,
-                  })
+                  onPatch({ supplierName: v, emetteurSaisi: true })
                 }
                 issuers={issuers}
                 placeholder="Nom de l'émetteur (ex. Martin)"

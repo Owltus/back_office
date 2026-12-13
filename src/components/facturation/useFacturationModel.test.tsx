@@ -30,7 +30,6 @@ vi.mock('#/lib/facturation/cloudService.ts', () => ({
   fetchSavoirEmetteur: vi.fn(async (e: string) => ({
     nuages: { A: { [e]: 1 } },
     refus: {},
-    montants: {},
   })),
 }))
 

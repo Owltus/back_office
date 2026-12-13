@@ -223,13 +223,7 @@ describe('invoiceNotices — chaque branche', () => {
 
   it('imputation improbable pour cet émetteur (guidage famille) → avertissement doux', () => {
     const detection: Detection = {
-      supplier: null,
-      code: 'MULTI01',
       codes: ['MULTI01'],
-      matchedKeyword: null,
-      confidence: 0,
-      learned: false,
-      hints: { date: null, invoiceNumber: null, amount: null },
       familyReady: true,
       familyPrior: { Restauration: 0.01, Technique: 0.9 }, // Restauration ≤ FAMILY_FAINT (0.02)
     }
@@ -251,13 +245,7 @@ describe('invoiceNotices — chaque branche', () => {
 
   it('famille non prête (familyReady faux) → n’avertit pas, passe à will-learn/no-issuer', () => {
     const detection: Detection = {
-      supplier: null,
-      code: 'MULTI01',
       codes: ['MULTI01'],
-      matchedKeyword: null,
-      confidence: 0,
-      learned: false,
-      hints: { date: null, invoiceNumber: null, amount: null },
       familyReady: false,
       familyPrior: { Restauration: 0.01 },
     }
@@ -344,13 +332,7 @@ describe('invoiceNotices — jamais de doublon d’id', () => {
             familyReady === undefined
               ? null
               : {
-                  supplier: null,
-                  code: codes[0] ?? null,
                   codes,
-                  matchedKeyword: null,
-                  confidence: 0,
-                  learned: false,
-                  hints: { date: null, invoiceNumber: null, amount: null },
                   familyReady,
                   familyPrior: { Restauration: 0.01 },
                 }

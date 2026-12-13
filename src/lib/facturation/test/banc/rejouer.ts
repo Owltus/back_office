@@ -1,20 +1,9 @@
-import { detect } from '#/lib/facturation/detect.ts'
-import type { IssuerHint } from '#/lib/facturation/detect.ts'
-import {
-  bumpIssuerCodes,
-  issuerMaturity,
-  issuerPrior,
-} from '#/lib/facturation/issuerCodes.ts'
+import { bumpIssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
-import {
-  countTokens,
-  mergePools,
-  seedPool,
-} from '#/lib/facturation/wordpool.ts'
+import { countTokens } from '#/lib/facturation/wordpool.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
 import type { CasMesure } from '#/lib/facturation/test/banc/mesures.ts'
 import {
-  apportsGlobal,
   apprendreDocument,
   etatEmetteursVide,
 } from '#/lib/facturation/nuagesEmetteur.ts'
@@ -25,7 +14,11 @@ import type {
 } from '#/lib/facturation/nuagesEmetteur.ts'
 import { detectV2, REGLAGES_V2 } from '#/lib/facturation/detectV2.ts'
 import type { ConnaissanceV2, ReglagesV2 } from '#/lib/facturation/detectV2.ts'
-import { depuisV2, nuageGlobal } from '#/lib/facturation/connaissance.ts'
+import {
+  appliquerAuPool,
+  depuisV2,
+  nuageGlobal,
+} from '#/lib/facturation/connaissance.ts'
 import {
   estFournisseurLivre,
   sansMots,
@@ -48,8 +41,8 @@ import { savoirGlobal } from '#/lib/facturation/motsPertinents.ts'
  * manuel des nuages (`facturation_wordpool_prune`, bouton de la page), la denylist
  * d'émetteurs (vide au banc), le guidage par famille (informatif, ne change pas les codes).
  *
- * Le moteur est INJECTÉ : l'étape 6 branchera le nouveau moteur à côté de l'ancien et
- * comparera sur les mêmes factures.
+ * Le moteur est INJECTÉ : une variante se compare au moteur en place sur les mêmes
+ * factures.
  */
 
 export interface FactureBanc {
@@ -71,8 +64,6 @@ export interface FactureBanc {
   lignes?: LigneNuage[]
   /** Montants tamponnés par imputation (journal `montants`). */
   montants?: Record<string, number>
-  /** Montants lisibles dans le PDF (appoint « montant habituel » du moteur v2). */
-  montantsLus?: number[]
   /**
    * Facture apprise par l'ANCIEN chemin (`facturation_learn_document`, journal
    * `lignes` nul) : rien par émetteur, comme les factures tamponnées avant la bascule.
@@ -81,7 +72,7 @@ export interface FactureBanc {
 }
 
 export interface EtatAppris {
-  /** Nuages appris (comme `facturation_wordpool`, sans la graine). */
+  /** Nuages appris (comme `facturation_wordpool`). */
   pool: WordPool
   /** Émetteur → codes (comme `facturation_issuer_codes`). */
   issuerCodes: IssuerCodes
@@ -130,8 +121,8 @@ export function motsDe(f: FactureBanc): Record<string, number> {
  * Texte à donner à un moteur qui lit du texte, pour une facture du journal (sac de
  * mots seulement) : chaque mot répété autant de fois qu'il a été compté. `tokenize`
  * en redonne EXACTEMENT le même sac (les mots du journal sont déjà normalisés, sans
- * chiffre, de 3 à 24 lettres, hors mots vides). Limite : les règles à mots-clés
- * (`SEED_RULES`, recherche de sous-chaîne) n'y voient que ces mots.
+ * chiffre, de 3 à 24 lettres, hors mots vides). Limite : la liste livrée
+ * (`fournisseurLivreDans`) n'y voit que ces mots.
  */
 export function texteDe(f: FactureBanc): string {
   if (f.texte !== undefined) return f.texte
@@ -165,7 +156,7 @@ export function apprendre(
   const doc = estFournisseurLivre(f.emetteur) ? sansMots(brut) : brut
   // Nuage global : mêmes apports que par émetteur (`apportsGlobal`, miroir de
   // `private.facturation_apports_global`) ; produit cartésien pour l'ancien chemin.
-  const pool = mergePools(etat.pool, { perCode: apportsGlobal(doc) })
+  const pool = appliquerAuPool(etat.pool, doc, 1)
   const issuerCodes =
     f.emetteur && f.emetteur.length >= EMETTEUR_MIN
       ? bumpIssuerCodes(etat.issuerCodes, f.emetteur, codes)
@@ -219,46 +210,6 @@ export function rejouer(
   return { cas, details, etatFinal: etat }
 }
 
-/**
- * Indice émetteur tel que `issuerHintFor` (FacturationBoard.tsx) le construit, sans
- * denylist ni famille : l'émetteur doit être connu (déjà appris), et ne pèse qu'une fois
- * « fort » (`ISSUER_STRONG_MIN` confirmations). Sinon `undefined` : mots seuls.
- * (`issuerHintFor` rend aussi un indice à prior vide quand seule la famille est prête :
- * sans effet sur les codes, donc équivalent ici.)
- */
-export function indiceEmetteurAncien(
-  emetteur: string | null,
-  issuerCodes: IssuerCodes,
-): IssuerHint | undefined {
-  if (!emetteur || !(emetteur in issuerCodes.perIssuer)) return undefined
-  const mat = issuerMaturity(issuerCodes, emetteur)
-  if (!mat.strong) return undefined
-  return {
-    prior: issuerPrior(issuerCodes, emetteur),
-    concentrated: mat.concentrated,
-  }
-}
-
-/**
- * Adaptateur de l'ANCIEN moteur (`detect`, tel qu'appelé par `processInvoice`) : règles
- * livrées, nuages = graine + appris, indice émetteur. Le pourcentage d'un code proposé
- * est sa proba dans `scores` (celle que l'écran affiche), sinon la confiance globale
- * (règle, ou émetteur seul).
- */
-export const moteurAncien: Moteur = (f, etat) => {
-  const pool = mergePools(seedPool(), etat.pool)
-  const d = detect(
-    texteDe(f),
-    undefined,
-    pool,
-    indiceEmetteurAncien(f.emetteur, etat.issuerCodes),
-  )
-  const probas: Record<string, number> = {}
-  for (const code of d.codes)
-    probas[code] = d.scores?.find((s) => s.code === code)?.proba ?? d.confidence
-  return { codes: d.codes, probas }
-}
-
 /** Savoir global (mots courants, voix), recalculé comme la base après chaque facture. */
 const savoirsGlobaux = new WeakMap<EtatAppris, ConnaissanceV2>()
 export function connaissanceDe(etat: EtatAppris): ConnaissanceV2 {
@@ -284,7 +235,7 @@ export function connaissanceDe(etat: EtatAppris): ConnaissanceV2 {
 export function moteurV2Avec(r: ReglagesV2 = REGLAGES_V2): Moteur {
   return (f, etat) => {
     const d = detectV2(
-      { texte: texteDe(f), emetteur: f.emetteur, montants: f.montantsLus },
+      { texte: texteDe(f), emetteur: f.emetteur },
       connaissanceDe(etat),
       r,
     )
@@ -297,29 +248,15 @@ export function moteurV2Avec(r: ReglagesV2 = REGLAGES_V2): Moteur {
 
 export const moteurV2: Moteur = moteurV2Avec()
 
-/**
- * Moteur tel que l'ÉCRAN l'appelle : `detectV2` passé par l'adaptateur `depuisV2`
- * (comme `FacturationBoard`), sans repli sur l'ancien moteur (retiré le
- * 2026-12-09). Le pourcentage d'un code proposé est celui que l'écran affiche
- * (`scores`). Doit rendre exactement ce que rend `moteurV2`.
- */
+/** Moteur tel que l'ÉCRAN l'affiche : `detectV2` passé par l'adaptateur `depuisV2`.
+ *  Doit proposer exactement ce que propose `moteurV2`, aux mêmes pourcentages. */
 export const moteurEcran: Moteur = (f, etat) => {
-  const pool = mergePools(seedPool(), etat.pool)
-  const texte = texteDe(f)
-  const ancienne = detect(
-    texte,
-    undefined,
-    pool,
-    indiceEmetteurAncien(f.emetteur, etat.issuerCodes),
+  const d = depuisV2(
+    detectV2({ texte: texteDe(f), emetteur: f.emetteur }, connaissanceDe(etat)),
   )
-  const v2 = detectV2(
-    { texte, emetteur: f.emetteur, montants: f.montantsLus },
-    connaissanceDe(etat),
-  )
-  const d = depuisV2(ancienne, v2)
   const probas: Record<string, number> = {}
-  for (const code of d.codes)
-    probas[code] = d.scores?.find((s) => s.code === code)?.proba ?? d.confidence
+  for (const s of d.scores ?? [])
+    if (d.codes.includes(s.code)) probas[s.code] = s.proba
   return { codes: d.codes, probas }
 }
 

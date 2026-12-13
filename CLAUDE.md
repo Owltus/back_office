@@ -3381,13 +3381,17 @@ les mots disent ce qui est vrai. »
   l'apprentissage, l'oubli et `facturation_reconstruire_emetteurs` (gestion,
   bouton dans « Contrôle des imputations », À LANCER une fois après la
   livraison). Apprendre puis oublier = état de départ (pgTAP 06).
-- **Moteur** `detectV2.ts` : chaque imputation possible chez l'émetteur jugée
-  SEULE (présence et absence des mots, refus quand ils dépassent les
-  confirmations, montant en appoint), proposée à 50 % et plus, pourcentage
-  calibré, jamais 100 %. PAS de repli sur l'ancien moteur (il se trompait
-  15 fois sur 19 chez des fournisseurs neufs) : rien proposé plutôt que
-  deviner. L'ancien `detect` reste pour le banc et les règles. Base vide : une
-  règle livrée trouvée dans le texte rend son imputation possible.
+- **Moteur** `detectV2.ts`, SEUL moteur, une règle en trois temps (2026-12-13,
+  demande utilisateur : « les mécanismes les plus simples ») : (A) fournisseur
+  CONNU = son histoire (chaque imputation jugée SEULE d'après les mots, proposée à
+  50 % et plus ; sinon son imputation habituelle à 60 %, sauf doute dès 3
+  factures) ; (B) inconnu de la liste livrée `SEED_RULES` = son imputation à 90 %,
+  jamais pour un fournisseur connu ; (C) inconnu = les mots des autres, sinon rien.
+  Le fournisseur CHOISI à la main décide (`emetteurDeFacture`) et ne fige plus les
+  propositions (pas de `userEdited`). Moyens de paiement et « booking » seul jamais
+  lus dans le texte (`dansTexte`). RETIRÉS, ne pas les remettre : ancien moteur
+  `detect`, montant habituel, graine des nuages, score par cosinus. Mesures et
+  pistes écartées : `7-moteur-simplifie.md` du plan mots pertinents.
 - **Départ à zéro** (2026-12-09, décision utilisateur) : apprentissage vidé
   en prod puis factures réimportées ; SQL et ordre dans `11-depart-a-zero.md`.
 - **Banc** `src/lib/facturation/test/banc/` (factures générées lues par le

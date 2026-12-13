@@ -3,12 +3,13 @@ import fc from 'fast-check'
 
 import {
   detectV2,
+  HABITUDE_PROBA,
+  LIVRE_PROBA,
   plafondProba,
   REGLAGES_V2,
   retraitRefus,
 } from '#/lib/facturation/detectV2.ts'
 import type { ConnaissanceV2 } from '#/lib/facturation/detectV2.ts'
-import { ISSUER_ONLY_MAX } from '#/lib/facturation/detect.ts'
 import { nuageGlobal } from '#/lib/facturation/connaissance.ts'
 import {
   savoirGlobal,
@@ -22,6 +23,7 @@ import type {
   DocumentAppris,
   EtatEmetteurs,
 } from '#/lib/facturation/nuagesEmetteur.ts'
+import { sansMots } from '#/lib/facturation/fournisseursLivres.ts'
 import { countTokens } from '#/lib/facturation/wordpool.ts'
 
 /*
@@ -33,7 +35,6 @@ import { countTokens } from '#/lib/facturation/wordpool.ts'
 function connaissance(
   factures: {
     lignes: [string, string][]
-    montants?: Record<string, number>
     refus?: string[]
     emetteur?: string
   }[],
@@ -54,7 +55,7 @@ function connaissance(
         claire: true,
       })),
       refus: f.refus ?? [],
-      montants: f.montants ?? null,
+      montants: null,
     }
     emetteurs = apprendreDocument(emetteurs, d)
     docs.push(d)
@@ -210,46 +211,34 @@ describe('detectV2 — chaque imputation jugée seule', () => {
         if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true)
   })
 
-  it('un montant habituel aide un peu, jamais seul', () => {
-    const c = connaissance(
-      Array.from({ length: 4 }, () => ({
-        lignes: [['A', 'bravolin castiron doravel']] as [string, string][],
-        montants: { A: 49.9 },
-      })),
-    )
-    const mots = { texte: 'bravolin', emetteur: 'ombrelune' }
-    const sans = detectV2(mots, c).scores[0].proba
-    const avec = detectV2({ ...mots, montants: [49.9] }, c).scores[0].proba
-    const loin = detectV2({ ...mots, montants: [80] }, c).scores[0].proba
-    expect(avec).toBeGreaterThan(sans)
-    expect(loin).toBe(sans)
-    // Borné : moins que ce qu'apporte le mot manquant.
-    const complet = detectV2(
-      { texte: 'bravolin castiron doravel', emetteur: 'ombrelune' },
-      c,
-    ).scores[0].proba
-    expect(avec - sans).toBeLessThan(complet - sans)
-    // Seul (aucun mot) : rien n'est proposé sur le montant.
-    const seul = detectV2(
-      { texte: 'zorglub', emetteur: 'ombrelune', montants: [49.9] },
-      c,
-    )
-    expect(seul.codes).toEqual([])
-  })
-
-  it('aucun mot parlant : rien, ou l habituelle d un émetteur concentré à 60 % au plus', () => {
-    const peu = connaissance([{ lignes: [['A', 'bravolin castiron']] }])
+  it('aucun mot parlant : l habituelle du fournisseur dès sa première facture, à 60 % au plus', () => {
+    const fois = (n: number) =>
+      connaissance(
+        Array.from({ length: n }, () => ({
+          lignes: [['A', 'bravolin castiron']] as [string, string][],
+        })),
+      )
+    for (const n of [1, 8])
+      for (const texte of ['', 'zorglub']) {
+        const d = detectV2({ texte, emetteur: 'ombrelune' }, fois(n))
+        expect(d).toMatchObject({ codes: ['A'], habitudeSeule: true })
+        expect(d.scores[0]).toMatchObject({ code: 'A' })
+        expect(d.scores[0].proba).toBeLessThanOrEqual(HABITUDE_PROBA)
+      }
+    // Refusée plus souvent que retenue, ou interdite : non.
+    const refusee = fois(1)
+    refusee.emetteurs.refus.ombrelune = { A: 2 }
+    const entree = { texte: 'zorglub', emetteur: 'ombrelune' }
+    expect(detectV2(entree, refusee).codes).toEqual([])
     expect(
-      detectV2({ texte: 'zorglub', emetteur: 'ombrelune' }, peu),
-    ).toMatchObject({ codes: [], abstention: true })
-    const mur = connaissance(
-      Array.from({ length: 8 }, () => ({
-        lignes: [['A', 'bravolin castiron']] as [string, string][],
-      })),
-    )
-    const d = detectV2({ texte: '', emetteur: 'ombrelune' }, mur)
-    expect(d).toMatchObject({ codes: ['A'], habitudeSeule: true })
-    expect(d.scores[0].proba).toBeLessThanOrEqual(ISSUER_ONLY_MAX)
+      detectV2({ ...entree, deny: new Set(['A']) }, fois(8)).codes,
+    ).toEqual([])
+    // Deux imputations qui se partagent ses factures : pas d'habituelle.
+    const partage = connaissance([
+      { lignes: [['A', 'bravolin']] },
+      { lignes: [['B', 'fendrape']] },
+    ])
+    expect(detectV2(entree, partage).codes).toEqual([])
     // Plusieurs imputations habituelles à égalité (émetteur toujours à 4
     // imputations, aucune ligne claire) : pas de devinette.
     const quatre = connaissance(
@@ -263,6 +252,24 @@ describe('detectV2 — chaque imputation jugée seule', () => {
     })
   })
 
+  it('des mots qui contredisent : doute dès 3 factures, habitude avant', () => {
+    // « bravolin » ne couvre qu'un mot sur dix de ce que A montre d'habitude.
+    const lignes: [string, string][] = [
+      [
+        'A',
+        'bravolin castiron grenuche doravel pelivar ostrabel nubelix tramolin vescadre halbrique',
+      ],
+    ]
+    const c = (n: number) =>
+      connaissance(Array.from({ length: n }, () => ({ lignes })))
+    const entree = { texte: 'bravolin', emetteur: 'ombrelune' }
+    expect(detectV2(entree, c(3))).toMatchObject({
+      codes: [],
+      abstention: true,
+    })
+    expect(detectV2(entree, c(1)).codes).toEqual(['A'])
+  })
+
   it('l émetteur mûr restreint les imputations possibles ; un émetteur inconnu les voit toutes', () => {
     const c = connaissance([
       ...Array.from({ length: 4 }, () => ({
@@ -272,7 +279,10 @@ describe('detectV2 — chaque imputation jugée seule', () => {
       { lignes: [['Z', 'zorglub zigomar']], emetteur: 'quintavelle' },
     ])
     const texte = 'zorglub zigomar'
-    expect(detectV2({ texte, emetteur: 'ombrelune' }, c).codes).toEqual([])
+    // Z n'est pas jugée chez lui ; aucun de ses mots à lui : son habituelle.
+    const chezLui = detectV2({ texte, emetteur: 'ombrelune' }, c)
+    expect(chezLui).toMatchObject({ codes: ['A'], habitudeSeule: true })
+    expect(chezLui.scores.map((x) => x.code)).toEqual(['A'])
     expect(detectV2({ texte, emetteur: 'brumaval' }, c).codes).toEqual(['Z'])
   })
 
@@ -363,12 +373,51 @@ describe('detectV2 — base vide (départ à zéro)', () => {
     )
     expect(d.codes).toEqual([])
   })
-  it('une règle livrée sert dès la première facture', () => {
+  it('fournisseur de la liste livrée, jamais vu : son imputation', () => {
     const d = detectV2(
-      { texte: 'Cabinet KPMG honoraires', emetteur: 'kpmg audit' },
+      { texte: 'Cabinet KPMG honoraires', emetteur: null },
       vide,
     )
-    expect(d.codes).toEqual(['FACOMPTooo'])
+    expect(d).toMatchObject({
+      codes: ['FACOMPTooo'],
+      livre: { code: 'FACOMPTooo', motCle: 'kpmg' },
+    })
+    expect(d.scores[0].proba).toBe(LIVRE_PROBA)
+    // Interdite : rien.
+    expect(
+      detectV2(
+        {
+          texte: 'Cabinet KPMG',
+          emetteur: null,
+          deny: new Set(['FACOMPTooo']),
+        },
+        vide,
+      ).codes,
+    ).toEqual([])
+  })
+  it('un moyen de paiement, ou deux fournisseurs de la liste : personne', () => {
+    for (const texte of [
+      'Paiement accepte : AMEX, ANCV, Adyen',
+      'Expedia et Coriolis',
+      'rekpmgation',
+    ])
+      expect(detectV2({ texte, emetteur: null }, vide).codes, texte).toEqual([])
+  })
+  it('fournisseur choisi à la main : la liste se lit dans son NOM, plus dans le texte', () => {
+    const codes = (texte: string, nomChoisi: string) =>
+      detectV2({ texte, nomChoisi, emetteur: null }, vide).codes
+    expect(codes('', 'American Express')).toEqual(['FACOMMENCo'])
+    expect(codes('remboursement Expedia', 'Martin')).toEqual([])
+    expect(codes('remboursement Expedia', '')).toEqual([])
+  })
+  it('la liste ne parle jamais pour un fournisseur connu', () => {
+    const c = connaissance([
+      { lignes: [['MAISON', 'abonnement ligne']], emetteur: 'coriolis' },
+    ])
+    expect(
+      detectV2({ texte: 'Coriolis abonnement ligne', emetteur: 'coriolis' }, c)
+        .codes,
+    ).toEqual(['MAISON'])
   })
 })
 
@@ -417,6 +466,24 @@ describe('detectV2 — un fournisseur jamais vu', () => {
     expect(inconnu(`${legal} tomate salade`, c).codes).toEqual([])
     // Un vrai mot de produit, lui, la désigne toujours.
     expect(inconnu(`${legal} chaudiere joint`, c).codes).toEqual(['MAINT'])
+  })
+
+  it('un fournisseur sans aucun mot retenu : son habitude, pas les mots des autres', () => {
+    const nuit = 'hebergement nuits taux prestation'
+    for (const n of [1, 2, 3, 10]) {
+      const c = sait([
+        doc('pressing', 'LINGE', nuit),
+        doc('agence', 'OTA', 'commission relais fidelite courtage'),
+        ...Array.from({ length: n }, () =>
+          sansMots(doc('expedia', 'OTA', nuit)),
+        ),
+      ])
+      for (const texte of [nuit, `${nuit} commission`])
+        expect(detectV2({ texte, emetteur: 'expedia' }, c)).toMatchObject({
+          codes: ['OTA'],
+          habitudeSeule: true,
+        })
+    }
   })
 
   it('un mot vu chez trois fournisseurs d une MÊME imputation parle toujours', () => {
@@ -477,16 +544,5 @@ describe('detectV2 — un fournisseur jamais vu', () => {
       c,
     ).scores.find((x) => x.code === 'MAINT')!
     expect(s.manquants).toEqual(['joint'])
-  })
-
-  it('un mot-clé livré n est jamais un mot courant', () => {
-    const c = sait([
-      doc('agence un', 'A', 'booking rose'),
-      doc('agence deux', 'B', 'booking tulipe'),
-      doc('agence trois', 'C', 'booking lilas'),
-    ])
-    expect(c.global.courants.has('siret')).toBe(true)
-    expect(c.global.courants.has('booking')).toBe(false)
-    expect(inconnu('booking', c).codes).toContain('HECOMMOTAo')
   })
 })

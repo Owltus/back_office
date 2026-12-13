@@ -7,7 +7,6 @@ import {
 import { mesurer, rendreTableau } from '#/lib/facturation/test/banc/mesures.ts'
 import type { Mesures } from '#/lib/facturation/test/banc/mesures.ts'
 import {
-  moteurAncien,
   moteurEcran,
   moteurV2,
   rejouer,
@@ -20,8 +19,8 @@ import type {
 import { parPdfjsV2 } from '#/lib/facturation/test/banc/versBanc.ts'
 
 /*
- * Étape 6 du plan `plan/facturation-apprentissage-par-ligne-2026-12-09/` : l'ancien
- * moteur contre `detectV2`, sur les MÊMES factures (lues par le vrai pdf.js), apprises
+ * Étape 6 du plan `plan/facturation-apprentissage-par-ligne-2026-12-09/` :
+ * `detectV2` sur des factures générées (lues par le vrai pdf.js), apprises
  * « à la ligne » (règles de la base v2 ; refus = imputations proposées puis retirées).
  * Les tableaux sortent en console (`--reporter=verbose`) et sont recopiés dans
  * `6-moteur-par-imputation.md`. Les bornes figées ici sont les CIBLES du plan.
@@ -37,12 +36,11 @@ function sous(r: ResultatRejeu, garder: (f: FactureBanc) => boolean): Mesures {
 const unePourOmbrelune = (f: FactureBanc) =>
   f.emetteur === 'ombrelune' && f.codes.length === 1
 
-describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
+describe('detectV2 (factures lues par pdf.js)', () => {
   for (const graine of GRAINES)
     it(`scénario utilisateur, graine ${graine}`, async () => {
       const factures = await parPdfjsV2(scenarioUtilisateur(graine))
       const moteurs: [string, Moteur][] = [
-        ['Ancien', moteurAncien],
         ['v2', moteurV2],
         ['Écran', moteurEcran],
       ]
@@ -65,11 +63,9 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
         `\n[banc v2] Scénario utilisateur, graine ${graine} (${factures.length} factures) :\n${rendreTableau(colonnes)}`,
       )
 
-      const ancien = mesurer(res.Ancien.cas)
       const v2 = mesurer(res.v2.cas)
       // Cible : factures entièrement justes « nettement » au-dessus des 18 % de départ.
       expect(v2.entierementJustes / v2.factures).toBeGreaterThan(0.5)
-      expect(v2.entierementJustes).toBeGreaterThan(ancien.entierementJustes)
       // Cible : sur les factures à une imputation, presque aucune en trop. Depuis
       // « une voix par fournisseur » (2026-12-13), ce scénario à DEUX fournisseurs en
       // met 3 au lieu de 2 au plus sur une graine : prix accepté, le gain est sur les
@@ -92,14 +88,12 @@ describe('ancien moteur contre detectV2 (factures lues par pdf.js)', () => {
   it('25 factures à 4 imputations puis une seule : la seule bonne', async () => {
     const lignes: string[] = []
     const derniers = {
-      Ancien: [] as string[][],
       v2: [] as string[][],
       Écran: [] as string[][],
     }
     for (const derniere of ['IMP-A', 'IMP-B', 'IMP-C', 'IMP-D']) {
       const factures = await parPdfjsV2(scenarioQuatrePuisUne(derniere))
       for (const [nom, m] of [
-        ['Ancien', moteurAncien],
         ['v2', moteurV2],
         ['Écran', moteurEcran],
       ] as const) {

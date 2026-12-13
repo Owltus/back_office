@@ -1,12 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 
-import {
-  canLearn,
-  detect,
-  normalize,
-  redetect,
-} from '#/lib/facturation/detect.ts'
+import { canLearn, dateDeFacture, normalize } from '#/lib/facturation/detect.ts'
 import { issuerKey, normalizeIssuer } from '#/lib/facturation/text.ts'
 import { hashText, hashBytes } from '#/lib/facturation/hash.ts'
 import {
@@ -15,22 +10,19 @@ import {
   similarity,
 } from '#/lib/facturation/similarity.ts'
 import {
-  abstains,
   computeStats,
   confusableCodes,
   countTokens,
   DISC_FLOOR,
   maturity,
-  preselect,
   rankWords,
-  scoreInvoice,
-  seedPool,
   tokenize,
 } from '#/lib/facturation/wordpool.ts'
 import {
   cleEmetteur,
   cleEmetteurChoisi,
   doublonsEmetteurs,
+  emetteurDeFacture,
   emetteursDansMots,
   choisirSiren,
   matchIssuer,
@@ -66,9 +58,7 @@ import {
   pageAt,
   zoomerGrille,
 } from '#/lib/facturation/grid.ts'
-import { SEED_RULES } from '#/lib/facturation/constants.ts'
 import {
-  budgetLabel,
   compteLabel,
   fillComptes,
   missingComptes,
@@ -86,11 +76,7 @@ import {
   preferredCompte,
   type IssuerMemory,
 } from '#/lib/facturation/issuerMemory.ts'
-import type {
-  PagePreview,
-  StampData,
-  SupplierRule,
-} from '#/lib/facturation/types.ts'
+import type { PagePreview, StampData } from '#/lib/facturation/types.ts'
 
 // Référentiel minimal pour les tests : le vrai vit en base (facturation_budget_lines) et n'est
 // plus importable en dur. On seed le registre synchrone une fois → budgetLabel/budgetTag résolvent.
@@ -118,21 +104,10 @@ const STAMP: StampData = {
 
 /*
  * Vérifie la brique métier du prototype Facturation, hors navigateur :
- *  - détection déterministe fournisseur → code (robuste aux accents),
- *  - extraction best-effort des indices (date, montant, n° de facture),
- *  - bump de confiance d'une règle apprise,
+ *  - noms, clés et empreintes, date lue, savoir par fournisseur,
  *  - construction d'un PDF tamponné valide (pdf-lib tourne en Node).
  * L'extraction PDF/OCR (pdf.js + Tesseract) est browser-only et n'est pas couverte ici.
  */
-
-const EDF_TEXT = [
-  'EDF Entreprises',
-  'Facture d’électricité',
-  'Facture n° FR-2026-004512',
-  'Date : 12/07/2026',
-  'Consommation électricité - Juin 2026',
-  'Total TTC 1 488,60 €',
-].join('\n')
 
 describe('similarity', () => {
   it('levenshtein compte les éditions', () => {
@@ -159,6 +134,10 @@ describe('normalizeIssuer', () => {
     expect(normalizeIssuer('Martin SARL')).toBe('martin')
     expect(normalizeIssuer('Martin SA')).toBe(normalizeIssuer('martin sa'))
     expect(normalizeIssuer('  Booking.com  ')).toBe('booking com')
+  })
+
+  it('une espace insécable sépare deux mots', () => {
+    expect(normalizeIssuer('Martin\u00a0Fils')).toBe('martin fils')
   })
 
   it('ne vide jamais un nom réduit à un seul mot-suffixe', () => {
@@ -217,197 +196,39 @@ describe('hash (empreinte de document)', () => {
   })
 })
 
-describe('detect', () => {
-  it('électricité : plus de règle mot-clé générique → détection par le pull APPRIS', () => {
-    // Plus de règle « electricite » (mot générique = libellé) : sans éducation, on
-    // s'abstient plutôt que d'imputer par le nom de la ligne.
-    const cold = detect(EDF_TEXT, SEED_RULES)
-    expect(cold.code).toBeNull()
-    // Avec un pull APPRIS (mots d'une vraie facture d'électricité), le contexte tranche.
-    const pool = {
-      perCode: {
-        FMELECoooo: { electricite: 5, consommation: 4, releve: 3, edf: 3 },
-        HECOMMOTAo: { booking: 5, sejour: 3, nuitee: 2 },
-      },
-    }
-    const warm = detect(EDF_TEXT, SEED_RULES, pool)
-    expect(warm.codes).toContain('FMELECoooo')
-    expect(budgetLabel('FMELECoooo')).toBe('Electricité')
-  })
-
-  it('pré-sélectionne TOUS les codes dont un mot-clé matche', () => {
-    const d = detect('Facture booking.com et commission adyen', SEED_RULES)
-    expect(d.codes).toContain('HECOMMOTAo') // booking → OTA
-    expect(d.codes).toContain('FACOMMENCo') // adyen → encaissement
-  })
-
-  it('extrait les indices date / montant / numéro', () => {
-    const d = detect(EDF_TEXT, SEED_RULES)
-    expect(d.hints.date).toBe('2026-07-12')
-    expect(d.hints.amount).toBe('1 488,60')
-    expect(d.hints.invoiceNumber).toBe('FR-2026-004512')
-  })
-
-  it('mots génériques = libellé retirés → imputation laissée à l’éducation', () => {
-    // alcool / chauffage urbain / blanchissage / gardiennage ne sont plus des règles :
-    // sans pull appris, on s'abstient au lieu d'imputer par le nom de la ligne.
-    expect(
-      detect('Facture achat alcool — vins et spiritueux', SEED_RULES).code,
-    ).toBeNull()
-    expect(detect('Facture chauffage urbain', SEED_RULES).code).toBeNull()
-    expect(
-      detect('Prestation gardiennage nocturne', SEED_RULES).code,
-    ).toBeNull()
-  })
-
-  it('retourne un résultat vide quand rien ne matche', () => {
-    const d = detect('Boulangerie du coin — baguette', SEED_RULES)
-    expect(d.supplier).toBeNull()
-    expect(d.code).toBeNull()
-    expect(d.codes).toEqual([])
-    expect(d.confidence).toBe(0)
-  })
-
-  it('un nuage MÛR et FORT est proposé même si une règle tranche ailleurs', () => {
-    // Règle : mot-clé « martin » → code A (curé). Mais le corps de la facture ressemble
-    // fortement au nuage de HECOMMOTAo (B). Base mûre (3 codes, > 60 tokens) → B proposé.
-    const rules: SupplierRule[] = [
-      {
-        id: 'r:martin',
-        supplier: 'Martin',
-        code: 'RESSTFBooo',
-        keywords: ['martin'],
-        learned: false,
-      },
-    ]
-    const pool = {
-      perCode: {
-        HECOMMOTAo: {
-          booking: 20,
-          sejour: 15,
-          nuitee: 12,
-          reservation: 10,
-          commission: 8,
-        },
-        FMELECoooo: { edf: 3, kwh: 2 },
-        RESSTFBooo: { autre: 2, chose: 1 },
-      },
-    }
-    const text = 'Facture Martin — booking sejour nuitee reservation commission'
-    const d = detect(text, rules, pool)
-    expect(d.codes).toContain('HECOMMOTAo') // le nuage fort remonte…
-    expect(d.codes[0]).toBe('HECOMMOTAo') // …et passe en tête (ordonné par confiance)
-    expect(d.codes).toContain('RESSTFBooo') // la règle reste proposée
-  })
-
-  it('une règle apprise démarre avec une confiance plus haute', () => {
-    const learned: SupplierRule[] = [
-      {
-        id: 'learned:acme',
-        supplier: 'ACME Traiteur',
-        code: 'RESSTFBooo',
-        keywords: ['acme'],
-        learned: true,
-      },
-    ]
-    const d = detect('Facture ACME Traiteur', learned)
-    expect(d.supplier).toBe('ACME Traiteur')
-    expect(d.learned).toBe(true)
-    expect(d.confidence).toBeGreaterThanOrEqual(0.75)
+describe('dateDeFacture', () => {
+  it('première date du texte, en ISO ; rien si elle est impossible', () => {
+    expect(dateDeFacture('Nantes, le 07/03/2026, échéance 01/04/2026')).toBe(
+      '2026-03-07',
+    )
+    expect(dateDeFacture('le 7.3.26')).toBe('2026-03-07')
+    expect(dateDeFacture('45/13/2026')).toBeNull()
+    expect(dateDeFacture('aucune date')).toBeNull()
   })
 })
 
-describe('detect + filtre émetteur', () => {
-  const POOL = {
-    perCode: {
-      TECH: { ascenseur: 5, reparation: 3, panne: 2 },
-      OTA: { booking: 5, sejour: 3, nuitee: 2 },
-    },
-  }
-
-  it('sans émetteur : mots muets → abstention (comportement inchangé)', () => {
-    const d = detect('xyzzy plughx sans rapport', undefined, POOL)
-    expect(d.codes).toEqual([])
-    expect(d.abstained).toBe(true)
+describe('emetteurDeFacture', () => {
+  const issuers = [
+    { name: 'martin', display: 'Martin', count: 3 },
+    { name: 'dupont', display: 'Dupont', count: 1 },
+  ]
+  const text = 'Facture MARTIN, le 12'
+  it('choisi à la main : lui, pas celui du texte', () => {
+    const f = { text, supplierName: 'Dupont SARL', emetteurSaisi: true }
+    expect(emetteurDeFacture(f, issuers)?.name).toBe('dupont')
+    // Choisi mais jamais vu : inconnu, on ne revient pas au texte.
+    expect(
+      emetteurDeFacture({ ...f, supplierName: 'Nouveau venu' }, issuers),
+    ).toBeNull()
+    // Champ vidé : plus de choix.
+    expect(emetteurDeFacture({ ...f, supplierName: ' ' }, issuers)?.name).toBe(
+      'martin',
+    )
   })
-
-  it('émetteur concentré + mots muets : propose son code, marqué « à vérifier »', () => {
-    const d = detect('xyzzy plughx sans rapport', undefined, POOL, {
-      prior: { TECH: 1 },
-      concentrated: true,
-    })
-    expect(d.codes).toContain('TECH')
-    expect(d.abstained).toBe(false)
-    expect(d.fromIssuerOnly).toBe(true) // suggestion émetteur seul → à confirmer
-    // Proposée sur la foi du seul émetteur : jamais présentée comme sûre.
-    expect(d.confidence).toBeLessThan(1)
-    expect(d.confidence).toBeLessThanOrEqual(0.6)
-  })
-
-  it('les mots priment : un code voté par les mots n’est jamais « à vérifier »', () => {
-    const d = detect('reparation ascenseur panne', undefined, POOL, {
-      prior: { TECH: 1 },
-      concentrated: true,
-    })
-    expect(d.codes).toContain('TECH')
-    expect(d.fromIssuerOnly).toBeFalsy() // les mots soutiennent → pas un simple « à vérifier »
-  })
-
-  it('émetteur re-pondère le départage entre codes soutenus par les mots', () => {
-    const pool2 = {
-      perCode: {
-        A: { alpha: 5, xray: 3 },
-        B: { alpha: 5, yoyo: 3 },
-        C: { zeta: 5, whis: 3 },
-      },
-    }
-    // « alpha » soutient A et B à égalité ; le prior émetteur départage vers B.
-    const d = detect('alpha', undefined, pool2, {
-      prior: { B: 1 },
-      concentrated: false,
-    })
-    expect(d.codes[0]).toBe('B')
-  })
-
-  it('denylist : un code interdit disparaît même si les mots le soutiennent', () => {
-    // « ascenseur/reparation » vote TECH, mais l'émetteur a TECH banni → OTA sinon rien.
-    const d = detect('reparation ascenseur panne', undefined, POOL, {
-      prior: {},
-      concentrated: false,
-      deny: new Set(['TECH']),
-    })
-    expect(d.codes).not.toContain('TECH')
-  })
-
-  it('denylist : ne bloque pas un émetteur immature sur les autres codes', () => {
-    // Émetteur non mûr (prior vide, non concentré) mais avec une interdiction : les mots
-    // continuent de piloter, seul le code banni est retiré.
-    const d = detect('booking sejour nuitee', [], POOL, {
-      prior: {},
-      concentrated: false,
-      deny: new Set(['TECH']),
-    })
-    expect(d.codes).toContain('OTA')
-    expect(d.codes).not.toContain('TECH')
-  })
-
-  it('denylist : retire aussi un code issu de la couche 1 (règle déterministe)', () => {
-    const rules = [
-      {
-        id: 'r-widget',
-        supplier: 'Widget SA',
-        code: 'BANNI',
-        keywords: ['widget'],
-      },
-    ]
-    const allowed = detect('facture widget', rules)
-    expect(allowed.codes).toContain('BANNI') // sans denylist, la règle vote
-    const denied = detect('facture widget', rules, undefined, {
-      prior: {},
-      concentrated: false,
-      deny: new Set(['BANNI']),
-    })
-    expect(denied.codes).not.toContain('BANNI') // la règle bannie ne remonte plus
+  it('pas choisi : celui du texte, même si un nom est prérempli', () => {
+    expect(
+      emetteurDeFacture({ text, supplierName: 'Dupont' }, issuers)?.name,
+    ).toBe('martin')
   })
 })
 
@@ -447,23 +268,6 @@ describe('denylist (modèle pur)', () => {
   })
 })
 
-describe('redetect', () => {
-  it('ré-impute depuis le texte quand le pool s’enrichit', () => {
-    const text = 'intervention reparation ascenseur en panne'
-    const froid = redetect(text, { perCode: {} })
-    // Deux codes : l'idf est non nul (pouvoir discriminant), condition d'un score.
-    const chaud = redetect(text, {
-      perCode: {
-        TECH: { ascenseur: 5, reparation: 3, panne: 2 },
-        OTA: { booking: 5, sejour: 3, nuitee: 2 },
-      },
-    })
-    expect(froid.codes).toEqual([]) // base vide → aucune imputation par les nuages
-    expect(chaud.codes).toContain('TECH') // pool enrichi → imputation trouvée
-    expect(chaud.codes).not.toEqual(froid.codes)
-  })
-})
-
 describe('maturity', () => {
   it('base vide → niveau « vide »', () => {
     const m = maturity({ perCode: {} })
@@ -492,13 +296,6 @@ describe('maturity', () => {
 })
 
 describe('wordpool', () => {
-  const POOL = {
-    perCode: {
-      TECH: { ascenseur: 5, reparation: 3, panne: 2 },
-      OTA: { booking: 5, sejour: 3, nuitee: 2 },
-    },
-  }
-
   it('tokenize retire chiffres, mots courts et mots vides', () => {
     const t = tokenize('Facture 12/07/2026 réparation ASCENSEUR TTC 150')
     expect(t).toContain('reparation')
@@ -565,34 +362,6 @@ describe('wordpool', () => {
     expect(s.disc['legallais']).toBeGreaterThan(0)
   })
 
-  it('les mots concentrés votent le bon code', () => {
-    const s = scoreInvoice('intervention reparation ascenseur en panne', POOL)
-    expect(s[0].code).toBe('TECH')
-    expect(s[0].words).toContain('ascenseur')
-  })
-
-  it('scoring : un mot rare vote son code ; un mot transverse est dévalué mais jamais effacé', () => {
-    const cell = (extra: Record<string, number>) => ({ commun: 3, ...extra })
-    const big = {
-      perCode: {
-        C1: cell({ special: 5 }),
-        C2: cell({}),
-        C3: cell({}),
-        C4: cell({}),
-        C5: cell({}),
-        C6: cell({}),
-        C7: { autre: 4 },
-        C8: { encore: 4 },
-      },
-    }
-    // Le mot rare et concentré vote pour son code.
-    expect(scoreInvoice('special', big)[0]?.code).toBe('C1')
-    // « commun » (6/8 codes) est dévalué SOUS « special », mais son poids reste > 0 (plancher).
-    const s = computeStats(big)
-    expect(s.disc['special']).toBeGreaterThan(s.disc['commun'])
-    expect(s.disc['commun']).toBeGreaterThan(0)
-  })
-
   it('rankWords : classe par pouvoir discriminant (concentré d’abord), sans rien masquer', () => {
     const pool = {
       perCode: {
@@ -612,45 +381,6 @@ describe('wordpool', () => {
     // count le plus élevé : le tri suit le pouvoir votant, pas la fréquence brute.
     expect(ranked[ranked.length - 1].token).toBe('legallais')
     expect(ranked[0].token).toBe('lame') // concentré (A seul) + count le plus fort
-  })
-
-  it('abstention quand aucun mot informatif', () => {
-    expect(abstains(scoreInvoice('xyzzy plughx', POOL))).toBe(true)
-  })
-
-  it('pré-sélectionne le SEUL meilleur code quand il domine', () => {
-    expect(preselect(scoreInvoice('reparation ascenseur panne', POOL))).toEqual(
-      ['TECH'],
-    )
-  })
-
-  it('garde plusieurs codes seulement s’ils sont comparables', () => {
-    const pool3 = {
-      perCode: {
-        A: { alpha: 5, xray: 3 },
-        B: { alpha: 5, yoyo: 3 },
-        C: { zeta: 5, whis: 3 },
-      },
-    }
-    // « alpha » est partagé par A et B (scores égaux), absent de C.
-    expect(preselect(scoreInvoice('alpha', pool3)).sort()).toEqual(['A', 'B'])
-  })
-
-  it('la graine amorce le nuage OTA depuis « booking »', () => {
-    expect(seedPool().perCode['HECOMMOTAo']?.booking).toBeGreaterThan(0)
-  })
-
-  it('confiance BASSE quand peu de mots votent (pas de sur-confiance)', () => {
-    const pool = {
-      perCode: {
-        A: { castalie: 5, autre: 3 },
-        B: { zzz: 5, www: 3 },
-      },
-    }
-    const s = scoreInvoice('castalie', pool)
-    expect(s[0].code).toBe('A')
-    // Un seul mot vote : même si le cosinus est élevé, la proba reste modeste.
-    expect(s[0].proba).toBeLessThan(0.4)
   })
 })
 
@@ -1244,21 +974,6 @@ describe('guidage par famille (issuerFamilies — vivant, déterministe)', () =>
   it('un code SANS section (famille vide) n’est jamais « improbable »', () => {
     const fp = issuerFamilyPrior(model, 'siren:technique', familyOf)
     expect(familyTier(fp, '', true)).toBe('neutre')
-  })
-
-  it('le guidage famille N’ALTÈRE PAS les codes détectés (invariant)', () => {
-    const base = detect(EDF_TEXT)
-    const guided = detect(EDF_TEXT, undefined, undefined, {
-      prior: {},
-      concentrated: false,
-      familyPrior: { 'FRAIS EXPLOITATION / OPERATION': 1 },
-      familyReady: true,
-    })
-    expect(guided.codes).toEqual(base.codes)
-    expect(guided.code).toBe(base.code)
-    // …mais la Detection porte bien le signal famille pour l'UI.
-    expect(guided.familyReady).toBe(true)
-    expect(base.familyReady).toBeUndefined()
   })
 })
 

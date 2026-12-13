@@ -1,5 +1,4 @@
 import { normalize } from '#/lib/facturation/text.ts'
-import { SEED_RULES } from '#/lib/facturation/constants.ts'
 
 /*
  * Nuages de mots pour l'imputation comptable — logique PURE (aucun React/DOM/
@@ -15,13 +14,6 @@ import { SEED_RULES } from '#/lib/facturation/constants.ts'
 
 export interface WordPool {
   perCode: Record<string, Record<string, number>> // code → { token: count }
-}
-
-export interface Scored {
-  code: string
-  proba: number // confiance ABSOLUE 0..1 (force × corroboration) — tri, présélection, AFFICHAGE
-  score: number // cosinus brut (résemblance) — sert UNIQUEMENT à la porte d'abstention
-  words: string[] // mots ayant le plus contribué (explicabilité)
 }
 
 // Amorçage « à froid » — liste VOLONTAIREMENT TRÈS COURTE : uniquement la grammaire FR, le
@@ -104,26 +96,11 @@ const STOPWORDS = new Set([
 
 /** Plafond de tokens conservés par code (bornage — voir aussi l'élagage SQL). */
 export const STORAGE_TOP_K = 300
-/** Cosinus minimal pour proposer un code (sinon abstention). */
-export const CLOUD_MIN = 0.15
-/** Un 2e/3e code n'est pré-sélectionné que si sa PROBA atteint cette fraction du
- *  MEILLEUR — sinon une seule imputation. « Souvent un, parfois plusieurs. » */
-export const CLOUD_KEEP_RATIO = 0.75
-/** Nombre maximal de codes pré-sélectionnés (borne dure). */
-export const CLOUD_MAX = 3
-/** Proba au-delà de laquelle un nuage est jugé FORT : assez fiable pour être proposé
- *  même quand une règle (couche 1) tranche sur un autre code. Aligné sur le palier
- *  « fiable » (vert) de l'affichage → « ce que l'UI colorerait en vert compte ». */
-export const CLOUD_STRONG = 0.5
 const BM25_K = 1.5
 /** PLANCHER du poids de discriminance : un mot totalement transverse (présent dans TOUTES les
  *  imputations) ne vaut PAS 0 mais ce plancher — il pèse peu, mais n'est jamais effacé. Incarne
  *  le choix « réduire le poids, jamais ignorer ». Réglable à l'usage. */
 export const DISC_FLOOR = 0.12
-/** Corroboration : `n / (n + K)` mots votants. 1 mot → 0,25 ; 3 → 0,5 ; 9 → 0,75. */
-const EVIDENCE_K = 3
-const SEED_WEIGHT = 4 // mot-clé livré : graine forte (survit au filtre hapax)
-
 /** Seuils de MATURITÉ du modèle APPRIS (serveur, hors graine). En dessous, la base
  *  manque de références fiables et le système ne doit pas se prononcer avec assurance.
  *  Heuristiques (pas un nombre de factures) à ajuster à l'usage. */
@@ -237,85 +214,6 @@ function vectorize(
   return v
 }
 
-/**
- * Score une facture contre tous les codes : cosinus TF-IDF entre la facture et
- * chaque nuage. Retourne les codes triés par PROBA (la confiance réellement affichée
- * = force × corroboration), avec les mots ayant le plus voté. Trier par proba plutôt
- * que par cosinus brut évite l'incohérence « le système propose en tête un code à 3 %
- * (cosinus élevé mais un seul mot votant) alors qu'un code à 72 % existe » : le tri et
- * l'affichage parlent enfin de la même chose. Liste vide si rien d'informatif.
- */
-export function scoreInvoice(rawText: string, pool: WordPool): Scored[] {
-  const s = computeStats(pool)
-  if (s.N === 0) return []
-
-  const tf: Record<string, number> = {}
-  for (const t of tokenize(rawText)) tf[t] = (tf[t] ?? 0) + 1
-  const q = vectorize(tf, s)
-  const qn = l2(q)
-  if (qn === 0) return []
-
-  const scored: Scored[] = []
-  for (const c of s.codes) {
-    const v = vectorize(pool.perCode[c], s)
-    const vn = l2(v)
-    if (vn === 0) continue
-    let dot = 0
-    const contrib: Array<[string, number]> = []
-    for (const [t, qv] of Object.entries(q)) {
-      const cv = v[t]
-      if (cv) {
-        const part = qv * cv
-        dot += part
-        contrib.push([t, part])
-      }
-    }
-    if (dot <= 0) continue
-    const cos = dot / (qn * vn)
-    const words = contrib
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map((x) => x[0])
-    // Confiance HONNÊTE et ABSOLUE : force du match (cosinus) × corroboration
-    // (combien de mots ont voté). Peu de mots OU match faible → % bas. Jamais
-    // gonflé par une normalisation relative — « ne pas savoir est une donnée ».
-    const evidence = contrib.length / (contrib.length + EVIDENCE_K)
-    scored.push({ code: c, score: cos, proba: cos * evidence, words })
-  }
-
-  return scored.sort((a, b) => b.proba - a.proba)
-}
-
-/** Meilleur cosinus (résemblance géométrique) parmi les scores. Distinct de la proba :
- *  répond à « la facture ressemble-t-elle à UN nuage ? » (existence), pas « lequel et
- *  avec quelle confiance ? ». Sert la porte d'abstention. Les scores étant triés par
- *  proba, on ne peut plus lire scored[0].score → on prend le max explicite. */
-function bestCosine(scored: Scored[]): number {
-  let m = 0
-  for (const s of scored) if (s.score > m) m = s.score
-  return m
-}
-
-/** Codes à pré-sélectionner : le plus PROBABLE (s'il y a de quoi trancher), plus les
- *  suivants seulement si leur proba est PROCHE du meilleur (≥ CLOUD_KEEP_RATIO × top).
- *  Un vainqueur net → un seul code ; deux comparables → deux. Borné à CLOUD_MAX. */
-export function preselect(scored: Scored[]): string[] {
-  if (abstains(scored)) return []
-  const top = scored[0].proba
-  return scored
-    .filter((x) => x.proba >= top * CLOUD_KEEP_RATIO)
-    .slice(0, CLOUD_MAX)
-    .map((x) => x.code)
-}
-
-/** Vrai si la preuve est trop mince pour trancher (à imputer à la main) : aucun nuage
- *  ne RESSEMBLE assez à la facture (meilleur cosinus < CLOUD_MIN). Gardé sur le cosinus
- *  (et non la proba, toujours ≤ cosinus) pour ne pas sur-abstenir sur un match d'un
- *  seul mot fort — la corroboration se reflète ensuite dans le % affiché, pas ici. */
-export function abstains(scored: Scored[]): boolean {
-  return scored.length === 0 || bestCosine(scored) < CLOUD_MIN
-}
-
 /** Compte les tokens d'une facture (pour l'apprentissage delta). */
 export function countTokens(rawText: string): Record<string, number> {
   const out: Record<string, number> = {}
@@ -409,35 +307,4 @@ export function confusableCodes(
     }
   }
   return out.sort((x, y) => y.cosine - x.cosine)
-}
-
-/** Fusionne deux pools (somme des comptes) — graine + serveur. */
-export function mergePools(a: WordPool, b: WordPool): WordPool {
-  const perCode: WordPool['perCode'] = {}
-  for (const src of [a, b])
-    for (const [c, cell] of Object.entries(src.perCode)) {
-      const dst = (perCode[c] ??= {})
-      for (const [t, n] of Object.entries(cell)) dst[t] = (dst[t] ?? 0) + n
-    }
-  return { perCode }
-}
-
-/**
- * Pool de départ (amorçage à froid), TOUJOURS disponible côté client : UNIQUEMENT les
- * mots-clés des SEED_RULES (noms de FOURNISSEURS spécifiques : booking, mazars, adyen…).
- * On n'amorce PLUS le pull avec le `hint`/`label` des BUDGET_LINES : ce sont les intitulés
- * des imputations, et laisser le libellé « Gaz » injecter « gaz » dans le nuage ferait
- * imputer par le NOM de la ligne au lieu de l'ÉDUCATION (contexte réel appris). Les
- * hint/label restent utilisés pour la RECHERCHE du modal (CodePicker), pas l'attribution.
- * Fusionné avec le pool serveur au chargement.
- */
-export function seedPool(): WordPool {
-  const perCode: WordPool['perCode'] = {}
-  const add = (code: string, text: string, weight: number) => {
-    const cell = (perCode[code] ??= {})
-    for (const t of tokenize(text)) cell[t] = (cell[t] ?? 0) + weight
-  }
-  for (const r of SEED_RULES)
-    for (const kw of r.keywords) add(r.code, kw, SEED_WEIGHT)
-  return { perCode }
 }

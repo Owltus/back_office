@@ -5,8 +5,8 @@ import type { SupplierRule } from '#/lib/facturation/types.ts'
  *  - TAGS : vocabulaire FERMÉ des domaines transversaux (+ type `Tag`), couplé aux couleurs
  *    (GalaxyChart.DOMAIN_HEX) et à l'ordre (galaxy.DOMAIN_ORDER) de la galaxie. Reste EN DUR
  *    (la vérification d'exhaustivité du type se fait à la compilation).
- *  - SEED_RULES : graine de règles fournisseur → code (matching déterministe), qui doit rester
- *    TOUJOURS disponible côté client (amorçage à froid de `seedPool`). Reste EN DUR.
+ *  - SEED_RULES : fournisseurs connus d'avance → code (`fournisseursLivres.ts`), qui doit rester
+ *    toujours disponible côté client. Reste EN DUR.
  *  - Constantes d'extraction / aperçu PDF.
  *
  * Le RÉFÉRENTIEL des imputations (codes, libellés, descriptions, tags) NE vit PLUS ici : il est
@@ -37,10 +37,10 @@ export type Tag = (typeof TAGS)[number]
 
 /**
  * Règles fournisseur → code analytique livrées avec l'app, DÉRIVÉES des
- * fournisseurs cités dans les `description` du plan analytique. Le matching
- * cherche `keywords` (déjà en minuscules, sans accent) dans le texte normalisé
- * de la facture ; on évite les sous-chaînes ambiguës (« eau », « free »…).
- * L'utilisateur en ajoute d'autres au fil de l'eau (règles « apprises »).
+ * fournisseurs cités dans les `description` du plan analytique. `keywords` (déjà
+ * en minuscules, sans accent) reconnaissent le NOM du fournisseur ; `dansTexte`
+ * (par défaut les mêmes) le reconnaissent dans le TEXTE d'une facture, en mots
+ * entiers (`fournisseursLivres.ts`). On évite les mots ambigus (« eau », « free »…).
  */
 export const SEED_RULES: SupplierRule[] = [
   {
@@ -59,12 +59,16 @@ export const SEED_RULES: SupplierRule[] = [
     id: 'ota',
     supplier: 'OTA / Distribution',
     code: 'HECOMMOTAo',
+    // « Booking » seul veut dire « réservation » en anglais.
+    dansTexte: ['booking com', 'expedia', 'dayuse', 'bnetwork'],
     keywords: ['booking', 'expedia', 'dayuse', 'bnetwork'],
   },
   {
     id: 'encaissement',
     supplier: 'Commissions encaissement',
     code: 'FACOMMENCo',
+    // Moyens de paiement, cités au bas de n'importe quelle facture.
+    dansTexte: [],
     keywords: ['adyen', 'amex', 'ancv'],
   },
   // Pas de règle mot-clé GÉNÉRIQUE recoupant le LIBELLÉ de l'imputation : « electricite »,

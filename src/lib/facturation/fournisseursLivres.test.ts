@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { allRules } from '#/lib/facturation/detect.ts'
+import { SEED_RULES } from '#/lib/facturation/constants.ts'
 import {
   estFournisseurLivre,
+  fournisseurLivre,
+  fournisseurLivreDans,
   sansMots,
   sansMotsRetenus,
 } from '#/lib/facturation/fournisseursLivres.ts'
@@ -34,7 +36,7 @@ describe('estFournisseurLivre', () => {
       expect(estFournisseurLivre(nom), nom).toBe(true)
   })
   it('tous les mots-clés livrés sont reconnus seuls', () => {
-    for (const k of allRules().flatMap((r) => r.keywords))
+    for (const k of SEED_RULES.flatMap((r) => r.keywords))
       expect(estFournisseurLivre(k), k).toBe(true)
   })
   it('jamais un morceau de mot, ni un nom vide ou une clé SIREN', () => {
@@ -51,6 +53,32 @@ describe('estFournisseurLivre', () => {
       undefined,
     ])
       expect(estFournisseurLivre(nom), String(nom)).toBe(false)
+  })
+})
+
+describe('fournisseurLivreDans', () => {
+  it('lit chaque mot-clé en mot entier, espaces insécables comprises', () => {
+    for (const r of SEED_RULES)
+      for (const k of r.dansTexte ?? r.keywords)
+        expect(
+          fournisseurLivreDans(`Facture ${k.replace(/ /g, '\u00a0')}, le 12`),
+          k,
+        ).toEqual({ code: r.code, motCle: k })
+    expect(fournisseurLivreDans('Your booking reference')).toBeNull()
+    expect(fournisseurLivreDans('Booking.com B.V.')?.code).toBe('HECOMMOTAo')
+  })
+  it('un moyen de paiement ne désigne personne, même à côté d un vrai', () => {
+    expect(fournisseurLivreDans('amex ancv adyen')).toBeNull()
+    expect(fournisseurLivreDans('kpmg, reglement amex')?.motCle).toBe('kpmg')
+  })
+})
+
+describe('fournisseurLivre (par le nom)', () => {
+  it('rend son imputation, moyens de paiement compris', () => {
+    expect(fournisseurLivre('American Express')?.code).toBe('FACOMMENCo')
+    expect(fournisseurLivre('Adyen N.V.')?.code).toBe('FACOMMENCo')
+    expect(fournisseurLivre('Day Use')?.code).toBe('HECOMMOTAo')
+    expect(fournisseurLivre('Martin')).toBeNull()
   })
 })
 

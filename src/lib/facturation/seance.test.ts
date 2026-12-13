@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { miseAJourSeance } from '#/lib/facturation/seance.ts'
 import type { Detection } from '#/lib/facturation/types.ts'
 
-const det = (codes: string[], confiance = 0.6) =>
-  ({ codes, confidence: confiance }) as unknown as Detection
+const det = (codes: string[], proba = 0.6): Detection => ({
+  codes,
+  scores: codes.map((code) => ({ code, proba, words: [] })),
+})
 
-const comptes = (_nom: string, codes: string[], _garder: boolean) =>
+const comptes = (_nom: string, codes: string[]) =>
   Object.fromEntries(codes.map((c) => [c, '606']))
 
 const ouverte = (o = {}) => ({
@@ -33,17 +35,19 @@ describe('miseAJourSeance', () => {
     })
   })
 
-  it('fournisseur changé : les comptes de l’ancien ne sont pas gardés', () => {
-    let garde: boolean | null = null
-    miseAJourSeance(
-      ouverte({ supplierName: 'Dupont', codes: ['A'], detection: det(['A']) }),
+  it('fournisseur changé, mêmes imputations : ses comptes à lui', () => {
+    const p = miseAJourSeance(
+      ouverte({
+        supplierName: 'Dupont',
+        codes: ['A'],
+        comptes: { A: '611' },
+        detection: det(['A']),
+      }),
       { detection: det(['A']), emetteur: 'martin', nom: 'Martin' },
-      (_n, codes, g) => {
-        garde = g
-        return comptes(_n, codes, g)
-      },
+      comptes,
     )
-    expect(garde).toBe(false)
+    expect(p).toMatchObject({ supplierName: 'Martin', comptes: { A: '606' } })
+    expect(p?.codes).toBeUndefined()
   })
 
   it('nom saisi à la main : jamais remplacé', () => {
@@ -57,7 +61,7 @@ describe('miseAJourSeance', () => {
 
   it('mêmes imputations, pourcentages changés : la détection est mise à jour', () => {
     const p = miseAJourSeance(
-      ouverte({ codes: ['A'], detection: det(['A'], 0.6) }),
+      ouverte({ codes: ['A'], comptes: { A: '606' }, detection: det(['A']) }),
       { detection: det(['A'], 0.8), emetteur: null, nom: null },
       comptes,
     )
@@ -68,6 +72,7 @@ describe('miseAJourSeance', () => {
   it('rien de changé : aucun patch (pas de rendu en boucle)', () => {
     const r = ouverte({
       codes: ['A'],
+      comptes: { A: '606' },
       detection: det(['A']),
       emetteurDetecte: 'martin',
       supplierName: 'Martin',
