@@ -1443,6 +1443,75 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
     expect(jour1(23.25, 6).matinSoir).toBe('manque')
   })
 
+  describe('pont par un poste hors zone (2026-12-14)', () => {
+    // Le matin part à 14 h, le soir arrive à 14 h 30 : lien ouvert. Une
+    // personne sur un poste hors du tableau (`sup`) est là à ce moment.
+    const pont = (
+      qui: SalarieSolveur,
+      debutH: number,
+      finH: number,
+      kw: Partial<Creneau> = {},
+    ) =>
+      transmissions(
+        probleme({
+          salaries: [...salaries, qui],
+          creneaux: [
+            ...creneaux(23.25, 6),
+            cand('p1', 'sup', 1, debutH, finH, ['matin'], {
+              accueil: false,
+              ...kw,
+            }),
+          ],
+          nbJours: 2,
+        }),
+        [...poses, { salarieId: qui.id, creneauId: 'p1' }],
+      )[1]
+    const superviseur = sal('x', {
+      postes: new Set(['sup', 'rec']),
+      postesOccasionnels: new Set(['rec']),
+    })
+
+    it('accepté : présente du départ à l’arrivée, et capable de tenir un poste du tableau', () => {
+      expect(pont(superviseur, 9, 17.75).matinSoir).toBe('ok')
+    })
+    it('refusé : elle part avant l’arrivée du soir', () => {
+      expect(pont(superviseur, 6, 14.25).matinSoir).toBe('manque')
+    })
+    it('refusé : elle ne tient aucun poste du tableau', () => {
+      const autre = sal('x', { postes: new Set(['sup']) })
+      expect(pont(autre, 9, 17.75).matinSoir).toBe('manque')
+    })
+    it('refusé : en soutien seulement sur les postes du tableau', () => {
+      const ap = sal('x', {
+        postes: new Set(['sup']),
+        postesSoutien: new Set(['rec']),
+      })
+      expect(pont(ap, 9, 17.75).matinSoir).toBe('manque')
+    })
+    it('refusé : un contrat jamais sans salarié confirmé', () => {
+      expect(
+        pont({ ...superviseur, accompagne: true }, 9, 17.75).matinSoir,
+      ).toBe('manque')
+    })
+    it('un pont ne crée pas de lien : sans équipe du soir, rien', () => {
+      const r = transmissions(
+        probleme({
+          salaries: [...salaries, superviseur],
+          creneaux: [
+            ...creneaux(23.25, 6),
+            cand('p1', 'sup', 1, 9, 17.75, ['matin'], { accueil: false }),
+          ],
+          nbJours: 2,
+        }),
+        [
+          ...poses.filter((x) => x.salarieId !== 's'),
+          { salarieId: 'x', creneauId: 'p1' },
+        ],
+      )[1]
+      expect(r.matinSoir).toBeNull()
+    })
+  })
+
   it('une équipe absente : pas de lien ; le lundi, la nuit d’avant n’est pas lue', () => {
     const r = transmissions(
       probleme({ salaries, creneaux: creneaux(23.25, 7), nbJours: 2 }),

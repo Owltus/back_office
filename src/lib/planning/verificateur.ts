@@ -1826,15 +1826,37 @@ export function transmissions(
   // 2026-11-06 : seule la première était lue). Un lien manque dès qu'il
   // manque dans une zone ; il tient s'il tient dans toutes celles qui en ont.
   const premiere = (p.regles ?? REGLES_PAR_DEFAUT).zones[0].id
+  // Les PONTS (demande utilisateur du 2026-12-14 : « s'il n'est pas
+  // indispensable, mais s'il est là, il peut faire les transitions ») : un
+  // shift posé sur un poste hors de toute zone, tenu par une personne
+  // confirmée sur un poste de la zone (titulaire ou dépannage, jamais un
+  // contrat accompagné). Il ne crée pas de lien et ne compte dans aucun
+  // rond : il referme seulement un lien que les deux équipes laissent
+  // ouvert, quand il couvre tout le temps sans personne.
+  const zoneDe = lecteurZone(p)
+  const tous = new Map(p.creneaux.map((c) => [c.id, c]))
+  const personnes = new Map(p.salaries.map((s) => [s.id, s]))
+  const horsZone = affectationsCompletes(p, affectations).flatMap((a) => {
+    const c = tous.get(a.creneauId)
+    const s = personnes.get(a.salarieId)
+    return c && s && zoneDe(c) === null ? [{ c, s }] : []
+  })
   const parZone = vuesZones(p)
     .filter((v) => v.zone.continue)
-    .map((v) =>
-      transmissionsUneZone(
+    .map((v) => {
+      const postes = new Set(
+        v.p.creneaux.filter((c) => c.accueil).map((c) => c.poste),
+      )
+      const ponts = horsZone
+        .filter(({ s }) => [...postes].some((poste) => confirmeSur(s, poste)))
+        .map(({ c }) => c)
+      return transmissionsUneZone(
         v.p,
         affectations,
         veilleDuLundi.filter((x) => (x.zone ?? premiere) === v.zone.id),
-      ),
-    )
+        ponts,
+      )
+    })
   if (!parZone.length) return []
   const pire = (a: EtatTransmission, b: EtatTransmission): EtatTransmission =>
     a === 'manque' || b === 'manque' ? 'manque' : (a ?? b)
@@ -1855,6 +1877,7 @@ function transmissionsUneZone(
   p: Probleme,
   affectations: AffectationSolveur[],
   veilleDuLundi: ReadonlyArray<Pick<Creneau, 'debut' | 'fin'>> = [],
+  ponts: ReadonlyArray<Pick<Creneau, 'debut' | 'fin'>> = [],
 ): Transmissions[] {
   const creneaux = new Map(p.creneaux.map((c) => [c.id, c]))
   const salaries = new Map(p.salaries.map((s) => [s.id, s]))
@@ -1885,13 +1908,16 @@ function transmissionsUneZone(
   const contact = (
     avant: ReadonlyArray<Pick<Creneau, 'debut' | 'fin'>>,
     apres: Creneau[],
-  ): EtatTransmission =>
-    !avant.length || !apres.length
-      ? null
-      : Math.max(...avant.map((c) => c.fin)) >=
-          Math.min(...apres.map((c) => c.debut))
-        ? 'ok'
-        : 'manque'
+  ): EtatTransmission => {
+    if (!avant.length || !apres.length) return null
+    const depart = Math.max(...avant.map((c) => c.fin))
+    const arrivee = Math.min(...apres.map((c) => c.debut))
+    if (depart >= arrivee) return 'ok'
+    // Un pont : présent du départ de l'une à l'arrivée de l'autre.
+    return ponts.some((c) => c.debut <= depart && c.fin >= arrivee)
+      ? 'ok'
+      : 'manque'
+  }
   const r: Transmissions[] = []
   for (let jour = 0; jour < p.nbJours; jour++) {
     const matins = de(jour, premier).filter((c) => !deNuit(c))

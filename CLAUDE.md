@@ -3369,6 +3369,13 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   travailler (`reposEnTrop`, `fiche`) ; un CDD fini le lundi, jour de repos, affichait
   « il manque 8 h ». Semaine entière : inchangé. Un salarié d'une société extérieure
   (journées ponctuelles) se saisit en Extra.
+  (4) PONT par un poste hors du tableau (même jour : « s'il n'est pas indispensable,
+  mais s'il est là, il peut faire les transitions ») : un lien que les deux équipes
+  laissent ouvert est refermé par un shift posé sur un poste hors zone, si la personne
+  est confirmée sur un poste de la zone (titulaire ou dépannage, `confirmeSur`) et
+  présente du départ de l'une à l'arrivée de l'autre (`transmissions`, `ponts`). Il ne
+  crée pas de lien, ne compte dans aucun rond ni dans le tableau Personnel ; le CALCUL
+  (passations, trous) n'en tient pas compte. Aucun nom de poste dans le code.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
