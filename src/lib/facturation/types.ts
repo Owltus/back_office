@@ -142,6 +142,10 @@ export interface Detection {
     words: string[]
     /** Origine de la suggestion : habitude du fournisseur, ou mots du document. */
     source?: 'issuer' | 'words'
+    /** Pourquoi elle est proposée, en clair (montré à la place du pourcentage). */
+    raison?: string
+    /** Vrai : déjà retenue au moins deux fois chez ce fournisseur (vert). */
+    sure?: boolean
   }[]
   /** Ce que savent les autres fournisseurs n'a pas pu être lu : proposition
    *  partielle (jamais dite « aucune imputation sûre »). */

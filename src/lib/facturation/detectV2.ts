@@ -5,7 +5,7 @@ import {
 import type { FournisseurLivre } from '#/lib/facturation/fournisseursLivres.ts'
 import type { EtatEmetteurs } from '#/lib/facturation/nuagesEmetteur.ts'
 import { emetteurValide } from '#/lib/facturation/nuagesEmetteur.ts'
-import { tokenize } from '#/lib/facturation/wordpool.ts'
+import { estMotVide, tokenize } from '#/lib/facturation/wordpool.ts'
 
 /*
  * LE moteur d'imputation (logique pure, sans IA). Trois cas, dans cet ordre :
@@ -91,6 +91,8 @@ export interface ScoreV2 {
   proba: number
   /** Mots présents qui ont parlé pour l'imputation (les plus forts d'abord). */
   mots: string[]
+  /** Nombre de mots présents qui ont parlé (absent : fournisseur livré). */
+  parlants?: number
   /** Mots habituels de l'imputation absents de cette facture. */
   manquants: string[]
   /** Détail du score (explicabilité, et réglage au banc). */
@@ -181,6 +183,20 @@ export const HABITUDE_PROBA = 0.6
 const HABITUDE_PART = 0.8
 /** Borne haute du nombre d'imputations proposées. */
 export const PROPOSITIONS_MAX = 6
+/** Refus DE SUITE (sans confirmation depuis) à partir desquels une imputation n'est
+ *  plus proposée chez ce fournisseur : un changement d'habitude est pris à la 2e
+ *  correction, au lieu de 28 à 45 (audit du 2026-12-14). */
+export const REFUS_DE_SUITE = 2
+/** Fournisseur INCONNU : les mots des autres ne proposent qu'UNE imputation, à ce
+ *  pourcentage, avec ce nombre de mots parlants, portée par ce nombre de fournisseurs.
+ *  Mesuré le 2026-12-14 : sans cette porte, 14 justes pour 83 fausses. */
+export const INCONNU_PROBA = 0.6
+export const INCONNU_MOTS = 4
+export const INCONNU_FOURNISSEURS = 2
+
+/** Imputation que la personne a retirée deux fois de suite chez ce fournisseur. */
+const stoppee = (c: ConnaissanceV2, e: string | null, code: string): boolean =>
+  !!e && compte(c.emetteurs.refusDeSuite?.[e]?.[code]) >= REFUS_DE_SUITE
 
 const borner = (x: number, a: number, b: number) =>
   Math.min(b, Math.max(a, Number.isFinite(x) ? x : a))
@@ -329,7 +345,7 @@ export function caracteristiques(
     ...(w < 1 ? Object.keys(celluleG) : []),
   ])
   for (const t of vocabulaire) {
-    if (mots.has(t) || g.courants.has(t)) continue
+    if (mots.has(t) || g.courants.has(t) || estMotVide(t)) continue
     const { q, b } = partsMot(t)
     if (q <= b) continue
     const v = Math.max(Math.log((1 - q) / (1 - b)), -ABSENT_MAX)
@@ -410,7 +426,9 @@ export function imputationsPossibles(
         ...Object.keys(c.global.fournisseursCode),
         ...Object.keys(c.global.voix),
       ]
-  return [...new Set(toutes)].filter((code) => !entree.deny?.has(code))
+  return [...new Set(toutes)].filter(
+    (code) => !entree.deny?.has(code) && !stoppee(c, e, code),
+  )
 }
 
 /** L'imputation habituelle d'un fournisseur connu : UNE seule sur au moins
@@ -428,7 +446,7 @@ function imputationHabituelle(
     .filter((x) => x.part >= HABITUDE_PART)
   if (fortes.length !== 1) return null
   const [{ code, n, part: p }] = fortes
-  if (entree.deny?.has(code)) return null
+  if (entree.deny?.has(code) || stoppee(c, e, code)) return null
   if (compte(c.emetteurs.refus[e]?.[code]) > n) return null
   return { code, part: p }
 }
@@ -486,6 +504,7 @@ export function detectV2(
         0,
         1,
       ),
+      parlants: k.parlants.length,
       mots: k.parlants.slice(0, 4).map(([t]) => t),
       manquants: k.manquants.slice(0, 4).map(([t]) => t),
       detail: k.detail,
@@ -498,9 +517,19 @@ export function detectV2(
     Object.values(c.emetteurs.nuages[e] ?? {}).every(
       (m) => Object.keys(m).length === 0,
     )
+  // C. Inconnu : une seule imputation, et seulement si plusieurs mots et plusieurs
+  // fournisseurs la désignent. Sinon rien.
+  const inconnu = factures === 0
   const codes = scores
     .filter((s) => s.proba >= r.seuil && s.detail.presents > 0)
-    .slice(0, PROPOSITIONS_MAX)
+    .filter(
+      (s) =>
+        !inconnu ||
+        (s.proba >= INCONNU_PROBA &&
+          (s.parlants ?? 0) >= INCONNU_MOTS &&
+          compte(c.global.fournisseursCode[s.code]) >= INCONNU_FOURNISSEURS),
+    )
+    .slice(0, inconnu ? 1 : PROPOSITIONS_MAX)
     .map((s) => s.code)
   if (codes.length && !(sansSesMots && habituelle))
     return { codes, scores, abstention: false, habitudeSeule: false }

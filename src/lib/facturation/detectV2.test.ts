@@ -283,7 +283,10 @@ describe('detectV2 — chaque imputation jugée seule', () => {
     const chezLui = detectV2({ texte, emetteur: 'ombrelune' }, c)
     expect(chezLui).toMatchObject({ codes: ['A'], habitudeSeule: true })
     expect(chezLui.scores.map((x) => x.code)).toEqual(['A'])
-    expect(detectV2({ texte, emetteur: 'brumaval' }, c).codes).toEqual(['Z'])
+    // Un inconnu voit Z, mais deux mots d'un seul fournisseur ne la proposent pas.
+    const inconnu = detectV2({ texte, emetteur: 'brumaval' }, c)
+    expect(inconnu.codes).toEqual([])
+    expect(inconnu.scores.map((x) => x.code)).toContain('Z')
   })
 
   it('jamais 100 % : plafond selon les factures de l imputation chez l émetteur', () => {
@@ -464,8 +467,8 @@ describe('detectV2 — un fournisseur jamais vu', () => {
       doc('fleuriste', 'FLEUR', 'rose tulipe'),
     ])
     expect(inconnu(`${legal} tomate salade`, c).codes).toEqual([])
-    // Un vrai mot de produit, lui, la désigne toujours.
-    expect(inconnu(`${legal} chaudiere joint`, c).codes).toEqual(['MAINT'])
+    // Deux mots de produit vus chez UN fournisseur ne suffisent pas non plus.
+    expect(inconnu(`${legal} chaudiere joint`, c).codes).toEqual([])
   })
 
   it('un fournisseur sans aucun mot retenu : son habitude, pas les mots des autres', () => {
@@ -488,12 +491,15 @@ describe('detectV2 — un fournisseur jamais vu', () => {
 
   it('un mot vu chez trois fournisseurs d une MÊME imputation parle toujours', () => {
     const c = sait([
-      doc('quincaillier un', 'VIS', 'tournevis colle'),
-      doc('quincaillier deux', 'VIS', 'tournevis colle'),
-      doc('quincaillier trois', 'VIS', 'tournevis colle'),
+      doc('quincaillier un', 'VIS', 'tournevis colle cheville rabot'),
+      doc('quincaillier deux', 'VIS', 'tournevis colle cheville rabot'),
+      doc('quincaillier trois', 'VIS', 'tournevis colle cheville rabot'),
       doc('boulanger', 'PAIN', 'baguette brioche'),
     ])
-    expect(inconnu(`${legal} tournevis colle`, c).codes).toEqual(['VIS'])
+    const texte = `${legal} tournevis colle cheville rabot`
+    expect(inconnu(texte, c).codes).toEqual(['VIS'])
+    // Moins de quatre mots : rien.
+    expect(inconnu(`${legal} tournevis colle`, c).codes).toEqual([])
   })
 
   it('dix factures d un fournisseur ne valent qu une voix', () => {

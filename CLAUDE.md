@@ -3421,6 +3421,27 @@ les mots disent ce qui est vrai. »
     l'apprentissage » (`facturation_vider_mots`), DÉFINITIF. ⚠ En PROD : accord
     séparé de l'utilisateur, puis refaire la copie locale.
   - Banc `fournisseursNeufs.banc.test.ts`.
+- **CORRECTIONS DE L'AUDIT À SEPT AGENTS (2026-12-14, `8-audit-sept-agents.md` du plan
+  mots pertinents)**. Mesure sur 34 vraies factures en 20 ordres, avant → après : connus
+  300 exactes et 18 avec une fausse → 306 et 11 ; inconnus 54 justes et 83 fausses →
+  40 et 0.
+  - Fournisseur INCONNU hors liste livrée : UNE imputation, seulement à 60 %, 4 mots
+    parlants, portée par 2 fournisseurs (`INCONNU_*`, detectV2.ts). Sinon rien.
+  - Vocabulaire ADMINISTRATIF ignoré à l'apprentissage et à la lecture (`ADMINISTRATIF`,
+    wordpool.ts ; `estMotVide` aussi pour les mots absents). `lisible` répare avant
+    `normalize` : apostrophe courbe, œ, ligatures, espace insécable. Ne pas toucher
+    `normalize` (clé des fournisseurs).
+  - DEUX REFUS DE SUITE (`REFUS_DE_SUITE`, sans confirmation depuis) : l'imputation
+    n'est plus proposée chez ce fournisseur. Calculé à la lecture sur ses 12 dernières
+    factures du journal (`fetchDernieresDecisions`, `refusDeSuite`), aucune colonne ;
+    suivi en séance par `appliquerAuSavoir`. La reproposer = la retenir une fois.
+  - RAISON à la place du pourcentage sur la carte d'une imputation (`raisonDe` : « Sur 9
+    de ses 10 factures », « D'après d'autres fournisseurs, à vérifier ») ; vert
+    seulement si déjà retenue deux fois chez ce fournisseur. La liste de choix garde
+    ses barres.
+  - Écartés par la mesure, ne pas y revenir : Naive Bayes, régression logistique,
+    centroïdes, voisins, n-grammes, racinisation, oubli des vieilles factures. Non
+    fait : garder au journal ce qui était proposé ; IA sur clic pour un inconnu.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

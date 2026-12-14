@@ -39,6 +39,26 @@ export interface SavoirEmetteur {
   nuages: Record<string, Record<string, number>>
   /** Imputation → refus (`facturation_refus`). */
   refus: Record<string, number>
+  /** Imputation → refus de suite, sans confirmation depuis (`refusDeSuite`). */
+  refusDeSuite?: Record<string, number>
+}
+
+/**
+ * Refus DE SUITE par imputation, d'après les dernières factures d'un fournisseur,
+ * la plus récente d'abord : on compte les factures où l'imputation a été retirée,
+ * jusqu'à la première qui la confirme.
+ */
+export function refusDeSuite(
+  recentes: { codes: string[]; refus: string[] }[],
+): Record<string, number> {
+  const suite: Record<string, number> = {}
+  const confirmees = new Set<string>()
+  for (const d of recentes) {
+    for (const code of d.refus)
+      if (!confirmees.has(code)) suite[code] = (suite[code] ?? 0) + 1
+    for (const code of d.codes) confirmees.add(code)
+  }
+  return suite
 }
 
 export const savoirVide = (): SavoirEmetteur => ({
@@ -64,6 +84,7 @@ export function etatEmetteurs(
   for (const [e, s] of Object.entries(savoirs)) {
     etat.nuages[e] = s.nuages
     etat.refus[e] = s.refus
+    if (s.refusDeSuite) (etat.refusDeSuite ??= {})[e] = s.refusDeSuite
   }
   for (const [e, cellule] of Object.entries(issuerCodes.perIssuer)) {
     const positifs = Object.entries(cellule).filter(([, n]) => n > 0)
@@ -108,7 +129,26 @@ export function connaissance(
 const borne = (p: number) => Math.min(1, Math.max(0, p))
 
 /** Adaptateur : détection v2 → forme `Detection` de l'écran. */
-export function depuisV2(v2: DetectionV2): Detection {
+/**
+ * Pourquoi une imputation est proposée, en une ligne. Un pourcentage ne disait pas
+ * d'où il venait : affiché à 80 % pour un fournisseur inconnu, il n'était juste
+ * qu'une fois sur 42 (audit du 2026-12-14).
+ */
+export function raisonDe(
+  v2: DetectionV2,
+  code: string,
+  factures: number,
+): string | undefined {
+  if (!v2.codes.includes(code)) return undefined
+  if (v2.livre) return "Fournisseur connu d'avance"
+  const n = v2.scores.find((s) => s.code === code)?.detail.facturesEmetteur ?? 0
+  if (factures <= 0) return "D'après d'autres fournisseurs, à vérifier"
+  if (n <= 0) return 'Nouveau pour ce fournisseur, à vérifier'
+  return `Sur ${n} de ses ${factures} facture${factures > 1 ? 's' : ''}`
+}
+
+/** `factures` : nombre de factures déjà apprises du fournisseur (0 : inconnu). */
+export function depuisV2(v2: DetectionV2, factures = 0): Detection {
   const proposees = v2.scores.filter((s) => v2.codes.includes(s.code))
   const autres = v2.scores
     .filter((s) => !v2.codes.includes(s.code) && s.detail.presents > 0)
@@ -119,6 +159,8 @@ export function depuisV2(v2: DetectionV2): Detection {
       code: s.code,
       proba: borne(s.proba),
       words: [...s.mots],
+      raison: raisonDe(v2, s.code, factures),
+      sure: s.detail.facturesEmetteur >= 2,
       source:
         v2.habitudeSeule && v2.codes.includes(s.code)
           ? ('issuer' as const)
@@ -149,9 +191,17 @@ export function appliquerAuSavoir(
   }
   const apres =
     signe === 1 ? apprendreDocument(etat, doc) : oublierDocument(etat, doc)
+  // Refus de suite : la facture tamponnée devient la plus récente. Une annulation
+  // ne les refait pas (relus à la prochaine lecture du fournisseur).
+  const suite = { ...(savoir.refusDeSuite ?? {}) }
+  if (signe === 1) {
+    for (const code of doc.refus) suite[code] = (suite[code] ?? 0) + 1
+    for (const code of doc.codes) delete suite[code]
+  }
   return {
     nuages: apres.nuages[emetteur] ?? {},
     refus: apres.refus[emetteur] ?? {},
+    refusDeSuite: suite,
   }
 }
 

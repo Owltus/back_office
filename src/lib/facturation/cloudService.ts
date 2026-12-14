@@ -1,9 +1,11 @@
 import { supabase } from '#/lib/supabase.ts'
+import { log } from '#/lib/log.ts'
 import { STORAGE_TOP_K, type WordPool } from '#/lib/facturation/wordpool.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { IssuerDenylist } from '#/lib/facturation/issuerDenylist.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import type { IssuerMemory } from '#/lib/facturation/issuerMemory.ts'
+import { refusDeSuite } from '#/lib/facturation/connaissance.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
 import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
 import type { EmplacementTampon } from '#/lib/facturation/emplacementTampon.ts'
@@ -714,17 +716,44 @@ export async function fetchDepenses(
   }))
 }
 
+/** Factures lues pour les refus de suite d'un émetteur (les plus récentes). */
+const DECISIONS_LUES = 12
+
+/** Dernières décisions d'un émetteur (imputations gardées et retirées), la plus
+ *  récente d'abord. Une erreur de lecture ne bloque rien : aucun refus de suite. */
+async function fetchDernieresDecisions(
+  issuer: string,
+): Promise<{ codes: string[]; refus: string[] }[]> {
+  const { data, error } = await supabase
+    .from(JOURNAL_TABLE)
+    .select('codes, refus')
+    .eq('issuer', issuer)
+    .order('created_at', { ascending: false })
+    .order('hash', { ascending: true })
+    .limit(DECISIONS_LUES)
+  if (error) {
+    log.warn('facturation', error)
+    return []
+  }
+  return (data ?? []).map((r) => ({
+    codes: (r.codes as string[] | null) ?? [],
+    refus: (r.refus as string[] | null) ?? [],
+  }))
+}
+
 /** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus). */
 export async function fetchSavoirEmetteur(
   issuer: string,
 ): Promise<SavoirEmetteur> {
-  const [nuages, refus] = await Promise.all([
+  const [nuages, refus, recentes] = await Promise.all([
     fetchNuagesEmetteurs([issuer]),
     fetchRefus([issuer]),
+    fetchDernieresDecisions(issuer),
   ])
   return {
     nuages: nuages[issuer] ?? {},
     refus: refus[issuer] ?? {},
+    refusDeSuite: refusDeSuite(recentes),
   }
 }
 

@@ -150,6 +150,12 @@ const savoirDe = (
   refus: etat.refus[e] ?? {},
 })
 
+/** Les refus de suite ne sont pas un compte de la base : jugés à part. */
+const sansSuite = ({ nuages, refus }: SavoirEmetteur): SavoirEmetteur => ({
+  nuages,
+  refus,
+})
+
 describe('patch optimiste par émetteur = règle de la base', () => {
   it('apprendre au savoir d un émetteur = apprendreDocument restreint à lui', () => {
     fc.assert(
@@ -157,9 +163,9 @@ describe('patch optimiste par émetteur = règle de la base', () => {
         const etat = passe.reduce(apprendreDocument, etatEmetteursVide())
         const apres = apprendreDocument(etat, d)
         for (const e of emetteurs)
-          expect(appliquerAuSavoir(savoirDe(etat, e), e, d, 1)).toEqual(
-            savoirDe(apres, e),
-          )
+          expect(
+            sansSuite(appliquerAuSavoir(savoirDe(etat, e), e, d, 1)),
+          ).toEqual(savoirDe(apres, e))
       }),
     )
   })
@@ -171,7 +177,7 @@ describe('patch optimiste par émetteur = règle de la base', () => {
         for (const e of emetteurs) {
           const depart = savoirDe(etat, e)
           const aller = appliquerAuSavoir(depart, e, d, 1)
-          expect(appliquerAuSavoir(aller, e, d, -1)).toEqual(depart)
+          expect(sansSuite(appliquerAuSavoir(aller, e, d, -1))).toEqual(depart)
         }
       }),
     )

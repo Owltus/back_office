@@ -22,7 +22,19 @@ export interface WordPool {
 // nom du fournisseur, du client…) n'est PLUS listé en dur : c'est le poids de discriminance appris
 // (disc, cf. computeStats) qui le dévalue tout seul à partir des données, à mesure que la base
 // grandit. On n'efface donc qu'un socle minimal ; on ne « décide » plus du bruit à la main.
+/**
+ * Vocabulaire ADMINISTRATIF d'une facture (audit du 2026-12-14) : mentions légales,
+ * paiement, adresse, formules. Jamais le produit ni le service. Mesuré : ces mots
+ * faisaient 61 % des fausses propositions (une ligne « capital », « conditions de
+ * règlement » lue comme un produit). Ignorés à l'apprentissage ET à la lecture.
+ */
+const ADMINISTRATIF =
+  'siret siren rcs ape naf capital social societe sas sarl sasu eurl siege immatriculee registre commerce tribunal greffe intracommunautaire intracom iban bic swift banque bancaire bancaires domiciliation virement cheque prelevement mandat echeance echeances reglement reglements paiement paiements payer acompte solde penalite penalites retard interets taux legal legale indemnite forfaitaire recouvrement escompte conditions condition generales reserve propriete loi decret adresse ladresse telephone tel fax mail email courriel www http com contact facturation facturee factures emission emise emis periode designation description libelle quantite qte unite unites unit montants totaux base bases hors taxe taxes exigible debits encaissement encaissements rue avenue boulevard bis cedex france compte clients numeros nombre duplicata original copie merci cordialement madame monsieur votre vous nous tout toute tous toutes non oui soit selon suivant ainsi dont lors entre apres avant etc eco participation contribution'.split(
+    ' ',
+  )
+
 const STOPWORDS = new Set([
+  ...ADMINISTRATIF,
   // Squelette universel d'une facture (jamais discriminant)
   'facture',
   'total',
@@ -139,13 +151,29 @@ export function maturity(serverPool: WordPool): Maturity {
 /** Saturation du TF (BM25) : 100 factures identiques ne noient pas un code. */
 const satTf = (tf: number) => (tf * (BM25_K + 1)) / (tf + BM25_K)
 
+/** Mot jamais retenu ni lu (squelette de facture, vocabulaire administratif). */
+export const estMotVide = (t: string): boolean => STOPWORDS.has(t)
+
+/**
+ * Avant `normalize`, qui SUPPRIME tout caractère hors ASCII : ligatures défaites
+ * (NFKC : « ﬁ » → « fi »), « œ » → « oe », apostrophes et espaces insécables en
+ * espace. Sans cela « l’adresse » devenait « ladresse », « cœur » « cur » et
+ * « conﬁture » « conture ».
+ */
+const lisible = (s: string): string =>
+  s
+    .normalize('NFKC')
+    .replace(/œ/gi, 'oe')
+    .replace(/æ/gi, 'ae')
+    .replace(/[\u2018\u2019\u02bc\u00a0\u202f]/g, ' ')
+
 /**
  * normalize → découpe en mots → hygiène : longueur 3–24, PAS de chiffre (écarte
  * dates, montants, n° de facture, réfs = source principale de bruit), hors mots
  * vides. C'est ce filtre qui garde le vocabulaire propre à grande échelle.
  */
 export function tokenize(rawText: string): string[] {
-  return normalize(rawText)
+  return normalize(lisible(rawText))
     .split(/[^a-z0-9]+/)
     .filter(
       (t) =>

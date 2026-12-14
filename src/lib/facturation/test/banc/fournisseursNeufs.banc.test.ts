@@ -76,9 +76,11 @@ describe('scénario « fournisseurs neufs »', () => {
     }
     console.log('[neufs]', JSON.stringify(total), 'surreprésentée', touches)
     expect(total.factures).toBe(190)
-    expect(total.fausse).toBeLessThanOrEqual(40)
-    expect(total.juste).toBeGreaterThanOrEqual(63)
-    expect(total.sures).toBeLessThanOrEqual(20)
+    // Porte des inconnus (2026-12-14 : une imputation, 60 %, 4 mots, 2 fournisseurs) :
+    // 18 justes et 0 fausse, contre 67 et 25 avant. Le silence est voulu.
+    expect(total.fausse).toBeLessThanOrEqual(3)
+    expect(total.juste).toBeGreaterThanOrEqual(15)
+    expect(total.sures).toBe(0)
     expect(total.murRien).toBe(0)
     // 22 sur 190 le 2026-12-13 ; avant, 6 inconnus sur 10 la recevaient.
     expect(touches / total.factures).toBeLessThan(0.15)

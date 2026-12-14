@@ -335,13 +335,13 @@ describe('wordpool', () => {
   })
 
   it('amorçage : le générique NON universel n’est plus effacé en dur (data-driven)', () => {
-    // reglement/livraison/mentions ne sont PLUS des stopwords : ils passent tokenize et seront
-    // dévalués par le poids de discriminance (disc), à partir des données — pas d'une liste en dur.
+    // livraison/mentions passent tokenize. Le vocabulaire administratif (règlement,
+    // chèque) est ignoré depuis l'audit du 2026-12-14 : il faisait les fausses propositions.
     const t = tokenize(
       'Règlement par chèque, bon de livraison, mentions légales',
     )
-    for (const w of ['reglement', 'livraison', 'mentions'])
-      expect(t).toContain(w)
+    for (const w of ['livraison', 'mentions']) expect(t).toContain(w)
+    for (const w of ['reglement', 'cheque']) expect(t).not.toContain(w)
     // Seul le squelette universel disparaît.
     expect(countTokens('facture total gaz')).toEqual({ gaz: 1 })
   })

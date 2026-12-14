@@ -176,6 +176,7 @@ function ImputationList({
       {codes.map((code) => {
         const raw = probaFor(code, detection)
         const pct = raw === undefined ? null : Math.round(raw * 100)
+        const score = detection?.scores?.find((s) => s.code === code)
         const tone = confidenceTone(
           raw === undefined ? 0 : immature ? Math.min(raw, 0.45) : raw,
         )
@@ -225,7 +226,18 @@ function ImputationList({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      {pct === null ? null : (
+                      {score?.raison ? (
+                        <span
+                          className={cn(
+                            'block max-w-36 text-xs leading-tight',
+                            score.sure && !immature
+                              ? 'text-emerald-500'
+                              : 'text-amber-500',
+                          )}
+                        >
+                          {score.raison}
+                        </span>
+                      ) : pct === null ? null : (
                         <span
                           className={cn(
                             'text-lg leading-none font-semibold tabular-nums',

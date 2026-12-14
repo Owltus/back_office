@@ -195,7 +195,10 @@ function detecter(facture: ALire, m: Modele): NouvelleDetection {
       m.issuers,
     ),
   )
-  const detection: Detection = depuisV2(v2)
+  const detection: Detection = depuisV2(
+    v2,
+    m.issuers.find((i) => i.name === emetteur)?.count ?? 0,
+  )
   if (emetteur && familyGuidanceReady(m.issuerCodes, emetteur)) {
     detection.familyReady = true
     detection.familyPrior = issuerFamilyPrior(

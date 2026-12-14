@@ -37,3 +37,16 @@ fournisseurs connus, 320 d'inconnus). Seulement 16 fournisseurs : des indices.
 
 N-grammes, préfixes, racinisation, nombre d'occurrences, mots rares ignorés, facture
 entière, oubli des vieilles factures, libellés du plan semés tels quels.
+
+## Fait le 14/12 (points 1 à 4)
+
+Porte des inconnus, vocabulaire administratif et normalisation, deux refus de suite,
+raison à la place du pourcentage. Même banc, 20 ordres des 34 factures :
+
+|                                                   | Avant    | Après    |
+| ------------------------------------------------- | -------- | -------- |
+| Connus : exactes / avec une fausse (360)          | 300 / 18 | 306 / 11 |
+| Inconnus : avec une juste / avec une fausse (320) | 54 / 83  | 40 / 0   |
+| Générées, inconnus (190)                          | 71 / 30  | 22 / 0   |
+
+Reste : point 5 (journal des propositions, migration) et point 6 (choix de l'utilisateur).

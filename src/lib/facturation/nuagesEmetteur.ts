@@ -55,6 +55,9 @@ export interface EtatEmetteurs {
   refus: Record<string, Record<string, number>>
   facturesCode: Record<string, Record<string, number>>
   factures: Record<string, number>
+  /** Émetteur → imputation → refus DE SUITE (aucune confirmation depuis), lus
+   *  sur ses dernières factures. Absent = aucun. */
+  refusDeSuite?: Record<string, Record<string, number>>
 }
 
 /** Longueur minimale d'une clé d'émetteur (miroir de la base). */
