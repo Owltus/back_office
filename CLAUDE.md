@@ -3376,6 +3376,14 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   présente du départ de l'une à l'arrivée de l'autre (`transmissions`, `ponts`). Il ne
   crée pas de lien, ne compte dans aucun rond ni dans le tableau Personnel ; le CALCUL
   (passations, trous) n'en tient pas compte. Aucun nom de poste dans le code.
+  (5) APPUIS dans les ronds et dans l'équipe (même jour : « ces gens sont présents sur
+  place, quoi qu'il arrive, mais à des postes un petit peu différents ») : la même
+  personne (`appuis`, verificateur.ts, seule définition) compte dans le rond du moment
+  que ses heures touchent (`Creneau.appui`, `appuiDe` ; `PresenceOut.appui`, ajouté par
+  `parMoment`) et fait partie de l'équipe de ce moment pour les liens (seule le soir
+  jusqu'à l'arrivée du veilleur : lien assuré). Un middle ne compte dans aucun rond,
+  comme à l'accueil. `compte` et `ecart` par poste, places à pourvoir, points
+  d'attention et CALCUL inchangés : ne pas y faire entrer les appuis sans demande.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

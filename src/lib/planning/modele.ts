@@ -39,6 +39,10 @@ export interface Creneau {
    * 2026-11-01) ; depuis le 2026-11-05 il ne compte nulle part
    * (`momentsAccueil`). */
   presence: readonly PeriodePresence[]
+  /** Shift posé sur un poste HORS zone : les moments du tableau que ses
+   * heures touchent (2026-12-14, `appuis`, verificateur.ts). Lu seulement
+   * par l'affichage (ronds, liens), jamais par le calcul. */
+  appui?: readonly PeriodePresence[]
   /** Créneau CANDIDAT de l'accueil (`p<jour>-<poste>-<horaire>`, D1, D2) :
    * aucune place propre (effectif 0), chacun peut le prendre ; c'est le
    * chiffre du moment (`Probleme.consignes`) qui fixe combien. Les extras y

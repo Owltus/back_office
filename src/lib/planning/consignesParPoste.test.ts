@@ -121,6 +121,15 @@ describe('un chiffre par poste', () => {
         ),
       ),
     ).toMatchObject([{ compte: 2, minimum: 3, ecart: -1 }])
+    // Une personne en appui (hors du tableau) s'ajoute aux présents de la
+    // pastille, sans toucher au compte du poste (2026-12-14).
+    const avecAppui = presence.map((x) =>
+      x.poste === '1' ? { ...x, compte: 2, ecart: 0, appui: 1 } : x,
+    )
+    expect(parMoment(avecAppui)).toMatchObject([
+      { compte: 3, minimum: 3, ecart: 0 },
+    ])
+    expect(avecAppui.map((x) => x.compte)).toEqual([2, 0])
     // Du monde en plus : 4 pour 3.
     expect(
       parMoment(

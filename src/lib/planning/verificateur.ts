@@ -1833,30 +1833,20 @@ export function transmissions(
   // contrat accompagné). Il ne crée pas de lien et ne compte dans aucun
   // rond : il referme seulement un lien que les deux équipes laissent
   // ouvert, quand il couvre tout le temps sans personne.
-  const zoneDe = lecteurZone(p)
-  const tous = new Map(p.creneaux.map((c) => [c.id, c]))
-  const personnes = new Map(p.salaries.map((s) => [s.id, s]))
-  const horsZone = affectationsCompletes(p, affectations).flatMap((a) => {
-    const c = tous.get(a.creneauId)
-    const s = personnes.get(a.salarieId)
-    return c && s && zoneDe(c) === null ? [{ c, s }] : []
-  })
+  // Elle est aussi de l'équipe du moment que ses heures touchent
+  // (`Creneau.appui` : « s'il est là jusqu'à 23 h pour passer au shift de
+  // la nuit, il est dedans »).
+  const soutiens = appuis(p, affectations)
   const parZone = vuesZones(p)
     .filter((v) => v.zone.continue)
-    .map((v) => {
-      const postes = new Set(
-        v.p.creneaux.filter((c) => c.accueil).map((c) => c.poste),
-      )
-      const ponts = horsZone
-        .filter(({ s }) => [...postes].some((poste) => confirmeSur(s, poste)))
-        .map(({ c }) => c)
-      return transmissionsUneZone(
+    .map((v) =>
+      transmissionsUneZone(
         v.p,
         affectations,
         veilleDuLundi.filter((x) => (x.zone ?? premiere) === v.zone.id),
-        ponts,
-      )
-    })
+        soutiens.filter((x) => x.zone === v.zone.id).map((x) => x.creneau),
+      ),
+    )
   if (!parZone.length) return []
   const pire = (a: EtatTransmission, b: EtatTransmission): EtatTransmission =>
     a === 'manque' || b === 'manque' ? 'manque' : (a ?? b)
@@ -1873,11 +1863,42 @@ export function transmissions(
   )
 }
 
+/**
+ * Les APPUIS d'une zone (décision utilisateur du 2026-12-14 : « ces gens sont
+ * présents sur place, quoi qu'il arrive, mais à des postes un petit peu
+ * différents ») : les shifts posés sur un poste hors de toute zone, tenus
+ * par une personne confirmée sur un poste de la zone (`confirmeSur`). Lus
+ * par l'affichage seulement (ronds, liens entre équipes) ; le calcul et les
+ * places à pourvoir n'en tiennent pas compte.
+ */
+export function appuis(
+  p: Probleme,
+  affectations: AffectationSolveur[],
+): Array<{ zone: string; creneau: Creneau; salarieId: string }> {
+  const zoneDe = lecteurZone(p)
+  const tous = new Map(p.creneaux.map((c) => [c.id, c]))
+  const personnes = new Map(p.salaries.map((s) => [s.id, s]))
+  const horsZone = affectationsCompletes(p, affectations).flatMap((a) => {
+    const c = tous.get(a.creneauId)
+    const s = personnes.get(a.salarieId)
+    return c && s && zoneDe(c) === null ? [{ c, s }] : []
+  })
+  if (!horsZone.length) return []
+  return vuesZones(p).flatMap((v) => {
+    const postes = [
+      ...new Set(v.p.creneaux.filter((c) => c.accueil).map((c) => c.poste)),
+    ]
+    return horsZone
+      .filter(({ s }) => postes.some((poste) => confirmeSur(s, poste)))
+      .map(({ c, s }) => ({ zone: v.zone.id, creneau: c, salarieId: s.id }))
+  })
+}
+
 function transmissionsUneZone(
   p: Probleme,
   affectations: AffectationSolveur[],
   veilleDuLundi: ReadonlyArray<Pick<Creneau, 'debut' | 'fin'>> = [],
-  ponts: ReadonlyArray<Pick<Creneau, 'debut' | 'fin'>> = [],
+  ponts: readonly Creneau[] = [],
 ): Transmissions[] {
   const creneaux = new Map(p.creneaux.map((c) => [c.id, c]))
   const salaries = new Map(p.salaries.map((s) => [s.id, s]))
@@ -1893,6 +1914,9 @@ function transmissionsUneZone(
     if (soutienSur(s, c.poste)) return []
     return [c]
   })
+  // Un appui est de l'équipe des moments que ses heures touchent.
+  for (const c of ponts)
+    if (c.appui?.length) faits.push({ ...c, presence: c.appui })
   // Le premier moment de jour reprend la nuit, le dernier la lui passe (à
   // l'hôtel : le matin et le soir).
   const L = momentsDe(p)

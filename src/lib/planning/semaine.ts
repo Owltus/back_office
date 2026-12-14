@@ -177,6 +177,7 @@ import {
   raisonsBlocage,
   raisonsBlocageAccueil,
   relevesManquantes,
+  appuis,
   equipesDesynchro,
   transmissions,
   reposHebdoTrouve,
@@ -1226,6 +1227,22 @@ function presenceDe(
   )
 }
 
+/** Moments du tableau que touchent les heures d'un shift posé HORS zone
+ * (2026-12-14, `appuis`) : ceux qu'il aurait sur le premier poste de zone,
+ * dans l'ordre de l'organigramme, où ses heures comptent. Vide : un poste
+ * de zone (il compte déjà), ou des heures qui ne comptent nulle part. */
+function appuiDe(ctx: Contexte, a: Affectation): PeriodePresence[] {
+  if (!accueilEnService(ctx) || zoneDeCtx(ctx, a.poste_id) !== null) return []
+  const postes = [...ctx.postes.values()]
+    .filter((x) => zoneDuPoste(x) !== null)
+    .sort((x, y) => (x.ordre ?? 0) - (y.ordre ?? 0) || x.id - y.id)
+  for (const x of postes) {
+    const m = presenceDe(ctx, { ...a, poste_id: x.id })
+    if (m.length) return m
+  }
+  return []
+}
+
 /** Début (minutes du jour) des matins les plus tôt de chaque poste, d'après
  * ses besoins : la borne des « matins tôt » de l'équité (D15). */
 const matinsTotParBesoins = new WeakMap<Besoin[], Map<number, number>>()
@@ -1380,6 +1397,7 @@ export function creneauAffectation(ctx: Contexte, a: Affectation): Creneau {
     nuit: toucheLaNuit(a.jour, a.debut, a.fin),
     presence: presenceDe(ctx, a),
     zone: zoneDeCtx(ctx, a.poste_id),
+    appui: appuiDe(ctx, a),
     ...equiteDe(ctx, a),
     ...niveauxDe(ctx, a.poste_id),
   })
@@ -3611,6 +3629,20 @@ export function analyser(d: DonneesSemaine, aujourdhui?: string): SemaineOut {
       }))
     : []
 
+  // Les appuis (2026-12-14) : ajoutés aux pastilles, pas aux places.
+  const presenceAffichee = presence.map((x) => ({ ...x }))
+  if (accueil)
+    for (const x of appuis(pReglages, affs))
+      for (const periode of x.creneau.appui ?? []) {
+        const ligne = presenceAffichee.find(
+          (l) =>
+            (l.zone ?? ctx.regles.zones[0].id) === x.zone &&
+            l.jour === jourDe(x.creneau) &&
+            l.periode === periode,
+        )
+        if (ligne) ligne.appui = (ligne.appui ?? 0) + 1
+      }
+
   const infractions = toutes.filter((v) => v.nature === 'loi').length
   return {
     lundi,
@@ -3618,7 +3650,7 @@ export function analyser(d: DonneesSemaine, aujourdhui?: string): SemaineOut {
     a_pourvoir: aPourvoir,
     bilan,
     alertes_besoins: alertesBesoins,
-    presence,
+    presence: presenceAffichee,
     trous: [
       ...trous(p, affs).map((t) => ({
         poste_id: Number(t.poste),

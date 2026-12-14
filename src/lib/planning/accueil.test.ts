@@ -53,6 +53,7 @@ import {
   relevesManquantes,
   soutiensSeuls,
   transmissions,
+  appuis,
   violations,
 } from '#/lib/planning/verificateur.ts'
 
@@ -1509,6 +1510,52 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
         ],
       )[1]
       expect(r.matinSoir).toBeNull()
+    })
+    it('un appui est de l’équipe du moment que ses heures touchent', () => {
+      // Personne de l'accueil le soir ; le superviseur, lui, est là jusqu'à
+      // 23 h 15 : il passe la main au veilleur (23 h).
+      const soirSeul = (finH: number) =>
+        transmissions(
+          probleme({
+            salaries: [...salaries, superviseur],
+            creneaux: [
+              ...creneaux(23.25, 7),
+              cand('p1', 'sup', 1, 14.5, finH, [], {
+                accueil: false,
+                appui: ['soir'],
+              }),
+            ],
+            nbJours: 2,
+          }),
+          [
+            ...poses.filter((x) => x.salarieId !== 's'),
+            { salarieId: 'x', creneauId: 'p1' },
+          ],
+        )[1]
+      expect(soirSeul(23.25)).toMatchObject({
+        matinSoir: 'ok',
+        soirNuit: 'ok',
+      })
+      // Refusé : il part à 22 h, une heure sans personne avant le veilleur.
+      expect(soirSeul(22).soirNuit).toBe('manque')
+    })
+    it('appuis : seulement hors zone, et une personne confirmée', () => {
+      const p = probleme({
+        salaries: [...salaries, superviseur, apprenti('ap')],
+        creneaux: [
+          ...creneaux(23.25, 7),
+          cand('p1', 'sup', 1, 9, 17.75, [], { accueil: false }),
+          cand('p2', 'sup', 1, 9, 17.75, [], { accueil: false }),
+        ],
+        nbJours: 2,
+      })
+      expect(
+        appuis(p, [
+          ...poses,
+          { salarieId: 'x', creneauId: 'p1' },
+          { salarieId: 'ap', creneauId: 'p2' },
+        ]).map((a) => `${a.salarieId}@${a.creneau.id}`),
+      ).toEqual(['x@p1'])
     })
   })
 

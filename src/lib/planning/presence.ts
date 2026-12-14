@@ -148,6 +148,11 @@ export interface PresenceOut {
   maximum: number | null
   /** < 0 : il manque du monde ; > 0 : du monde en plus ; 0 : conforme. */
   ecart: number
+  /** Personnes en APPUI ce moment-là (2026-12-14) : posées sur un poste hors
+   * du tableau et capables de tenir un poste de la zone. Hors de `compte` et
+   * d'`ecart` (places à pourvoir inchangées) ; ajoutées par `parMoment`
+   * pour les pastilles. */
+  appui?: number
 }
 
 export function ecartConsigne(
@@ -204,8 +209,9 @@ export function bilanPresence(
  * additionnés, et l'écart jugé sur ce TOTAL (demande utilisateur du
  * 2026-12-14 : les postes d'une zone sont polyvalents, 3 présents pour 3
  * demandés est au complet même si le planning ne dit pas qui est à quel
- * poste). Le détail par poste reste dans les places à pourvoir. L'ordre
- * d'arrivée est gardé. */
+ * poste). Les personnes en appui (`PresenceOut.appui`) s'ajoutent
+ * aux présents. Le détail par poste reste dans les places à pourvoir.
+ * L'ordre d'arrivée est gardé. */
 export function parMoment(presence: readonly PresenceOut[]): PresenceOut[] {
   const parCle = new Map<string, PresenceOut[]>()
   for (const x of presence) {
@@ -213,8 +219,9 @@ export function parMoment(presence: readonly PresenceOut[]): PresenceOut[] {
     parCle.set(cle, [...(parCle.get(cle) ?? []), x])
   }
   return [...parCle.values()].map((xs) => {
-    if (xs.length === 1) return xs[0]
-    const compte = xs.reduce((t, x) => t + x.compte, 0)
+    const appui = xs.reduce((t, x) => t + (x.appui ?? 0), 0)
+    if (xs.length === 1 && !appui) return xs[0]
+    const compte = xs.reduce((t, x) => t + x.compte, 0) + appui
     const minimum = xs.reduce((t, x) => t + x.minimum, 0)
     const maximum = xs.some((x) => x.maximum === null)
       ? null
