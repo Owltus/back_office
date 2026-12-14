@@ -8,6 +8,7 @@ import type { IssuerMemory } from '#/lib/facturation/issuerMemory.ts'
 import { refusDeSuite } from '#/lib/facturation/connaissance.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
 import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
+import type { MotsCles } from '#/lib/facturation/motsCles.ts'
 import type { EmplacementTampon } from '#/lib/facturation/emplacementTampon.ts'
 import type {
   BudgetLine,
@@ -353,6 +354,75 @@ export async function removeIssuerDeny(
   const { error } = await supabase.rpc('facturation_issuer_denylist_remove', {
     p_issuer: issuer,
     p_code: code,
+  })
+  if (error) throw error
+}
+
+// --- Règles écrites par la personne (migration 20261214110000) ----------------
+// « Toujours cette imputation pour ce fournisseur » : même forme que les
+// interdictions (fournisseur → imputations). Tables courtes, lues bornées.
+
+const LIMITE_REGLES = 5000
+
+/** Imputations fixées par fournisseur. */
+export async function fetchReglesEmetteur(): Promise<IssuerDenylist> {
+  const { data, error } = await supabase
+    .from('facturation_regles_emetteur')
+    .select('issuer, code')
+    .order('issuer', { ascending: true })
+    .order('code', { ascending: true })
+    .limit(LIMITE_REGLES)
+  if (error) throw error
+  const perIssuer: IssuerDenylist['perIssuer'] = {}
+  for (const r of (data ?? []) as { issuer: string; code: string }[])
+    (perIssuer[r.issuer] ??= new Set()).add(r.code)
+  return { perIssuer }
+}
+
+/** Fixe une imputation pour un fournisseur (lève son interdiction). */
+export async function addRegleEmetteur(
+  issuer: string,
+  code: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('facturation_regle_emetteur_add', {
+    p_issuer: issuer,
+    p_code: code,
+  })
+  if (error) throw error
+}
+
+/** Retire une imputation fixée. */
+export async function removeRegleEmetteur(
+  issuer: string,
+  code: string,
+): Promise<void> {
+  const { error } = await supabase.rpc('facturation_regle_emetteur_remove', {
+    p_issuer: issuer,
+    p_code: code,
+  })
+  if (error) throw error
+}
+
+/** Mots-clés écrits par imputation. */
+export async function fetchMotsCles(): Promise<MotsCles> {
+  const { data, error } = await supabase
+    .from('facturation_mots_cles')
+    .select('code, mot')
+    .order('code', { ascending: true })
+    .order('mot', { ascending: true })
+    .limit(LIMITE_REGLES)
+  if (error) throw error
+  const out: MotsCles = {}
+  for (const r of (data ?? []) as { code: string; mot: string }[])
+    (out[r.code] ??= []).push(r.mot)
+  return out
+}
+
+/** Remplace les mots-clés d'une imputation (liste vide : plus aucun). */
+export async function setMotsCles(code: string, mots: string[]): Promise<void> {
+  const { error } = await supabase.rpc('facturation_mots_cles_set', {
+    p_code: code,
+    p_mots: mots,
   })
   if (error) throw error
 }

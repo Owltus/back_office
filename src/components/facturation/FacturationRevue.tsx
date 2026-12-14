@@ -51,7 +51,7 @@ import { log } from '#/lib/log.ts'
  * Aucun SQL requis côté utilisateur. Ouvert depuis l'atelier. Lecture seule sauf actions.
  */
 
-type Kind = 'forget' | 'ban' | 'unban' | 'reset' | 'unlearn-doc'
+type Kind = 'forget' | 'ban' | 'unban' | 'unpin' | 'reset' | 'unlearn-doc'
 
 const pct = (x: number): string => `${Math.round(x * 100)} %`
 
@@ -155,21 +155,25 @@ function DenyCard({
   code,
   busy,
   onUnban,
+  regle = false,
 }: {
   issuerName: string
   code: string
   busy: boolean
   onUnban: () => void
+  /** Vrai : la carte montre une imputation FIXÉE (règle), pas une interdiction. */
+  regle?: boolean
 }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-4">
       <div className="min-w-0 flex-1">
         <span className="text-[10px] tracking-[0.2em] text-muted-foreground uppercase">
-          Interdiction
+          {regle ? 'Règle' : 'Interdiction'}
         </span>
         <p className="text-sm text-foreground">
-          <span className="font-semibold">{issuerName}</span> ne sera jamais
-          imputé <span className="font-semibold">{budgetLabel(code)}</span>.
+          <span className="font-semibold">{issuerName}</span>{' '}
+          {regle ? 'est toujours imputé' : 'ne sera jamais imputé'}{' '}
+          <span className="font-semibold">{budgetLabel(code)}</span>.
         </p>
         <p className="font-mono text-[11px] text-muted-foreground">{code}</p>
       </div>
@@ -185,7 +189,7 @@ function DenyCard({
         ) : (
           <RotateCcw className="size-4" />
         )}
-        Lever l'interdiction
+        {regle ? 'Retirer la règle' : "Lever l'interdiction"}
       </Button>
     </div>
   )
@@ -448,6 +452,7 @@ export function RevueDialog({
     issuers,
     issuerCodes,
     issuerDenylist,
+    reglesEmetteur,
     journal,
     chargement,
   } = useFacturationModel({
@@ -459,6 +464,7 @@ export function RevueDialog({
       'issuers',
       'issuerCodes',
       'issuerDenylist',
+      'reglesEmetteur',
       'journal',
       'budgetLines',
     ],
@@ -472,12 +478,14 @@ export function RevueDialog({
     chargement.issuers ||
     chargement.issuerCodes ||
     chargement.issuerDenylist ||
+    chargement.reglesEmetteur ||
     chargement.journal
   // Poids de discriminance jugé sur TOUT le pool (comparaison inter-imputations).
   const stats = useMemo(() => computeStats(serverPool), [serverPool])
   const {
     banIssuerCode,
     forgetIssuerCode,
+    libererImputation,
     resetCodeCloud,
     unbanIssuerCode,
     unlearnDocByHash,
@@ -565,6 +573,15 @@ export function RevueDialog({
       : []
   }, [issuerDenylist, issuerKey])
 
+  // Imputations fixées pour CET émetteur (« toujours cette imputation »).
+  const fixees = useMemo(
+    () =>
+      [...(reglesEmetteur.perIssuer[issuerKey] ?? [])].sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    [reglesEmetteur, issuerKey],
+  )
+
   // Nuages ORPHELINS : codes ayant un vocabulaire mais rattachés à AUCUN émetteur (appris via
   // une facture à émetteur vide/court). Non contextuels (indépendants de l'émetteur courant) →
   // affichés à part pour rester nettoyables, sinon ils s'accumuleraient hors de portée de l'UI.
@@ -609,6 +626,7 @@ export function RevueDialog({
     assocs.length === 0 &&
     clouds.length === 0 &&
     denies.length === 0 &&
+    fixees.length === 0 &&
     docs.length === 0
   const allEmpty =
     (!hasIssuer || nothing) &&
@@ -877,6 +895,45 @@ export function RevueDialog({
                                         resetCodeCloud(code),
                                       )
                                   })
+                                }
+                              />
+                              {errors[id] && (
+                                <p className="px-1 text-[11px] text-destructive">
+                                  Action impossible (droits ou base
+                                  indisponibles).
+                                </p>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Section Règles : imputations fixées par la personne. */}
+                  {fixees.length > 0 && (
+                    <section className="flex flex-col gap-3">
+                      <h2 className="text-sm font-semibold text-foreground">
+                        Règles
+                      </h2>
+                      <p className="-mt-1 text-xs text-muted-foreground">
+                        Imputations toujours proposées pour cet émetteur, avant
+                        tout ce qui est appris.
+                      </p>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {fixees.map((code) => {
+                          const id = `unpin:${issuerKey}:${code}`
+                          return (
+                            <div key={id} className="flex flex-col gap-1">
+                              <DenyCard
+                                regle
+                                issuerName={issuerName(issuerKey)}
+                                code={code}
+                                busy={busy[id] === 'unpin'}
+                                onUnban={() =>
+                                  run(id, 'unpin', () =>
+                                    libererImputation(issuerKey, code),
+                                  )
                                 }
                               />
                               {errors[id] && (

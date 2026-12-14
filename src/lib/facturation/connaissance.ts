@@ -140,6 +140,7 @@ export function raisonDe(
   factures: number,
 ): string | undefined {
   if (!v2.codes.includes(code)) return undefined
+  if (v2.regle) return 'Votre règle pour ce fournisseur'
   if (v2.livre) return "Fournisseur connu d'avance"
   const n = v2.scores.find((s) => s.code === code)?.detail.facturesEmetteur ?? 0
   if (factures <= 0) return "D'après d'autres fournisseurs, à vérifier"
@@ -160,7 +161,7 @@ export function depuisV2(v2: DetectionV2, factures = 0): Detection {
       proba: borne(s.proba),
       words: [...s.mots],
       raison: raisonDe(v2, s.code, factures),
-      sure: s.detail.facturesEmetteur >= 2,
+      sure: !!v2.regle || s.detail.facturesEmetteur >= 2,
       source:
         v2.habitudeSeule && v2.codes.includes(s.code)
           ? ('issuer' as const)
@@ -168,6 +169,7 @@ export function depuisV2(v2: DetectionV2, factures = 0): Detection {
     })),
     abstained: v2.abstention,
     fromIssuerOnly: v2.habitudeSeule,
+    ...(v2.regle && { fromRule: true }),
   }
 }
 

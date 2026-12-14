@@ -3442,6 +3442,25 @@ les mots disent ce qui est vrai. »
   - Écartés par la mesure, ne pas y revenir : Naive Bayes, régression logistique,
     centroïdes, voisins, n-grammes, racinisation, oubli des vieilles factures. Non
     fait : garder au journal ce qui était proposé ; IA sur clic pour un inconnu.
+- **RÈGLES ÉCRITES PAR LA PERSONNE (2026-12-14, décision utilisateur : tout sans IA ;
+  migration `20261214110000_facturation_regles_mots_cles`)**. Refusés par
+  l'utilisateur, ne pas reproposer : IA pour un fournisseur inconnu, journal de ce
+  qui était proposé. Lecture des factures électroniques (Factur-X) : plus tard, à sa
+  demande.
+  - « Toujours pour ce fournisseur » (clic droit sur la carte d'une imputation) :
+    table `facturation_regles_emetteur`, miroir des interdictions (même forme
+    `IssuerDenylist`, même clé `cleEmetteur`, gestion seule). `EntreeV2.regle` passe
+    AVANT tout (appris, liste livrée) ; seule une interdiction la retire. Fixer lève
+    l'interdiction du même couple, interdire retire la règle (base et cache). La règle
+    suit le fournisseur renommé, fusionné, regroupé, supprimé. Carte : « Votre règle
+    pour ce fournisseur », en vert. Liste et retrait : « Contrôle des imputations »,
+    section Règles.
+  - Mots-clés par imputation (`facturation_mots_cles`, saisis dans la fiche d'une
+    imputation, communs à tous les comptes du code ; `motsCles.ts`). Quand RIEN n'est
+    proposé, les imputations dont un mot-clé est lu sont montrées en PISTES (3 au
+    plus), jamais pré-sélectionnées : un clic les retient. Jamais lus par
+    l'apprentissage. Ne pas en faire des propositions (57 justes pour 11 fausses à la
+    mesure). L'ancienne table `facturation_budget_lines` (tags) n'est plus lue.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

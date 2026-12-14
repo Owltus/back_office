@@ -2,6 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import {
   addIssuerDeny,
+  addRegleEmetteur,
+  removeRegleEmetteur,
+  setMotsCles,
   corrigerLearnedDoc,
   regrouperEmetteurs,
   viderMots,
@@ -21,6 +24,7 @@ import {
   type IssuerDenylist,
 } from '#/lib/facturation/issuerDenylist.ts'
 import type { WordPool } from '#/lib/facturation/wordpool.ts'
+import type { MotsCles } from '#/lib/facturation/motsCles.ts'
 import type { JournalEntry } from '#/lib/facturation/types.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import {
@@ -62,6 +66,11 @@ export function useFacturationCuration() {
         mergeDenylist(old ?? { perIssuer: {} }, {
           perIssuer: { [issuerKey]: new Set([code]) },
         }),
+    )
+    // Interdire retire la règle qui fixait cette imputation (comme la base).
+    queryClient.setQueryData<IssuerDenylist>(
+      facturationKeys.reglesEmetteur(),
+      (old) => (old ? removeDeny(old, issuerKey, code) : old),
     )
     relireSavoirsEmetteurs()
     // Oublier TOUTE la co-occurrence (pas un simple -1) : un couple banni ne doit plus peser
@@ -130,6 +139,52 @@ export function useFacturationCuration() {
       (old) => removeDeny(old ?? { perIssuer: {} }, issuerKey, code),
     )
     relireSavoirsEmetteurs()
+  }
+
+  /** « Toujours cette imputation pour ce fournisseur » : sa règle passe avant tout
+   *  ce qui est appris. Lève l'interdiction du même couple (comme la base). */
+  async function fixerImputation(
+    issuerKey: string,
+    code: string,
+  ): Promise<void> {
+    await addRegleEmetteur(issuerKey, code)
+    queryClient.setQueryData<IssuerDenylist>(
+      facturationKeys.reglesEmetteur(),
+      (old) =>
+        mergeDenylist(old ?? { perIssuer: {} }, {
+          perIssuer: { [issuerKey]: new Set([code]) },
+        }),
+    )
+    queryClient.setQueryData<IssuerDenylist>(
+      facturationKeys.issuerDenylist(),
+      (old) => (old ? removeDeny(old, issuerKey, code) : old),
+    )
+  }
+
+  /** Retire une imputation fixée : l'apprentissage décide à nouveau. */
+  async function libererImputation(
+    issuerKey: string,
+    code: string,
+  ): Promise<void> {
+    await removeRegleEmetteur(issuerKey, code)
+    queryClient.setQueryData<IssuerDenylist>(
+      facturationKeys.reglesEmetteur(),
+      (old) => removeDeny(old ?? { perIssuer: {} }, issuerKey, code),
+    )
+  }
+
+  /** Remplace les mots-clés d'une imputation (liste vide : plus aucun). */
+  async function enregistrerMotsCles(
+    code: string,
+    mots: string[],
+  ): Promise<void> {
+    await setMotsCles(code, mots)
+    queryClient.setQueryData<MotsCles>(facturationKeys.motsCles(), (old) => {
+      const suite = { ...(old ?? {}) }
+      if (mots.length) suite[code] = [...mots]
+      else delete suite[code]
+      return suite
+    })
   }
 
   /** Fournisseur connu sous cette clé (dictionnaire en cache). */
@@ -245,9 +300,15 @@ export function useFacturationCuration() {
     queryClient.invalidateQueries({
       queryKey: facturationKeys.issuerDenylist(),
     })
+    queryClient.invalidateQueries({
+      queryKey: facturationKeys.reglesEmetteur(),
+    })
   }
 
   return {
+    fixerImputation,
+    libererImputation,
+    enregistrerMotsCles,
     corrigerDoc,
     regrouper,
     banIssuerCode,

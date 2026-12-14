@@ -154,6 +154,11 @@ export interface Detection {
   /** Vrai quand l'imputation vient du SEUL prior émetteur (mots muets) : proposée par
    *  habitude, À VÉRIFIER par un humain (badge). Alimente la future file de revue. */
   fromIssuerOnly?: boolean
+  /** Vrai quand les imputations viennent de la règle écrite pour ce fournisseur. */
+  fromRule?: boolean
+  /** Rien n'est proposé : imputations dont un mot-clé est lu sur la facture
+   *  (`motsCles.ts`). Jamais pré-sélectionnées. */
+  pistes?: { code: string; mots: string[] }[]
   /** Guidage directionnel par FAMILLE (section) : P(famille | émetteur), replié depuis la
    *  mémoire émetteur→code au moment de la détection. INFORMATIF (n'altère pas `codes`) :
    *  oriente l'affichage (résumé « plutôt X », familles grisées, alerte « inhabituel »). */

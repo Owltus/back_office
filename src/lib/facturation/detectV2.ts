@@ -24,6 +24,10 @@ import { estMotVide, tokenize } from '#/lib/facturation/wordpool.ts'
  * C. INCONNU : les mots appris chez les AUTRES fournisseurs, sinon rien
  *    (décision utilisateur : rien plutôt qu'une devinette).
  *
+ * AVANT TOUT (2026-12-14) : la RÈGLE écrite par la personne, « toujours cette
+ * imputation pour ce fournisseur » (`EntreeV2.regle`). Elle passe avant ce qui est
+ * appris et avant la liste livrée ; seule une interdiction la retire.
+ *
  * LES MOTS. Pour une imputation, un modèle de Bernoulli (présence des mots) :
  *      q = part des factures de l'imputation qui contiennent le mot ;
  *      b = part des AUTRES factures qui le contiennent (le bruit de fond).
@@ -83,6 +87,8 @@ export interface EntreeV2 {
   emetteur: string | null
   /** Imputations interdites pour cet émetteur (denylist). */
   deny?: Set<string>
+  /** Imputations FIXÉES par la personne pour ce fournisseur (sa règle). */
+  regle?: readonly string[]
 }
 
 export interface ScoreV2 {
@@ -108,6 +114,8 @@ export interface DetectionV2 {
   habitudeSeule: boolean
   /** Cas B : fournisseur de la liste livrée. */
   livre?: FournisseurLivre
+  /** Vrai quand les imputations viennent de la règle écrite par la personne. */
+  regle?: boolean
 }
 
 export interface Caracteristiques {
@@ -176,6 +184,8 @@ const MOT_MAX = 4
 const ABSENT_MAX = 2.5
 /** Pourcentage affiché d'un fournisseur de la liste livrée, jamais vu (cas B). */
 export const LIVRE_PROBA = 0.9
+/** Pourcentage affiché d'une imputation fixée par la règle de la personne. */
+export const REGLE_PROBA = 0.99
 /** Pourcentage au plus d'une imputation proposée par la SEULE habitude : l'histoire du
  *  fournisseur ne prouve rien sur le contenu de CETTE facture. */
 export const HABITUDE_PROBA = 0.6
@@ -458,6 +468,32 @@ export function detectV2(
 ): DetectionV2 {
   const e = emetteurValide(entree.emetteur) ? entree.emetteur : null
   const factures = e ? compte(c.emetteurs.factures[e]) : 0
+
+  // La règle de la personne : ses imputations, rien d'autre.
+  const fixees = [...new Set(entree.regle ?? [])].filter(
+    (code) => !entree.deny?.has(code),
+  )
+  if (fixees.length)
+    return {
+      codes: fixees,
+      scores: fixees.map((code) => ({
+        code,
+        proba: REGLE_PROBA,
+        mots: [],
+        manquants: [],
+        detail: {
+          presents: 0,
+          absents: 0,
+          couverture: 0,
+          habitude: 0,
+          refus: 0,
+          facturesEmetteur: e ? compte(c.emetteurs.facturesCode[e]?.[code]) : 0,
+        },
+      })),
+      abstention: false,
+      habitudeSeule: false,
+      regle: true,
+    }
 
   // B. Jamais vu, mais de la liste livrée : son imputation, rien d'autre.
   const livre =

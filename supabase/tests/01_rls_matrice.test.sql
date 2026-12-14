@@ -193,6 +193,8 @@ insert into public.facturation_wordpool_emetteur (issuer, code, token, count) va
 insert into public.facturation_refus (issuer, code, count) values ('FIXTURE', 'X', 1);
 insert into public.facturation_tampon_emplacements (issuer_key, page, x, y, echelle) values ('FIXTURE', 0, 0.5, 0.5, 0.4);
 insert into public.facturation_sirens_vus (siren, issuer_key) values ('111111118', 'FIXTURE');
+insert into public.facturation_regles_emetteur (issuer, code) values ('FIXTURE', 'X');
+insert into public.facturation_mots_cles (code, mot) values ('X', 'fixture');
 -- Le compte révoqué EXISTE dans auth.users (banni), sans profil ; idem pour
 -- l'identifiant que l'admin reçoit le droit de profiler.
 insert into auth.users (id, email) values
@@ -406,6 +408,18 @@ select t, 'facturation', op, '-', case op when 'select' then 'r1' else 'jamais' 
                ('facturation_ref_imputations', 'libelle'), ('facturation_wordpool', 'count'),
                ('facturation_wordpool_emetteur', 'count'), ('facturation_refus', 'count'),
                ('facturation_tampon_emplacements', 'page'), ('facturation_sirens_vus', 'siren')) f(t, col),
+       unnest(array['select', 'insert', 'update', 'delete']) op;
+-- Règles et mots-clés écrits par la personne (2026-12-14) : lecture par la page,
+-- AUCUN privilège d'écriture (tout passe par les fonctions de gestion).
+insert into t_cas (tbl, page, op, cas, regle, sql, prep)
+select t, 'facturation', op, '-', case op when 'select' then 'r1' else 'jamais!' end,
+       case op
+         when 'select' then format('select count(*) from public.%I', t)
+         when 'insert' then format('insert into public.%I default values', t)
+         when 'update' then format('update public.%I set %I = %I', t, col, col)
+         else format('delete from public.%I', t) end,
+       null
+  from (values ('facturation_regles_emetteur', 'code'), ('facturation_mots_cles', 'mot')) f(t, col),
        unnest(array['select', 'insert', 'update', 'delete']) op;
 insert into t_cas (tbl, page, op, cas, regle, sql, prep) values
 ('facturation_issuer_memory','facturation','select','vue','r1', $q$select count(*) from public.facturation_issuer_memory$q$, null);

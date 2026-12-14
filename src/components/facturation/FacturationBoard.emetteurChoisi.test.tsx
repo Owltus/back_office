@@ -54,6 +54,8 @@ vi.mock('#/lib/facturation/cloudService.ts', () => ({
       perIssuer: { dupont: { CODED: 4 }, martin: { CODEM: 4 } },
     }),
   fetchIssuerDenylist: () => Promise.resolve({ perIssuer: {} }),
+  fetchReglesEmetteur: () => Promise.resolve({ perIssuer: {} }),
+  fetchMotsCles: () => Promise.resolve({}),
   fetchIssuerMemory: () => Promise.resolve({ perIssuer: {} }),
   fetchSirensHotel: () => Promise.resolve([]),
   fetchSavoirGlobal: () =>

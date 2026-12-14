@@ -51,7 +51,7 @@ import {
   optionsSavoirGlobal,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
-import { dateDeFacture } from '#/lib/facturation/detect.ts'
+import { canLearn, dateDeFacture } from '#/lib/facturation/detect.ts'
 import { detectV2 } from '#/lib/facturation/detectV2.ts'
 import {
   connaissance,
@@ -78,6 +78,7 @@ import {
   type IssuerDenylist,
 } from '#/lib/facturation/issuerDenylist.ts'
 import { hashDocument } from '#/lib/facturation/hash.ts'
+import { pistesMotsCles, type MotsCles } from '#/lib/facturation/motsCles.ts'
 import { reviewQueue } from '#/lib/facturation/anomalies.ts'
 import {
   budgetCategory,
@@ -146,6 +147,10 @@ interface Modele {
   issuers: Issuer[]
   issuerCodes: IssuerCodes
   issuerDenylist: IssuerDenylist
+  /** Imputations fixées par fournisseur (la règle de la personne). */
+  reglesEmetteur: IssuerDenylist
+  /** Mots-clés écrits par imputation (pistes quand rien n'est proposé). */
+  motsCles: MotsCles
   issuerMemory: IssuerMemory
   savoirs: Record<string, SavoirEmetteur>
   /** Mots courants et voix par fournisseur ; `null` = pas lu. */
@@ -180,13 +185,23 @@ interface ALire {
 function detecter(facture: ALire, m: Modele): NouvelleDetection {
   const known = emetteurDeFacture(facture, m.issuers)
   const emetteur = known?.name ?? null
-  const deny = emetteur ? deniedCodes(m.issuerDenylist, emetteur) : undefined
+  // Clé du fournisseur pour ses interdictions et sa règle : la sienne s'il est
+  // connu, sinon celle qu'il aura au tampon (même clé que les gestes de la carte).
+  const nomLu = facture.supplierName ?? ''
+  const cle =
+    emetteur ??
+    (canLearn(nomLu, facture.siren)
+      ? cleEmetteur(nomLu, facture.siren, m.issuers)
+      : null)
+  const deny = cle ? deniedCodes(m.issuerDenylist, cle) : undefined
+  const regle = cle ? deniedCodes(m.reglesEmetteur, cle) : undefined
   const v2 = detectV2(
     {
       texte: facture.text,
       nomChoisi: nomChoisi(facture),
       emetteur,
       deny: deny?.size ? deny : undefined,
+      regle: regle?.size ? [...regle].sort() : undefined,
     },
     connaissance(
       m.savoirGlobal ?? SAVOIR_VIDE,
@@ -199,6 +214,11 @@ function detecter(facture: ALire, m: Modele): NouvelleDetection {
     v2,
     m.issuers.find((i) => i.name === emetteur)?.count ?? 0,
   )
+  // Rien de proposé : les imputations dont un mot-clé est lu, en pistes.
+  if (detection.codes.length === 0) {
+    const pistes = pistesMotsCles(facture.text, m.motsCles, deny)
+    if (pistes.length) detection.pistes = pistes
+  }
   if (emetteur && familyGuidanceReady(m.issuerCodes, emetteur)) {
     detection.familyReady = true
     detection.familyPrior = issuerFamilyPrior(
@@ -413,6 +433,8 @@ export function FacturationBoard() {
     issuers,
     issuerCodes,
     issuerDenylist,
+    reglesEmetteur,
+    motsCles,
     issuerMemory,
     savoirs,
     sirensHotel: sirensHotelListe,
@@ -435,6 +457,8 @@ export function FacturationBoard() {
     issuers,
     issuerCodes,
     issuerDenylist,
+    reglesEmetteur,
+    motsCles,
     issuerMemory,
     savoirs,
     savoirGlobal,
@@ -445,6 +469,8 @@ export function FacturationBoard() {
     issuers,
     issuerCodes,
     issuerDenylist,
+    reglesEmetteur,
+    motsCles,
     issuerMemory,
     savoirs,
     savoirGlobal,
@@ -552,6 +578,8 @@ export function FacturationBoard() {
         issuers,
         issuerCodes,
         issuerDenylist,
+        reglesEmetteur,
+        motsCles,
         issuerMemory,
         savoirs,
         savoirGlobal,
@@ -591,6 +619,8 @@ export function FacturationBoard() {
     issuers,
     issuerCodes,
     issuerDenylist,
+    reglesEmetteur,
+    motsCles,
     issuerMemory,
     savoirs,
     savoirGlobal,

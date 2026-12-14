@@ -32,6 +32,8 @@ import { ReferentielImport } from '#/components/facturation/ReferentielImport.ts
 import { ComptesManager } from '#/components/facturation/ComptesManager.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { useFacturationModel } from '#/components/facturation/useFacturationModel.ts'
+import { useFacturationCuration } from '#/components/facturation/useFacturationCuration.ts'
+import { lireMotsCles, motCleUtile } from '#/lib/facturation/motsCles.ts'
 import { useBudgetLinesCuration } from '#/components/facturation/useBudgetLinesCuration.ts'
 import { imputationKey } from '#/lib/facturation/budgetRegistry.ts'
 import {
@@ -62,9 +64,18 @@ interface Draft {
   label: string
   category: string
   hint: string
+  /** Mots-clés de l'imputation (du CODE), en saisie libre séparée par des virgules. */
+  motsCles: string
 }
 
-const EMPTY: Draft = { code: '', compte: '', label: '', category: '', hint: '' }
+const EMPTY: Draft = {
+  code: '',
+  compte: '',
+  label: '',
+  category: '',
+  hint: '',
+  motsCles: '',
+}
 
 export function BudgetLinesManager({
   open,
@@ -79,6 +90,7 @@ export function BudgetLinesManager({
     serverPool,
     issuerCodes,
     issuerDenylist,
+    motsCles,
     journal,
     chargement,
   } = useFacturationModel({
@@ -90,10 +102,12 @@ export function BudgetLinesManager({
       'pool',
       'issuerCodes',
       'issuerDenylist',
+      'motsCles',
       'journal',
     ],
   })
   const { saveLine, removeLine } = useBudgetLinesCuration()
+  const { enregistrerMotsCles } = useFacturationCuration()
   const { confirm, confirmDialog } = useConfirm()
 
   const [q, setQ] = useState('')
@@ -169,6 +183,10 @@ export function BudgetLinesManager({
   const coupleExists = (code: string, compte: string): boolean =>
     budgetLines.some((l) => l.code === code && l.compte === compte)
 
+  const motsIgnores = draft
+    ? lireMotsCles(draft.motsCles).filter((m) => !motCleUtile(m))
+    : []
+
   function openNew() {
     setDraft(EMPTY)
     setIsNew(true)
@@ -181,6 +199,7 @@ export function BudgetLinesManager({
       label: l.label,
       category: l.category,
       hint: l.hint ?? '',
+      motsCles: (motsCles[l.code] ?? []).join(', '),
     })
     setIsNew(false)
     setFormError(null)
@@ -224,6 +243,10 @@ export function BudgetLinesManager({
         },
         { create: isNew },
       )
+      // Mots-clés du CODE : écrits seulement s'ils ont changé.
+      const mots = lireMotsCles(draft.motsCles)
+      if (mots.join('|') !== [...(motsCles[code] ?? [])].sort().join('|'))
+        await enregistrerMotsCles(code, mots)
       closeForm()
     } catch (e) {
       const errCode = (e as { code?: string })?.code
@@ -374,6 +397,31 @@ export function BudgetLinesManager({
                       setDraft((d) => d && { ...d, hint: e.target.value })
                     }
                   />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="bl-mots">Mots-clés</Label>
+                  <Textarea
+                    id="bl-mots"
+                    value={draft.motsCles}
+                    rows={2}
+                    className="resize-none"
+                    disabled={chargement.motsCles}
+                    placeholder="ex. extincteur, ampoule, eau chaude"
+                    onChange={(e) =>
+                      setDraft((d) => d && { ...d, motsCles: e.target.value })
+                    }
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    Séparés par des virgules, communs à tous les comptes de ce
+                    code. Lus sur une facture sans proposition, ils montrent
+                    cette imputation comme piste.
+                  </p>
+                  {motsIgnores.length > 0 && (
+                    <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                      Sans effet (trop court, chiffre ou mot trop courant) :{' '}
+                      {motsIgnores.join(', ')}
+                    </p>
+                  )}
                 </div>
                 {formError && (
                   <p className="text-xs text-destructive">{formError}</p>

@@ -10,11 +10,14 @@ import {
   fetchIssuerMemory,
   fetchIssuers,
   fetchJournal,
+  fetchMotsCles,
+  fetchReglesEmetteur,
   fetchSavoirEmetteur,
   fetchSirensHotel,
   fetchSavoirGlobal,
 } from '#/lib/facturation/cloudService.ts'
 import type { SavoirGlobal } from '#/lib/facturation/motsPertinents.ts'
+import type { MotsCles } from '#/lib/facturation/motsCles.ts'
 import type { SavoirEmetteur } from '#/lib/facturation/connaissance.ts'
 import {
   setBudgetLines,
@@ -45,6 +48,8 @@ export type LectureModele =
   | 'issuers'
   | 'issuerCodes'
   | 'issuerDenylist'
+  | 'reglesEmetteur'
+  | 'motsCles'
   | 'issuerMemory'
   | 'journal'
   | 'budgetLines'
@@ -62,6 +67,8 @@ export const LECTURES_ATELIER: readonly LectureModele[] = [
   'issuers',
   'issuerCodes',
   'issuerDenylist',
+  'reglesEmetteur',
+  'motsCles',
   'issuerMemory',
   'budgetLines',
   'comptes',
@@ -104,6 +111,8 @@ function rassembler(
 
 /** Liste vide stable (identité gardée d'un rendu à l'autre). */
 const SANS_SIREN: string[] = []
+const SANS_REGLE: IssuerDenylist = { perIssuer: {} }
+const SANS_MOT_CLE: MotsCles = {}
 
 /** Émetteurs uniques, triés (clé stable d'un rendu à l'autre). */
 export const emetteursTries = (emetteurs: readonly string[]): string[] =>
@@ -128,6 +137,10 @@ export function useFacturationModel(options?: {
   issuers: Issuer[]
   issuerCodes: IssuerCodes
   issuerDenylist: IssuerDenylist
+  /** Imputations fixées par fournisseur (« toujours cette imputation »). */
+  reglesEmetteur: IssuerDenylist
+  /** Mots-clés écrits par imputation. */
+  motsCles: MotsCles
   issuerMemory: IssuerMemory
   journal: { entries: JournalEntry[] }
   /** Référentiel des imputations (Supabase). Aussi injecté dans budgetRegistry pour les
@@ -153,6 +166,8 @@ export function useFacturationModel(options?: {
     issuers: boolean
     issuerCodes: boolean
     issuerDenylist: boolean
+    reglesEmetteur: boolean
+    motsCles: boolean
     issuerMemory: boolean
     journal: boolean
     budgetLines: boolean
@@ -189,6 +204,18 @@ export function useFacturationModel(options?: {
     queryFn: fetchIssuerDenylist,
     retry: false,
     enabled: lire('issuerDenylist'),
+  })
+  const reglesEmetteurQ = useQuery({
+    queryKey: facturationKeys.reglesEmetteur(),
+    queryFn: fetchReglesEmetteur,
+    retry: false,
+    enabled: lire('reglesEmetteur'),
+  })
+  const motsClesQ = useQuery({
+    queryKey: facturationKeys.motsCles(),
+    queryFn: fetchMotsCles,
+    retry: false,
+    enabled: lire('motsCles'),
   })
   const issuerMemoryQ = useQuery({
     queryKey: facturationKeys.issuerMemory(),
@@ -252,6 +279,8 @@ export function useFacturationModel(options?: {
     issuers: issuersQ.data ?? [],
     issuerCodes: issuerCodesQ.data ?? { perIssuer: {} },
     issuerDenylist: issuerDenylistQ.data ?? { perIssuer: {} },
+    reglesEmetteur: reglesEmetteurQ.data ?? SANS_REGLE,
+    motsCles: motsClesQ.data ?? SANS_MOT_CLE,
     issuerMemory: issuerMemoryQ.data ?? { perIssuer: {} },
     journal: journalQ.data ?? { entries: [] },
     budgetLines,
@@ -259,9 +288,12 @@ export function useFacturationModel(options?: {
     savoirs: savoirsQ.savoirs,
     sirensHotel: sirensHotelQ.data ?? SANS_SIREN,
     savoirGlobal: savoirGlobalQ.data ?? null,
-    lecturesManquantes: [issuersQ, issuerCodesQ, issuerDenylistQ].some(
-      (q) => q.isError && q.data === undefined,
-    ),
+    lecturesManquantes: [
+      issuersQ,
+      issuerCodesQ,
+      issuerDenylistQ,
+      reglesEmetteurQ,
+    ].some((q) => q.isError && q.data === undefined),
     /*
      * ⚠ AJOUTÉ le 2026-09-24. Ce hook exposait HUIT lectures et AUCUN état de
      * chargement : chaque consommateur recevait un tableau vide sans pouvoir
@@ -283,6 +315,8 @@ export function useFacturationModel(options?: {
       issuers: issuersQ.isPending,
       issuerCodes: issuerCodesQ.isPending,
       issuerDenylist: issuerDenylistQ.isPending,
+      reglesEmetteur: reglesEmetteurQ.isPending,
+      motsCles: motsClesQ.isPending,
       issuerMemory: issuerMemoryQ.isPending,
       journal: journalQ.isPending,
       budgetLines: budgetLinesQ.isPending,

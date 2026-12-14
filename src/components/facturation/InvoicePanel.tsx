@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Ban,
   ListPlus,
   Loader2,
+  Pin,
+  PinOff,
   RotateCcw,
   Settings2,
   Stamp,
@@ -36,6 +38,7 @@ import {
   budgetLabel,
   compteLabel,
   comptesForCode,
+  fillComptes,
 } from '#/lib/facturation/budgetRegistry.ts'
 import { Tip } from '#/components/shared/Tip.tsx'
 import {
@@ -53,6 +56,7 @@ import {
 } from '#/lib/facturation/fournisseursLivres.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
+  fetchReglesEmetteur,
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
   marquerSansMots,
@@ -133,6 +137,9 @@ function ImputationList({
   onRemove,
   onBan,
   banningCode,
+  fixees,
+  onFixer,
+  onPiste,
 }: {
   codes: string[]
   /** Rang de couleur de chaque code (couleurs stables, voir imputations.ts). */
@@ -154,16 +161,48 @@ function ImputationList({
   /** Bannir ce code pour l'émetteur (denylist) — absent si aucun émetteur nommé. */
   onBan?: (code: string) => void
   banningCode?: string | null
+  /** Imputations fixées pour ce fournisseur (sa règle). */
+  fixees?: ReadonlySet<string>
+  /** Fixer ou libérer une imputation pour ce fournisseur ; absent sans émetteur nommé. */
+  onFixer?: (code: string, fixer: boolean) => void
+  /** Retenir une piste (imputation dont un mot-clé est lu sur la facture). */
+  onPiste: (code: string) => void
 }) {
   if (codes.length === 0) {
+    const pistes = detection?.incomplet ? [] : (detection?.pistes ?? [])
     return (
-      <p className="text-xs text-muted-foreground">
-        {detection?.incomplet
-          ? SUGGESTIONS_INCOMPLETES
-          : detection?.abstained
-            ? 'Aucune imputation sûre pour cette facture. Choisissez-la.'
-            : 'Aucune imputation — ajoutez-en une ou plusieurs.'}
-      </p>
+      <div className="flex flex-col gap-2">
+        <p className="text-xs text-muted-foreground">
+          {detection?.incomplet
+            ? SUGGESTIONS_INCOMPLETES
+            : detection?.abstained
+              ? 'Aucune imputation sûre pour cette facture. Choisissez-la.'
+              : 'Aucune imputation — ajoutez-en une ou plusieurs.'}
+        </p>
+        {pistes.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs text-muted-foreground">
+              Pistes d'après vos mots-clés, à vérifier :
+            </p>
+            {pistes.map((p) => (
+              <button
+                key={p.code}
+                type="button"
+                onClick={() => onPiste(p.code)}
+                className="flex flex-col gap-0.5 rounded-md border border-dashed border-border px-2.5 py-1.5 text-left transition-colors hover:border-primary/60 hover:bg-primary/5"
+              >
+                <span className="truncate text-sm text-foreground">
+                  {budgetLabel(p.code)}
+                </span>
+                <span className="truncate text-[11px] text-muted-foreground">
+                  <span className="font-mono">{p.code}</span> · mot lu :{' '}
+                  {p.mots.join(', ')}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     )
   }
   return (
@@ -182,6 +221,8 @@ function ImputationList({
         )
         const comptesList = comptesForCode(code)
         const estActive = code === active
+        const fixee = fixees?.has(code) ?? false
+        const raison = fixee ? 'Votre règle pour ce fournisseur' : score?.raison
         return (
           <ContextMenu key={code}>
             <CarteAvecDescription
@@ -226,16 +267,16 @@ function ImputationList({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      {score?.raison ? (
+                      {raison ? (
                         <span
                           className={cn(
                             'block max-w-36 text-xs leading-tight',
-                            score.sure && !immature
+                            fixee || (score?.sure && !immature)
                               ? 'text-emerald-500'
                               : 'text-amber-500',
                           )}
                         >
-                          {score.raison}
+                          {raison}
                         </span>
                       ) : pct === null ? null : (
                         <span
@@ -290,6 +331,14 @@ function ImputationList({
                 <X />
                 Retirer l'imputation
               </ContextMenuItem>
+              {onFixer && (
+                <ContextMenuItem onSelect={() => onFixer(code, !fixee)}>
+                  {fixee ? <PinOff /> : <Pin />}
+                  {fixee
+                    ? 'Ne plus fixer pour ce fournisseur'
+                    : 'Toujours pour ce fournisseur'}
+                </ContextMenuItem>
+              )}
               {onBan && (
                 <>
                   <ContextMenuSeparator />
@@ -480,7 +529,15 @@ export function InvoicePanel({
   const [banningCode, setBanningCode] = useState<string | null>(null)
   const [banWarning, setBanWarning] = useState(false)
   const queryClient = useQueryClient()
-  const { banIssuerCode } = useFacturationCuration()
+  const [regleWarning, setRegleWarning] = useState(false)
+  const { banIssuerCode, fixerImputation, libererImputation } =
+    useFacturationCuration()
+  // Imputations fixées par fournisseur : même cache que l'atelier.
+  const { data: regles } = useQuery({
+    queryKey: facturationKeys.reglesEmetteur(),
+    queryFn: fetchReglesEmetteur,
+    retry: false,
+  })
   const { confirm, confirmDialog } = useConfirm()
   // Ctrl + Entrée tamponne la facture (gros volumes au clavier). Lu par référence :
   // le gestionnaire est redéfini à chaque rendu, l'écouteur reste le même.
@@ -815,6 +872,24 @@ export function InvoicePanel({
     }
   }
 
+  // « Toujours cette imputation pour ce fournisseur » : sa règle passe avant ce qui
+  // est appris. Réversible (même menu), donc sans confirmation.
+  const fixees = canBan
+    ? regles?.perIssuer[cleEmetteur(record.supplierName, record.siren, issuers)]
+    : undefined
+  async function handleFixer(code: string, fixer: boolean) {
+    if (!canBan) return
+    setRegleWarning(false)
+    const cle = cleEmetteur(record.supplierName, record.siren, issuers)
+    try {
+      if (fixer) await fixerImputation(cle, code)
+      else await libererImputation(cle, code)
+    } catch (err) {
+      log.warn('facturation', err)
+      setRegleWarning(true)
+    }
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       {/* CARD 1 — Émetteur + imputations probables. */}
@@ -899,6 +974,17 @@ export function InvoicePanel({
               }
               onBan={canBan ? handleBan : undefined}
               banningCode={banningCode}
+              fixees={fixees}
+              onFixer={canBan ? handleFixer : undefined}
+              onPiste={(code) => {
+                const codes = [...record.codes, code]
+                onPatch({
+                  ...changerCodes(record, codes),
+                  comptes: fillComptes(codes, record.comptes),
+                  userEdited: true,
+                  imputationActive: code,
+                })
+              }}
             />
           </div>
           {/* Sélection + gestion, en input group (même charpente que l'émetteur) : « Choisir une
@@ -931,6 +1017,13 @@ export function InvoicePanel({
             <AlertTriangle className="size-3.5 shrink-0" />
             Tampon appliqué, mais l'imputation n'a pas pu être mémorisée (droits
             ou base indisponibles).
+          </div>
+        )}
+
+        {regleWarning && (
+          <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            Règle non enregistrée (droits ou base indisponibles).
           </div>
         )}
 

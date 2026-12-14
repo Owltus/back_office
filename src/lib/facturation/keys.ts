@@ -18,6 +18,10 @@ export const facturationKeys = {
   issuers: () => ['facturation', 'issuers'] as const,
   issuerCodes: () => ['facturation', 'issuerCodes'] as const,
   issuerDenylist: () => ['facturation', 'issuerDenylist'] as const,
+  /** Imputations fixées par fournisseur (« toujours cette imputation »). */
+  reglesEmetteur: () => ['facturation', 'reglesEmetteur'] as const,
+  /** Mots-clés écrits par imputation (pistes quand rien n'est proposé). */
+  motsCles: () => ['facturation', 'motsCles'] as const,
   issuerMemory: () => ['facturation', 'issuerMemory'] as const,
   journal: () => ['facturation', 'journal'] as const,
   budgetLines: () => ['facturation', 'budgetLines'] as const,
