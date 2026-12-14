@@ -97,7 +97,7 @@ describe('passation du soir au veilleur', () => {
     expect(qui(r)).toContain('v@n0')
     expect(qui(r).some((x) => x.endsWith('@s2300'))).toBe(true)
     expect(r.passationsManquantes).toEqual([])
-    expect(transmissions(p, r.affectations, [])[0].soirNuit).toBe('ok')
+    expect(transmissions(p, r.affectations)[0].soirNuit).toBe('ok')
   })
 
   it('refusé : aucun soir ne va jusqu’à 23:00, le veilleur vient quand même et c’est dit', () => {
@@ -110,7 +110,7 @@ describe('passation du soir au veilleur', () => {
     const r = gen(p)
     expect(qui(r)).toContain('v@n0')
     expect(r.passationsManquantes).toEqual([{ jour: 0, cote: 'arrivee' }])
-    expect(transmissions(p, r.affectations, [])[0].soirNuit).toBe('manque')
+    expect(transmissions(p, r.affectations)[0].soirNuit).toBe('manque')
   })
 })
 
@@ -131,7 +131,7 @@ describe('passation du veilleur au matin', () => {
     const r = gen(p)
     expect(qui(r).some((x) => x.endsWith('@m0700'))).toBe(true)
     expect(r.passationsManquantes).toEqual([])
-    expect(transmissions(p, r.affectations, [])[1].nuitMatin).toBe('ok')
+    expect(transmissions(p, r.affectations)[1].nuitMatin).toBe('ok')
   })
 
   it('refusé : le seul matin arrive après son départ', () => {
@@ -143,7 +143,7 @@ describe('passation du veilleur au matin', () => {
     })
     const r = gen(p)
     expect(r.passationsManquantes).toEqual([{ jour: 0, cote: 'depart' }])
-    expect(transmissions(p, r.affectations, [])[1].nuitMatin).toBe('manque')
+    expect(transmissions(p, r.affectations)[1].nuitMatin).toBe('manque')
   })
 
   it('le dernier jour : le matin d’après est dans la semaine suivante, rien n’est cherché', () => {
@@ -174,7 +174,7 @@ describe('passation du veilleur au matin', () => {
     const r = gen(p)
     expect(qui(r).some((x) => x.endsWith('@m0700'))).toBe(true)
     expect(r.passationsManquantes).toEqual([])
-    expect(transmissions(p, r.affectations, [], veille)[0].nuitMatin).toBe('ok')
+    expect(transmissions(p, r.affectations, veille)[0].nuitMatin).toBe('ok')
     // Refusé : sans la nuit d'avant, rien n'est cherché (le plus court).
     const sans = gen(probleme({ salaries, creneaux, consignes, nbJours: 1 }))
     expect(qui(sans).some((x) => x.endsWith('@m0730'))).toBe(true)
@@ -194,7 +194,7 @@ describe('une présence, pas un compte de personnes (comme l’oracle)', () => {
     const r = gen(p)
     expect(qui(r).filter((x) => x.endsWith('@n0')).length).toBe(2)
     expect(r.passationsManquantes).toEqual([])
-    expect(transmissions(p, r.affectations, [])[0].soirNuit).toBe('ok')
+    expect(transmissions(p, r.affectations)[0].soirNuit).toBe('ok')
   })
 
   it('deux veilleurs sans soir jusqu’à leur arrivée : les deux viennent quand même', () => {
@@ -226,7 +226,7 @@ describe('une présence, pas un compte de personnes (comme l’oracle)', () => {
     const r = gen(p)
     expect(qui(r)).toEqual(expect.arrayContaining(['v@n0', 'v2@n22']))
     expect(r.passationsManquantes).toEqual([])
-    expect(transmissions(p, r.affectations, [])[0].soirNuit).toBe('ok')
+    expect(transmissions(p, r.affectations)[0].soirNuit).toBe('ok')
   })
 
   it('un soir non demandé n’est pas ajouté pour la passation', () => {

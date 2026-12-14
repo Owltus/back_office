@@ -656,6 +656,48 @@ describe('garde-fous (test_garde_fous.py)', () => {
     expect(bilanDe(q.analyser(lundi), y.id).minutes_contrat).toBe(16 * 60)
   })
 
+  it('contrat fini le lundi, jour de repos : rien de dû, aucune alerte d’heures', () => {
+    const lundi = '2026-11-09'
+    const repos = (q: PlanningMemoire) => {
+      q.referentiel.motifs.push({
+        id: 101,
+        code: 'RX',
+        nom: 'Repos',
+        couleur: '#000000',
+        decompte: false,
+        nature: 'repos',
+      })
+    }
+    // Accepté : le seul jour de contrat est un repos posé.
+    const p = demo()
+    repos(p)
+    const [x] = libres(p)
+    x.date_sortie = lundi
+    p.absent(x.id, lundi, lundi, 'RX')
+    const b = bilanDe(p.analyser(lundi), x.id)
+    expect(b.minutes_contrat).toBe(0)
+    expect(b.alertes.filter((a) => a.regle === 'HEURES-CONTRAT')).toEqual([])
+    // Refusé : sans repos posé, la journée reste due.
+    const q = demo()
+    const [y] = libres(q)
+    y.date_sortie = lundi
+    expect(bilanDe(q.analyser(lundi), y.id).minutes_contrat).toBe(8 * 60)
+    // Départ le jeudi, un repos posé le mardi : 3 jours, 24 h.
+    const r = demo()
+    repos(r)
+    const [z] = libres(r)
+    z.date_sortie = '2026-11-12'
+    r.absent(z.id, '2026-11-10', '2026-11-10', 'RX')
+    expect(bilanDe(r.analyser(lundi), z.id).minutes_contrat).toBe(24 * 60)
+    // Semaine entière : un repos posé ne retire aucune heure due.
+    const s = demo()
+    repos(s)
+    const [w] = libres(s)
+    const avant = bilanDe(s.analyser(lundi), w.id).minutes_contrat
+    s.absent(w.id, '2026-11-10', '2026-11-12', 'RX')
+    expect(bilanDe(s.analyser(lundi), w.id).minutes_contrat).toBe(avant)
+  })
+
   it('Direction : la directrice absente, sa place n’est pas à pourvoir', () => {
     const lundi = '2026-11-09'
     const p = demo()

@@ -1408,11 +1408,7 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
     { salarieId: 's', creneauId: 's1' },
     { salarieId: 'v1', creneauId: 'n1' },
   ]
-  const jour1 = (
-    soirFin: number,
-    matinDebut: number,
-    sansReleve: number[] = [],
-  ) =>
+  const jour1 = (soirFin: number, matinDebut: number) =>
     transmissions(
       probleme({
         salaries,
@@ -1420,7 +1416,6 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
         nbJours: 2,
       }),
       poses,
-      sansReleve,
     )[1]
 
   it('accepté : chaque équipe arrive avant le départ de la précédente', () => {
@@ -1439,15 +1434,19 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
     })
   })
 
-  it('la relève réglée qui manque coupe le lien matin → soir', () => {
-    expect(jour1(23.25, 7, [1]).matinSoir).toBe('manque')
+  it('matin → soir : le contact suffit, même sans chevauchement (2026-12-14)', () => {
+    // Accepté : le matin part à 14 h 30, le soir arrive à 14 h 30.
+    expect(jour1(23.25, 6.5).matinSoir).toBe('ok')
+    // Accepté : un quart d'heure ensemble, moins que la relève préférée.
+    expect(jour1(23.25, 6.75).matinSoir).toBe('ok')
+    // Refusé : le matin part à 14 h, une demi-heure sans personne.
+    expect(jour1(23.25, 6).matinSoir).toBe('manque')
   })
 
   it('une équipe absente : pas de lien ; le lundi, la nuit d’avant n’est pas lue', () => {
     const r = transmissions(
       probleme({ salaries, creneaux: creneaux(23.25, 7), nbJours: 2 }),
       poses.filter((x) => x.salarieId !== 'v1'),
-      [],
     )
     expect(r[1].soirNuit).toBeNull()
     expect(r[0].nuitMatin).toBeNull()
@@ -1463,7 +1462,6 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
       transmissions(
         p,
         [{ salarieId: 'm', creneauId: 'm0' }],
-        [],
         [{ debut: -60, fin }],
       )[0].nuitMatin
     // Accepté : le veilleur part à 7 h, le matin arrive à 7 h.
@@ -1483,7 +1481,6 @@ describe('transmissions entre équipes (points reliés du mois, 2026-11-02)', ()
         nbJours: 2,
       }),
       [...poses, { salarieId: 'ap', creneauId: 'sa' }],
-      [],
     )
     expect(r[1].soirNuit).toBe('manque')
   })

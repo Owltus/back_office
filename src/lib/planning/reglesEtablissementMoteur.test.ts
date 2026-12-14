@@ -392,10 +392,8 @@ describe('passation avec le veilleur (fixe depuis le 2026-11-06)', () => {
       { salarieId: 'a', creneauId: 's2245' },
       { salarieId: 'v', creneauId: 'n0' },
     ]
-    expect(transmissions(p(REGLES_PAR_DEFAUT), aff, [])[0].soirNuit).toBe(
-      'manque',
-    )
-    expect(transmissions(p(SANS_CONTINU), aff, [])).toEqual([])
+    expect(transmissions(p(REGLES_PAR_DEFAUT), aff)[0].soirNuit).toBe('manque')
+    expect(transmissions(p(SANS_CONTINU), aff)).toEqual([])
   })
 })
 

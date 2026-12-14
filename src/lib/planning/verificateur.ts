@@ -1807,8 +1807,8 @@ export interface Transmissions {
  * Les transmissions de l'accueil, jour par jour (demande utilisateur du
  * 2026-11-02 : « un lien entre les points s'il y a quelqu'un pour faire les
  * transmissions »). Sur les vraies heures des shifts posés de l'accueil, sans
- * les soutiens. Matin et soir : la relève de `relevesManquantes` quand elle
- * est réglée (le jour sans relève = `manque`), sinon le simple contact. Nuit :
+ * les soutiens. Matin et soir : le simple contact (le dernier du matin part
+ * quand le premier du soir arrive, ou après). Nuit :
  * le veilleur arrive avant que le dernier du soir parte, et le premier du
  * matin arrive avant que le veilleur parte. Le lundi, la nuit d'avant vient
  * de `veilleDuLundi` (les shifts de nuit du dimanche d'avant, en minutes de
@@ -1818,7 +1818,6 @@ export interface Transmissions {
 export function transmissions(
   p: Probleme,
   affectations: AffectationSolveur[],
-  sansReleve: readonly number[],
   veilleDuLundi: ReadonlyArray<
     Pick<Creneau, 'debut' | 'fin'> & { zone?: string }
   > = [],
@@ -1833,7 +1832,6 @@ export function transmissions(
       transmissionsUneZone(
         v.p,
         affectations,
-        sansReleve,
         veilleDuLundi.filter((x) => (x.zone ?? premiere) === v.zone.id),
       ),
     )
@@ -1856,7 +1854,6 @@ export function transmissions(
 function transmissionsUneZone(
   p: Probleme,
   affectations: AffectationSolveur[],
-  sansReleve: readonly number[],
   veilleDuLundi: ReadonlyArray<Pick<Creneau, 'debut' | 'fin'>> = [],
 ): Transmissions[] {
   const creneaux = new Map(p.creneaux.map((c) => [c.id, c]))
@@ -1901,8 +1898,12 @@ function transmissionsUneZone(
     const soirs = de(jour, dernier).filter((c) => !deNuit(c))
     const nuits = nuitsDe(jour)
     const veille = jour > 0 ? nuitsDe(jour - 1) : veilleDuLundi
-    let matinSoir = contact(matins, soirs)
-    if (matinSoir && sansReleve.includes(jour)) matinSoir = 'manque'
+    // Le lien tient dès que les deux équipes se touchent (décision
+    // utilisateur du 2026-11-06, rappelée le 2026-12-14 : « terminer à
+    // 15 h, l'autre commence à 15 h », le chevauchement est une préférence).
+    // Une relève plus courte que la préférée reste un point d'attention
+    // (`relevesManquantes`), elle ne coupe plus le lien.
+    const matinSoir = contact(matins, soirs)
     // Passation avec la nuit : fixe (2026-11-06), dans une zone tenue en
     // continu (seules regardées ici).
     r.push({

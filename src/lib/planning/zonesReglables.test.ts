@@ -252,7 +252,7 @@ describe('relecture du 2026-11-06 : le vérificateur compte zone par zone', () =
     }))
     // L'accueil passe la main (matin 7-15, soir 14 h 30) ; Room service non
     // (matin 7-14, soir 17 h) : le lien du jour manque.
-    expect(transmissions(pb(), tous, [])[0].matinSoir).toBe('manque')
+    expect(transmissions(pb(), tous)[0].matinSoir).toBe('manque')
     // Accepté : la seconde zone qui n'est pas tenue en continu ne compte pas.
     const sansContinu = probleme({
       ...pb(),
@@ -260,6 +260,6 @@ describe('relecture du 2026-11-06 : le vérificateur compte zone par zone', () =
         zones: ZONES.map((z) => (z.id === 2 ? { ...z, continue: false } : z)),
       }),
     })
-    expect(transmissions(sansContinu, tous, [])[0].matinSoir).toBe('ok')
+    expect(transmissions(sansContinu, tous)[0].matinSoir).toBe('ok')
   })
 })

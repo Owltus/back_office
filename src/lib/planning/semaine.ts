@@ -1084,6 +1084,26 @@ export function fiche(
   // Plus de repos imposé le week-end entre deux semaines d'école (règle du
   // prototype retirée le 2026-10-27, décision utilisateur : ce repos « fixe
   // mais pas vraiment » paraissait arbitraire). Les règles HCR suffisent.
+  // Semaine de contrat incomplète (demande utilisateur du 2026-12-14 : un
+  // contrat fini le lundi, jour de repos, affichait « il manque 8 h ») : les
+  // jours hors contrat tiennent déjà lieu de repos (`reposDusSemaine`). Un
+  // jour de contrat qui est un repos (fixe, ou posé sans décompte) au-delà
+  // de ces repos dus n'est donc pas un jour à travailler. Semaine entière :
+  // rien ne change, un repos posé ne retire aucune heure due.
+  let reposEnContrat = 0
+  for (let j = 0; j < 7; j++) {
+    if (hors.has(j) || ecole.has(j)) continue
+    const m = absents.get(j)
+    if (
+      m === undefined
+        ? reposFixes.has(j)
+        : m !== null && ctx.sansDecompte.has(m)
+    )
+      reposEnContrat++
+  }
+  const reposEnTrop = hors.size
+    ? Math.max(0, reposEnContrat - reposDusSemaine(hors.size))
+    : 0
   const travailFixe = new Set<number>()
   const imposes = codesImposes(
     semaine,
@@ -1121,7 +1141,8 @@ export function fiche(
     // (`absencesDecompteesMax`) ; au-delà, ce sont ses repos.
     joursAbsenceDecomptes:
       Math.min(decomptes, absencesDecompteesMax(hors.size)) +
-      joursContratManquants(hors.size),
+      joursContratManquants(hors.size) +
+      reposEnTrop,
     horsContrat: hors,
     // Rythme 5 et 2 strict (révisé le 2026-11-09, `rythmeAutour`) : hors
     // contrat et absence longue coupent le rythme ; école et absence
@@ -3576,7 +3597,7 @@ export function analyser(d: DonneesSemaine, aujourdhui?: string): SemaineOut {
   // à l'autre).
   const veilleDuLundi = veilleDuLundiDe(d, lundi)
   const passations = accueil
-    ? transmissions(pReglages, affs, sansReleve, veilleDuLundi)
+    ? transmissions(pReglages, affs, veilleDuLundi)
     : []
   const plage = (x: { debut: number; fin: number } | null) =>
     x && { debut: heureMurale(lundi, x.debut), fin: heureMurale(lundi, x.fin) }
