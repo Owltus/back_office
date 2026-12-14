@@ -201,8 +201,11 @@ export function bilanPresence(
 
 /** Les chiffres d'un même moment (un par poste depuis le 2026-11-11)
  * réunis pour les pastilles sous chaque jour : présents et demandés
- * additionnés ; l'écart dit d'abord ce qui manque (somme des manques), sinon
- * le monde en plus. L'ordre d'arrivée est gardé. */
+ * additionnés, et l'écart jugé sur ce TOTAL (demande utilisateur du
+ * 2026-12-14 : les postes d'une zone sont polyvalents, 3 présents pour 3
+ * demandés est au complet même si le planning ne dit pas qui est à quel
+ * poste). Le détail par poste reste dans les places à pourvoir. L'ordre
+ * d'arrivée est gardé. */
 export function parMoment(presence: readonly PresenceOut[]): PresenceOut[] {
   const parCle = new Map<string, PresenceOut[]>()
   for (const x of presence) {
@@ -211,18 +214,19 @@ export function parMoment(presence: readonly PresenceOut[]): PresenceOut[] {
   }
   return [...parCle.values()].map((xs) => {
     if (xs.length === 1) return xs[0]
-    const manque = xs.reduce((t, x) => t + Math.min(0, x.ecart), 0)
-    const enPlus = xs.reduce((t, x) => t + Math.max(0, x.ecart), 0)
+    const compte = xs.reduce((t, x) => t + x.compte, 0)
+    const minimum = xs.reduce((t, x) => t + x.minimum, 0)
+    const maximum = xs.some((x) => x.maximum === null)
+      ? null
+      : xs.reduce((t, x) => t + (x.maximum ?? 0), 0)
     return {
       zone: xs[0].zone,
       jour: xs[0].jour,
       periode: xs[0].periode,
-      compte: xs.reduce((t, x) => t + x.compte, 0),
-      minimum: xs.reduce((t, x) => t + x.minimum, 0),
-      maximum: xs.some((x) => x.maximum === null)
-        ? null
-        : xs.reduce((t, x) => t + (x.maximum ?? 0), 0),
-      ecart: manque < 0 ? manque : enPlus,
+      compte,
+      minimum,
+      maximum,
+      ecart: ecartConsigne(compte, minimum, maximum),
     }
   })
 }

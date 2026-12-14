@@ -108,10 +108,26 @@ describe('un chiffre par poste', () => {
       ['1', 3, 1],
       ['2', 0, -1],
     ])
-    // Une pastille : 3 présents pour 3 demandés, mais il en manque un au
-    // poste 2 (le manque passe devant).
+    // Une pastille : 3 présents pour 3 demandés, au complet (les postes de
+    // la zone sont polyvalents, 2026-12-14).
     expect(parMoment(presence)).toMatchObject([
-      { compte: 3, minimum: 3, ecart: -1 },
+      { compte: 3, minimum: 3, ecart: 0 },
     ])
+    // Refusé : 2 présents pour 3 demandés, il en manque un.
+    expect(
+      parMoment(
+        presence.map((x) =>
+          x.poste === '1' ? { ...x, compte: 2, ecart: 0 } : x,
+        ),
+      ),
+    ).toMatchObject([{ compte: 2, minimum: 3, ecart: -1 }])
+    // Du monde en plus : 4 pour 3.
+    expect(
+      parMoment(
+        presence.map((x) =>
+          x.poste === '1' ? { ...x, compte: 4, ecart: 2 } : x,
+        ),
+      ),
+    ).toMatchObject([{ compte: 4, minimum: 3, ecart: 1 }])
   })
 })

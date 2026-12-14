@@ -3356,6 +3356,19 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   reviennent si on les y repose ; Extra est un rangement de la page, le
   calcul les compte toujours dans leur moment. Journée étoile = « ★ » juste
   après les heures. Les tableaux vides restent affichés pour la gestion.
+- **RONDS, LIENS ET SEMAINE INCOMPLÈTE (2026-12-14, demandes utilisateur après la
+  saisie du planning de décembre d'après un PDF)**. (1) Le lien matin → soir tient dès
+  que les deux équipes se touchent, même sans chevauchement (`transmissions` : le simple
+  contact ; rappel de la décision du 2026-11-06) ; une relève plus courte que 30 min
+  reste un point d'attention (`relevesManquantes`), elle ne coupe plus le lien. (2) Un
+  rond est jugé sur le TOTAL des postes de la zone pour le moment (`parMoment`,
+  `ecartConsigne` du total) : les postes sont polyvalents, un planning saisi à la main ne
+  dit pas toujours qui est en Réception ou au Club ; les places à pourvoir et le calcul
+  restent poste par poste. (3) Semaine de contrat incomplète : un jour de contrat qui est
+  un repos (fixe, ou posé sans décompte) au-delà des repos dus n'est pas un jour à
+  travailler (`reposEnTrop`, `fiche`) ; un CDD fini le lundi, jour de repos, affichait
+  « il manque 8 h ». Semaine entière : inchangé. Un salarié d'une société extérieure
+  (journées ponctuelles) se saisit en Extra.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
