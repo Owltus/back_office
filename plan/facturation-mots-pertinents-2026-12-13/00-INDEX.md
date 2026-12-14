@@ -150,3 +150,5 @@ autres ont une réponse par défaut.
 ## Suite du même jour
 
 [7-moteur-simplifie.md](./7-moteur-simplifie.md) : une règle en trois temps, ancien moteur retiré, fournisseur choisi à la main pris en compte.
+
+[8-audit-sept-agents.md](./8-audit-sept-agents.md) : audit du 14/12, algorithmes et mots comparés, décisions à prendre.
