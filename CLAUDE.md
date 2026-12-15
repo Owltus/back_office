@@ -3384,6 +3384,23 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   jusqu'à l'arrivée du veilleur : lien assuré). Un middle ne compte dans aucun rond,
   comme à l'accueil. `compte` et `ecart` par poste, places à pourvoir, points
   d'attention et CALCUL inchangés : ne pas y faire entrer les appuis sans demande.
+- **GESTES DE LA GRILLE FLUIDES (2026-12-15, signalement utilisateur : « ce n'est pas
+  fluide », « Calcul en cours » sur un double-clic qui ne calcule rien)**. Un geste sur
+  une case (valider, poser, déplacer, coller) passe par `useEcritureGrille`
+  (`hooks/usePlanning.ts`) : (1) les gestes s'enchaînent en FILE, jamais refusés
+  pendant le précédent ; (2) après l'écriture, seules les semaines touchées sont
+  relues (la lecture d'après de `avecHistorique`, celle de Ctrl + Z) et posées dans le
+  cache par `fusionnerSemaines` : ni les réglages ni les 26 semaines d'avant ne sont
+  relus (5 requêtes par double-clic) ; (3) `validationAttendue` montre la validation
+  tout de suite. Le cadenas passe `{ referentiel: true }`. `useOccupation` ne compte
+  plus que les actions longues (calcul, effacer, valider le mois) ; la pose des
+  horaires fixes a son propre compteur et ne bloque plus les gestes (réessayée une
+  fois sur PL409, mois comme semaine). Messages : `MSG_CALCUL` pour le calcul SEUL,
+  sinon `MSG_CHARGEMENT`, `MSG_ACTION`, `MSG_FIXES`, `MSG_ENREGISTREMENT`. Fenêtre du
+  calcul : une ligne « Semaine 2 sur 5 · 1:20 » (décision utilisateur, révise le
+  « sobre » du 2026-11-03). Mesuré le même jour sur la copie de la prod : la semaine
+  du 04/01/2027 se calcule en ~110 s (six résolutions de 15 à 35 s, une par niveau),
+  celle du 11/01 en ~40 s ; accélérer le moteur n'a PAS été demandé.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
