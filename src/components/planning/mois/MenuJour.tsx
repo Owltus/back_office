@@ -14,9 +14,9 @@
  * large possible, bien organisé ») : les gestes sur une ligne, puis le
  * poste (ceux de la fiche ; en choisir un ne ferme pas le menu et montre
  * ses horaires), puis les horaires, un moment sous l'autre (ceux de l'établissement, combien qu'il y en ait),
- * chacun sur trois colonnes, les heures seules (la durée au survol) ; à la
- * suite et en gris, les horaires hors de ses horaires habituels (saisie
- * manuelle du 2026-11-18, ex-groupe « Autres shifts »). Les horaires
+ * chacun sur trois colonnes, les heures seules (la durée au survol) ; seuls
+ * les horaires possibles sur le poste choisi sont montrés (l'ex-groupe
+ * « Autres shifts » du 2026-11-18 est retiré du menu). Les horaires
  * du tableau Extra ne sont montrés qu'aux contrats placés à la main (les
  * extras), sauf celui du shift en place.
  */
@@ -40,7 +40,6 @@ import {
 } from '#/lib/planning/affichage.ts'
 import type { ShiftOut } from '#/lib/planning/semaine.ts'
 import {
-  autresShifts,
   codesUniques,
   etoileDeLaCase,
   heuresEtDuree,
@@ -266,23 +265,6 @@ export function MenuJour({
     (c) => c !== place && !dansEtoile.has(c.horaire.id) && montre(c.horaire),
   )
   const parId = new Map(liste.map((c) => [c.horaire.id, c]))
-  // Tous les autres horaires (saisie manuelle, 2026-11-18) : ce qu'ils
-  // enfreignent est dit sur la ligne, jamais bloqué.
-  const autres = u
-    ? autresShifts({
-        referentiel,
-        personne,
-        jour,
-        source,
-        shift,
-        // L'horaire actuel garde sa ligne « actuel » (ou sa coche).
-        deja: new Set([
-          ...u.codes.map((c) => c.horaire.id),
-          ...dansEtoile,
-          ...(shift?.type_shift_id != null ? [shift.type_shift_id] : []),
-        ]),
-      }).filter((c) => montre(c.horaire))
-    : []
   const choisir = (action: () => void) => () => {
     onFermer()
     action()
@@ -376,25 +358,6 @@ export function MenuJour({
         : validation.repos
           ? 'Valider ce repos'
           : 'Valider ce shift'
-  const autreParId = new Map(autres.map((c) => [c.horaire.id, c]))
-
-  /** Un horaire hors de ses horaires habituels : en gris, ce qu'il enfreint
-   * dit sur la ligne (ou une fois sous les colonnes si c'est partout pareil). */
-  const boutonAutre = (c: (typeof autres)[number]) => (
-    <button
-      key={`a${c.horaire.id}`}
-      type="button"
-      role="menuitem"
-      data-inhabituel
-      aria-label={`${nomLigneCode({ ...c, changePoste: null })}, hors de ses horaires habituels`}
-      title={survol(c.horaire, c.alerte, 'hors de ses horaires habituels')}
-      className={cn(CASE, 'items-center text-muted-foreground')}
-      onClick={choisir(() => onHoraire(c.horaire, posteChoisi ?? c.poste.id))}
-    >
-      {heures(c.horaire, c.alerte)}
-    </button>
-  )
-
   const motifs =
     ecrire && absences ? motifsDuJour(referentiel.motifs, personne) : null
   const boutonMotif = (m: Motif) => {
@@ -566,10 +529,12 @@ export function MenuJour({
         {motifs && groupeMotifs('Repos', motifs.repos)}
         {/* Un moment sous l'autre (Matin, Middle, Soir, Nuit… : ceux de
             l'établissement, combien qu'il y en ait), ses horaires sur trois
-            colonnes : les habituels, puis en gris ceux hors de ses horaires
-            habituels. */}
+            colonnes. Seulement ceux qui sont possibles sur le poste choisi
+            (demande utilisateur du 2026-12-15 : les autres ne sont plus
+            montrés en gris ; ils se posent par « Horaire spécifique… » ou
+            le volet du shift). */}
         {grouperHoraires(
-          [...liste.map((c) => c.horaire), ...autres.map((c) => c.horaire)],
+          liste.map((c) => c.horaire),
           moments,
         ).map((g) => (
           <div key={g.libelle} role="group" aria-label={g.libelle}>
@@ -579,12 +544,7 @@ export function MenuJour({
               {g.libelle}
             </div>
             <div className={TROIS_COLONNES}>
-              {g.horaires
-                .filter((h) => parId.has(h.id))
-                .map((h) => boutonCode(parId.get(h.id)!))}
-              {g.horaires
-                .filter((h) => autreParId.has(h.id))
-                .map((h) => boutonAutre(autreParId.get(h.id)!))}
+              {g.horaires.map((h) => boutonCode(parId.get(h.id)!))}
             </div>
           </div>
         ))}

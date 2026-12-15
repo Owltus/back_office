@@ -107,13 +107,15 @@ describe('MenuJour : code actuel non permis', () => {
     expect(
       screen
         .getAllByRole('menuitem')
-        .filter((e) => e.hasAttribute('data-inhabituel'))
-        .some((e) => e.getAttribute('aria-label')!.startsWith('07:00–15:45')),
+        .filter((e) => e.tagName === 'BUTTON')
+        .some((e) => e.getAttribute('aria-label')?.startsWith('07:00–15:45')),
     ).toBe(false)
   })
 
-  it('autres shifts : un repos fixe est dit, jamais bloqué', () => {
-    const { onHoraire } = rendre({
+  it('un horaire qui n’est pas possible n’est pas montré', () => {
+    // Décision utilisateur du 2026-12-15 : plus d'« Autres shifts », ni en
+    // groupe ni en gris. Jour de repos fixe : aucun horaire à poser.
+    rendre({
       ...referentiel,
       salaries: referentiel.salaries.map((s) =>
         s.id === 3
@@ -126,32 +128,14 @@ describe('MenuJour : code actuel non permis', () => {
           : s,
       ),
     })
-    // Dans les colonnes des moments, en gris (2026-12-15 : plus de groupe
-    // « Autres shifts » avec ses propres colonnes Matin et Soir).
     expect(screen.queryByText('Autres shifts')).toBeNull()
-    const noms = screen
-      .getAllByRole('group')
-      .map((g) => g.getAttribute('aria-label'))
-    expect(new Set(noms).size).toBe(noms.length)
-    const lignes = screen
-      .getAllByRole('menuitem')
-      .filter((e) => e.hasAttribute('data-inhabituel'))
-    expect(lignes.length).toBeGreaterThan(0)
-    // Aucun texte sous l'horaire ni légende : les heures en orange, la
-    // raison au survol et dans le nom de chaque ligne.
-    expect(screen.queryByText(/En gris/)).toBeNull()
-    for (const l of lignes) {
-      expect(l.textContent).not.toContain('Repos fixé')
-      expect(l.querySelector('[data-alerte]')).not.toBeNull()
-      expect(l.getAttribute('title')).toContain(
-        'Repos fixé par sa semaine type',
-      )
-      expect(l.getAttribute('aria-label')).toContain(
-        'Repos fixé par sa semaine type',
-      )
-    }
-    fireEvent.click(lignes[0])
-    expect(onHoraire).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-inhabituel]')).toBeNull()
+    expect(
+      screen
+        .getAllByRole('menuitem')
+        .filter((e) => /^\d\d:\d\d–/.test(e.getAttribute('aria-label') ?? ''))
+        .filter((e) => e.tagName === 'BUTTON'),
+    ).toHaveLength(0)
   })
 
   it('place à pourvoir : le code choisi est posé sur le poste de la place', () => {
@@ -485,9 +469,20 @@ describe('MenuJour en colonnes (demande utilisateur du 2026-12-15)', () => {
     extra: false,
     moment_force: false,
   }
+  // Permis partout : seul le rangement Extra décide de le montrer.
+  const avec = <T extends number | string>(l: readonly T[], id: T) =>
+    l.length ? [...l, id] : [...l]
   const avecCourt: Referentiel = {
     ...referentiel,
     horaires: [...referentiel.horaires, court],
+    postes: referentiel.postes.map((p) => ({
+      ...p,
+      horaires_autorises: avec(p.horaires_autorises, 999 as never),
+    })),
+    salaries: referentiel.salaries.map((x) => ({
+      ...x,
+      shifts_autorises: avec(x.shifts_autorises, 999 as never),
+    })),
   }
   const lignes = () =>
     screen
@@ -576,11 +571,7 @@ describe('MenuJour en colonnes (demande utilisateur du 2026-12-15)', () => {
     const habituels = () =>
       screen
         .getAllByRole('menuitem')
-        .filter(
-          (e) =>
-            e.getAttribute('aria-label')?.startsWith('15:00–23:45') &&
-            !e.hasAttribute('data-inhabituel'),
-        )
+        .filter((e) => e.getAttribute('aria-label')?.startsWith('15:00–23:45'))
     expect(habituels()).toHaveLength(1)
     fireEvent.click(
       within(screen.getByRole('group', { name: 'Poste du shift' }))

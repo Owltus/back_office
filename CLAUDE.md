@@ -3416,8 +3416,10 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   jamais affiché » du 2026-10-30 pour ce seul choix), Journée étoile, Repos, horaires
   un MOMENT SOUS L'AUTRE (Matin, Middle, Soir, Nuit : ceux de l'établissement, combien
   qu'il y en ait ; « une colonne par moment », essayée, ne tient plus si on en ajoute),
-  chacun sur trois colonnes : ses horaires habituels puis, en gris, ceux hors de ses
-  horaires habituels (l'ancien groupe « Autres shifts », retiré). UNE pastille de
+  chacun sur trois colonnes. SEULS les horaires possibles sur le poste choisi sont
+  montrés (décision utilisateur du même jour : les autres ne sont plus affichés, ni en
+  groupe « Autres shifts », ni en gris ; ils se posent par « Horaire spécifique… » ou
+  le volet du shift ; `autresShifts` ne sert plus qu'à la vue semaine). UNE pastille de
   couleur par moment, à côté de son nom (`couleurDuMoment` : la couleur la plus portée
   par ses horaires), plus aucune devant chaque horaire (« 75 fois la même »).
   AUCUN texte sous un horaire (décision utilisateur du même jour) : ni la raison, ni
@@ -3426,7 +3428,7 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   accessible ; AUCUNE légende (refusée : « de la place pour rien »). Absences sur deux
   colonnes. Le POSTE est un choix qui ne ferme PAS le menu (`posteVoulu`,
   `choisirPoste`) : tous les postes de la fiche sont proposés, les horaires montrés
-  sont ceux du poste choisi (les autres passent en gris), et le shift en place change
+  sont ceux du poste choisi, et le shift en place change
   de poste aussitôt si son horaire y est permis (écrit comme une saisie à la main,
   donc validé). Les horaires du tableau Extra
   (`dansExtra`) ne sont montrés qu'aux contrats placés à la main (`placement_manuel`),
