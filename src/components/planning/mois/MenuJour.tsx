@@ -99,6 +99,15 @@ const TITRE_GROUPE =
 const TROIS_COLONNES = 'grid grid-cols-3 gap-x-1'
 const ALERTE = 'text-[11px] leading-tight text-amber-600 dark:text-amber-400'
 
+/** La couleur d'un moment : celle que portent le plus de ses horaires (une
+ * seule pastille, à côté de son nom, demande utilisateur du 2026-12-15). */
+function couleurDuMoment(horaires: ReadonlyArray<Pick<Horaire, 'couleur'>>) {
+  const compte = new Map<string, number>()
+  for (const h of horaires)
+    compte.set(h.couleur, (compte.get(h.couleur) ?? 0) + 1)
+  return [...compte].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+}
+
 export function MenuJour({
   ouverture,
   titre,
@@ -316,7 +325,6 @@ export function MenuJour({
           if (!actuel) onHoraire(h, poste.id)
         })}
       >
-        <PastilleHoraire couleur={h.couleur} />
         {heures(h, alerte)}
       </button>
     )
@@ -383,9 +391,6 @@ export function MenuJour({
       className={cn(CASE, 'items-center text-muted-foreground')}
       onClick={choisir(() => onHoraire(c.horaire, posteChoisi ?? c.poste.id))}
     >
-      <span className="flex shrink-0 opacity-50">
-        <PastilleHoraire couleur={c.horaire.couleur} />
-      </span>
       {heures(c.horaire, c.alerte)}
     </button>
   )
@@ -445,7 +450,7 @@ export function MenuJour({
         role="menu"
         aria-label={titre}
         style={pos}
-        className="fixed z-50 max-h-[85dvh] w-[22.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        className="fixed z-50 max-h-[85dvh] w-[20rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       >
         <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
           {titre}
@@ -547,7 +552,7 @@ export function MenuJour({
           <div role="group" aria-label="Journée étoile">
             <div className="-mx-1 my-1 h-px bg-border" />
             <div className={TITRE_GROUPE}>Journée étoile</div>
-            <div className={TROIS_COLONNES}>
+            <div className="grid grid-cols-2 gap-x-1">
               {etoile.versions.map((c) => boutonEtoile(c, false))}
               {etoile.normales.map((c) => boutonEtoile(c, true))}
             </div>
@@ -569,7 +574,10 @@ export function MenuJour({
         ).map((g) => (
           <div key={g.libelle} role="group" aria-label={g.libelle}>
             <div className="-mx-1 my-1 h-px bg-border" />
-            <div className={TITRE_GROUPE}>{g.libelle}</div>
+            <div className={cn(TITRE_GROUPE, 'flex items-center gap-1.5')}>
+              <PastilleHoraire couleur={couleurDuMoment(g.horaires)} />
+              {g.libelle}
+            </div>
             <div className={TROIS_COLONNES}>
               {g.horaires
                 .filter((h) => parId.has(h.id))

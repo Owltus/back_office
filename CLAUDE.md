@@ -3417,7 +3417,9 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   un MOMENT SOUS L'AUTRE (Matin, Middle, Soir, Nuit : ceux de l'établissement, combien
   qu'il y en ait ; « une colonne par moment », essayée, ne tient plus si on en ajoute),
   chacun sur trois colonnes : ses horaires habituels puis, en gris, ceux hors de ses
-  horaires habituels (l'ancien groupe « Autres shifts », retiré).
+  horaires habituels (l'ancien groupe « Autres shifts », retiré). UNE pastille de
+  couleur par moment, à côté de son nom (`couleurDuMoment` : la couleur la plus portée
+  par ses horaires), plus aucune devant chaque horaire (« 75 fois la même »).
   AUCUN texte sous un horaire (décision utilisateur du même jour) : ni la raison, ni
   le poste où il passerait ; les heures sont en ORANGE quand l'horaire enfreint une
   règle (repos de 11 h…), raison et changement de poste au survol et dans le nom
