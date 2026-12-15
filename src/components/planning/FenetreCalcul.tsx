@@ -24,14 +24,21 @@ import { momentsDuTableau } from '#/lib/planning/moment.ts'
  * 10 minutes), une ligne dit que le calcul continue.
  *
  * SOBRE (demande utilisateur du 2026-11-03) : plus de titre « Compléter le
- * mois », ni « Semaine 2 sur 5 » avec la date, ni compteur « Cette
- * semaine », ni « 1 min au plus », ni phrase sur les propositions. Il reste
- * le dessin, la barre et le bouton d'arrêt.
+ * mois », ni date, ni « 1 min au plus », ni phrase sur les propositions. Il
+ * reste le dessin, la barre, le bouton d'arrêt et, depuis le 2026-12-15
+ * (décision utilisateur), une ligne « Semaine 2 sur 5 · 1:20 » : la semaine
+ * en cours et son temps écoulé.
  */
 
 /** Durée habituelle du calcul d'une semaine, en secondes (la limite réelle,
  * `LIMITE_CALCUL_SECONDES` de semaine.ts, n'est qu'un garde-fou). */
 export const DUREE_HABITUELLE = 60
+
+/** « 1:20 » : minutes et secondes écoulées. */
+export function duree(secondes: number): string {
+  const s = Math.max(0, Math.floor(secondes))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
 
 const JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 
@@ -154,6 +161,17 @@ export function FenetreCalcul({
                   </div>
                 ))}
               </div>
+
+              {/* Où en est le calcul (décision utilisateur du 2026-12-15 : une
+                  semaine difficile dure plusieurs minutes, on doit voir
+                  qu'elle avance). */}
+              <p
+                data-avancee
+                className="text-center text-sm tabular-nums text-muted-foreground"
+              >
+                {calcul.n > 1 ? `Semaine ${calcul.i} sur ${calcul.n} · ` : ''}
+                {duree(ecoule)}
+              </p>
 
               {long && !arret && (
                 <p

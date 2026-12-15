@@ -27,15 +27,15 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
-  it('montre les semaines faites, sans texte de date ni de temps', () => {
+  it('montre les semaines faites, sans date ni consigne', () => {
     render(
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
     const fenetre = screen.getByRole('alertdialog', {
       name: 'Compléter le mois',
     })
-    // Refusé (2026-11-03) : ni semaine, ni date, ni temps, ni consigne.
-    for (const mot of ['Semaine', 'novembre', 'min au plus', 'proposition'])
+    // Refusé (2026-11-03) : ni date, ni durée promise, ni consigne.
+    for (const mot of ['novembre', 'min au plus', 'proposition'])
       expect(fenetre.textContent).not.toContain(mot)
     const barre = screen.getByRole('progressbar')
     expect(barre.getAttribute('aria-valuenow')).toBe('1')
@@ -70,6 +70,28 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       />,
     )
     expect(rempli()).toBe('0%')
+  })
+
+  it('dit la semaine en cours et son temps écoulé (2026-12-15)', () => {
+    const { rerender } = render(
+      <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
+    )
+    const ligne = () => document.querySelector('[data-avancee]')?.textContent
+    expect(ligne()).toBe('Semaine 2 sur 5 · 0:00')
+    act(() => {
+      t = 80_000
+      vi.advanceTimersByTime(500)
+    })
+    expect(ligne()).toBe('Semaine 2 sur 5 · 1:20')
+    // Une seule semaine (vue semaine) : le temps seul.
+    rerender(
+      <FenetreCalcul
+        calcul={{ ...mois, i: 1, n: 1 }}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    expect(ligne()).toBe('0:00')
   })
 
   it('au-delà d’une minute, dit que le calcul continue', () => {
