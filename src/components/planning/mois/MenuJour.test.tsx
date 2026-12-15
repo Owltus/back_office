@@ -99,9 +99,9 @@ describe('MenuJour : code actuel non permis', () => {
     expect(ligne.tagName).not.toBe('BUTTON')
     // La raison n'est pas répétée sur une seconde ligne (hors des autres
     // shifts, qui la disent chacun en alerte, 2026-11-18).
-    // Une fois sur la ligne « actuel », une fois sous les colonnes.
+    // La raison n'est écrite que sur la ligne « actuel ».
     expect(screen.getAllByText(/Repos fixé par sa semaine type/)).toHaveLength(
-      2,
+      1,
     )
     // L'horaire actuel n'est pas proposé une seconde fois.
     expect(
@@ -137,13 +137,15 @@ describe('MenuJour : code actuel non permis', () => {
       .getAllByRole('menuitem')
       .filter((e) => e.hasAttribute('data-inhabituel'))
     expect(lignes.length).toBeGreaterThan(0)
-    // La même raison sur toutes : écrite une fois sous les colonnes, et
-    // gardée dans le nom de chaque ligne.
-    expect(
-      screen.getByText(/En gris : hors de ses horaires habituels/).textContent,
-    ).toContain('Repos fixé par sa semaine type')
+    // Aucun texte sous l'horaire ni légende : les heures en orange, la
+    // raison au survol et dans le nom de chaque ligne.
+    expect(screen.queryByText(/En gris/)).toBeNull()
     for (const l of lignes) {
       expect(l.textContent).not.toContain('Repos fixé')
+      expect(l.querySelector('[data-alerte]')).not.toBeNull()
+      expect(l.getAttribute('title')).toContain(
+        'Repos fixé par sa semaine type',
+      )
       expect(l.getAttribute('aria-label')).toContain(
         'Repos fixé par sa semaine type',
       )
@@ -346,7 +348,8 @@ describe('MenuJour : repos et absences posés d’un clic', () => {
     const groupes = screen
       .getAllByRole('group')
       .map((g) => g.getAttribute('aria-label'))
-    expect(groupes[0]).toBe('Repos')
+    // Le choix du poste d'abord (2026-12-15), puis le repos.
+    expect(groupes.filter((g) => g !== 'Poste du shift')[0]).toBe('Repos')
     expect(groupes.at(-1)).toBe('Absences')
     expect(
       screen
@@ -545,6 +548,47 @@ describe('MenuJour en colonnes (demande utilisateur du 2026-12-15)', () => {
       expect.objectContaining({ id: 1 }),
       3,
     )
+    // Le menu reste ouvert, sur le poste choisi.
+    expect(autre.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('menu')).toBeTruthy()
+  })
+
+  it('les horaires montrés sont ceux du poste choisi', () => {
+    // Le poste 3 ne permet que l'horaire 1 ; le poste 2 les permet tous.
+    const ref: Referentiel = {
+      ...referentiel,
+      postes: referentiel.postes.map((p) =>
+        p.id === 3 ? { ...p, horaires_autorises: [1] } : p,
+      ),
+      salaries: referentiel.salaries.map((s) =>
+        s.id === 3
+          ? {
+              ...s,
+              competences: [
+                { poste_id: 2, niveau: 'titulaire' },
+                { poste_id: 3, niveau: 'titulaire' },
+              ],
+            }
+          : s,
+      ),
+    }
+    rendre(ref)
+    const habituels = () =>
+      screen
+        .getAllByRole('menuitem')
+        .filter(
+          (e) =>
+            e.getAttribute('aria-label')?.startsWith('15:00–23:45') &&
+            !e.hasAttribute('data-inhabituel'),
+        )
+    expect(habituels()).toHaveLength(1)
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Poste du shift' }))
+        .getAllByRole('menuitemradio')
+        .find((c) => c.getAttribute('aria-checked') === 'false')!,
+    )
+    // Sur le poste 3, 15:00–23:45 n'est plus un horaire habituel.
+    expect(habituels()).toHaveLength(0)
   })
 
   it('un seul poste possible : pas de choix de poste', () => {

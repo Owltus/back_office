@@ -183,15 +183,37 @@ export function MenuJour({
   // le poste déduit : celui de la place s'il le permet, sinon le meilleur
   // niveau de la fiche, à niveau égal celui du shift (`posteDeduit`).
   const placePoste = shift ? undefined : ouverture.posteId
-  const u = ecrire
+  const r = ecrire
+    ? rubriquesDeLaCase({ referentiel, personne, jour, source, shift })
+    : null
+  // LE POSTE CHOISI (demande utilisateur du 2026-12-15) : celui du shift, de
+  // la place, sinon le premier de la fiche. En changer ne ferme pas le menu :
+  // les horaires montrés sont ceux de ce poste, et le shift en place y passe
+  // aussitôt si son horaire y est permis.
+  const [posteVoulu, setPosteVoulu] = useState(shift?.poste_id ?? placePoste)
+  const postesPossibles = (r?.rubriques ?? []).map((x) => x.poste)
+  const posteChoisi = postesPossibles.some((p) => p.id === posteVoulu)
+    ? posteVoulu
+    : postesPossibles.at(0)?.id
+  const u = r
     ? codesUniques(
-        rubriquesDeLaCase({ referentiel, personne, jour, source, shift }),
+        {
+          ...r,
+          rubriques: r.rubriques.filter((x) => x.poste.id === posteChoisi),
+        },
         personne,
         referentiel.postes,
-        shift?.poste_id,
-        placePoste,
+        posteChoisi,
+        posteChoisi,
       )
     : null
+  const choisirPoste = (id: number) => {
+    setPosteVoulu(id)
+    const h = r?.rubriques
+      .find((x) => x.poste.id === id)
+      ?.lignes.find((l) => l.horaire.id === shift?.type_shift_id)?.horaire
+    if (shift && h && shift.poste_id !== id) onHoraire(h, id)
+  }
   // L'horaire de la place à pourvoir, s'il est permis sur son poste : en tête
   // du menu, pour être posé d'un clic (la vue semaine le choisit d'office).
   // Il n'est pas répété dans la liste.
@@ -235,13 +257,6 @@ export function MenuJour({
   const liste = (u?.codes ?? []).filter(
     (c) => c !== place && !dansEtoile.has(c.horaire.id) && montre(c.horaire),
   )
-  // Le poste du shift : choisi d'un clic quand son horaire est permis sur
-  // plusieurs postes de la personne.
-  const codeDuShift = shift
-    ? u?.codes.find((c) => c.horaire.id === shift.type_shift_id)
-    : undefined
-  const postesDuShift =
-    codeDuShift && codeDuShift.postes.length > 1 ? codeDuShift.postes : []
   const parId = new Map(liste.map((c) => [c.horaire.id, c]))
   // Tous les autres horaires (saisie manuelle, 2026-11-18) : ce qu'ils
   // enfreignent est dit sur la ligne, jamais bloqué.
@@ -354,13 +369,6 @@ export function MenuJour({
         : validation.repos
           ? 'Valider ce repos'
           : 'Valider ce shift'
-  // Une même raison sur tous les autres horaires : dite une fois.
-  const raisonCommune =
-    autres.length > 1 &&
-    autres[0].alerte &&
-    autres.every((c) => c.alerte === autres[0].alerte)
-      ? autres[0].alerte
-      : null
   const autreParId = new Map(autres.map((c) => [c.horaire.id, c]))
 
   /** Un horaire hors de ses horaires habituels : en gris, ce qu'il enfreint
@@ -374,12 +382,12 @@ export function MenuJour({
       aria-label={`${nomLigneCode({ ...c, changePoste: null })}, hors de ses horaires habituels`}
       title={survol(c.horaire, c.alerte, 'hors de ses horaires habituels')}
       className={cn(CASE, 'items-center text-muted-foreground')}
-      onClick={choisir(() => onHoraire(c.horaire, c.poste.id))}
+      onClick={choisir(() => onHoraire(c.horaire, posteChoisi ?? c.poste.id))}
     >
       <span className="flex shrink-0 opacity-50">
         <PastilleHoraire couleur={c.horaire.couleur} />
       </span>
-      {heures(c.horaire, raisonCommune ? null : c.alerte)}
+      {heures(c.horaire, c.alerte)}
     </button>
   )
 
@@ -506,13 +514,13 @@ export function MenuJour({
             Semaine
           </button>
         </div>
-        {shift && codeDuShift && postesDuShift.length > 0 && (
+        {postesPossibles.length > 1 && (
           <div role="group" aria-label="Poste du shift">
             <div className="-mx-1 my-1 h-px bg-border" />
             <div className={TITRE_GROUPE}>Poste</div>
             <div className="flex flex-wrap gap-1 px-1.5 pb-1">
-              {postesDuShift.map((p) => {
-                const actuel = shift.poste_id === p.id
+              {postesPossibles.map((p) => {
+                const actuel = posteChoisi === p.id
                 return (
                   <button
                     key={`p${p.id}`}
@@ -523,9 +531,7 @@ export function MenuJour({
                       'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs outline-none hover:bg-accent focus-visible:bg-accent',
                       actuel && 'border-primary/50 bg-primary/10 font-medium',
                     )}
-                    onClick={choisir(() => {
-                      if (!actuel) onHoraire(codeDuShift.horaire, p.id)
-                    })}
+                    onClick={() => choisirPoste(p.id)}
                   >
                     <span
                       className="size-2 shrink-0 rounded-full"
@@ -591,18 +597,6 @@ export function MenuJour({
                 )
               })}
             </div>
-            {autres.length > 0 && (
-              <div className="px-1.5 pt-1 text-[11px] leading-tight text-muted-foreground">
-                En gris : hors de ses horaires habituels. En orange : à vérifier
-                (la raison au survol).
-                {raisonCommune && (
-                  <span className="text-amber-600 dark:text-amber-400">
-                    {' '}
-                    {raisonCommune}.
-                  </span>
-                )}
-              </div>
-            )}
           </>
         )}
         {ecrire &&

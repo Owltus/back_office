@@ -3411,8 +3411,8 @@ référence des règles (`docs/regles-hcr.md` là-bas).
 - **MENU DU CLIC DROIT EN COLONNES (2026-12-15, demande utilisateur : « 3 colonnes, le
   moins large possible »)**, `mois/MenuJour.tsx` : gestes sur une ligne (Valider, Vider,
   Semaine ; nom complet en `aria-label`), puis **Poste** (groupe « Poste du shift »,
-  boutons des postes de la personne qui permettent l'horaire du shift : un clic change
-  le poste, Supervision ou Réception, sans ouvrir le volet ; révise « le poste n'est
+  boutons des postes de la personne : un clic change le poste, Supervision ou
+  Réception, sans ouvrir le volet ; révise « le poste n'est
   jamais affiché » du 2026-10-30 pour ce seul choix), Journée étoile, Repos, horaires
   une colonne par moment, UNE seule série de colonnes : dans chaque colonne, sous un
   pointillé et en gris, les horaires hors de ses horaires habituels (l'ancien groupe
@@ -3420,7 +3420,12 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   AUCUN texte sous un horaire (décision utilisateur du même jour) : ni la raison, ni
   le poste où il passerait ; les heures sont en ORANGE quand l'horaire enfreint une
   règle (repos de 11 h…), raison et changement de poste au survol et dans le nom
-  accessible ; légende d'une ligne sous les colonnes. Absences sur deux colonnes. Les horaires du tableau Extra
+  accessible ; AUCUNE légende (refusée : « de la place pour rien »). Absences sur deux
+  colonnes. Le POSTE est un choix qui ne ferme PAS le menu (`posteVoulu`,
+  `choisirPoste`) : tous les postes de la fiche sont proposés, les horaires montrés
+  sont ceux du poste choisi (les autres passent en gris), et le shift en place change
+  de poste aussitôt si son horaire y est permis (écrit comme une saisie à la main,
+  donc validé). Les horaires du tableau Extra
   (`dansExtra`) ne sont montrés qu'aux contrats placés à la main (`placement_manuel`),
   sauf celui du shift en place. Ne pas revenir à une seule colonne.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
