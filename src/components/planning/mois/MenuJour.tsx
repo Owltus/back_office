@@ -12,12 +12,11 @@
  *
  * EN COLONNES (demande utilisateur du 2026-12-15 : « 3 colonnes, le moins
  * large possible, bien organisé ») : les gestes sur une ligne, puis le
- * poste du shift quand son horaire est permis sur plusieurs postes de la
- * personne (Supervision ou Réception, d'un clic), puis les horaires, une
- * colonne par moment, les heures seules (la durée au survol) ; dans chaque
- * colonne, sous un pointillé et en gris, les horaires hors de ses horaires
- * habituels (saisie manuelle du 2026-11-18, ex-groupe « Autres shifts » :
- * deux séries de colonnes Matin / Soir ne se comprenaient pas). Les horaires
+ * poste (ceux de la fiche ; en choisir un ne ferme pas le menu et montre
+ * ses horaires), puis les horaires, un moment sous l'autre (ceux de l'établissement, combien qu'il y en ait),
+ * chacun sur trois colonnes, les heures seules (la durée au survol) ; à la
+ * suite et en gris, les horaires hors de ses horaires habituels (saisie
+ * manuelle du 2026-11-18, ex-groupe « Autres shifts »). Les horaires
  * du tableau Extra ne sont montrés qu'aux contrats placés à la main (les
  * extras), sauf celui du shift en place.
  */
@@ -446,7 +445,7 @@ export function MenuJour({
         role="menu"
         aria-label={titre}
         style={pos}
-        className="fixed z-50 max-h-[85dvh] w-[21.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        className="fixed z-50 max-h-[85dvh] w-[22.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       >
         <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
           {titre}
@@ -560,45 +559,27 @@ export function MenuJour({
           </div>
         )}
         {motifs && groupeMotifs('Repos', motifs.repos)}
-        {(liste.length > 0 || autres.length > 0) && (
-          <>
+        {/* Un moment sous l'autre (Matin, Middle, Soir, Nuit… : ceux de
+            l'établissement, combien qu'il y en ait), ses horaires sur trois
+            colonnes : les habituels, puis en gris ceux hors de ses horaires
+            habituels. */}
+        {grouperHoraires(
+          [...liste.map((c) => c.horaire), ...autres.map((c) => c.horaire)],
+          moments,
+        ).map((g) => (
+          <div key={g.libelle} role="group" aria-label={g.libelle}>
             <div className="-mx-1 my-1 h-px bg-border" />
-            <div className={cn(TROIS_COLONNES, 'items-start gap-y-1')}>
-              {grouperHoraires(
-                [
-                  ...liste.map((c) => c.horaire),
-                  ...autres.map((c) => c.horaire),
-                ],
-                moments,
-              ).map((g) => {
-                const habituels = g.horaires.filter((h) => parId.has(h.id))
-                const inhabituels = g.horaires.filter((h) =>
-                  autreParId.has(h.id),
-                )
-                return (
-                  <div key={g.libelle} role="group" aria-label={g.libelle}>
-                    <div className={TITRE_GROUPE}>{g.libelle}</div>
-                    {habituels.map((h) => boutonCode(parId.get(h.id)!))}
-                    {inhabituels.length > 0 && (
-                      <div
-                        role="group"
-                        aria-label={`${g.libelle}, hors de ses horaires habituels`}
-                        className={cn(
-                          habituels.length > 0 &&
-                            'mt-1 border-t border-dashed pt-1',
-                        )}
-                      >
-                        {inhabituels.map((h) =>
-                          boutonAutre(autreParId.get(h.id)!),
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+            <div className={TITRE_GROUPE}>{g.libelle}</div>
+            <div className={TROIS_COLONNES}>
+              {g.horaires
+                .filter((h) => parId.has(h.id))
+                .map((h) => boutonCode(parId.get(h.id)!))}
+              {g.horaires
+                .filter((h) => autreParId.has(h.id))
+                .map((h) => boutonAutre(autreParId.get(h.id)!))}
             </div>
-          </>
-        )}
+          </div>
+        ))}
         {ecrire &&
           onSpecifique &&
           (() => {

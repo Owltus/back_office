@@ -3414,9 +3414,10 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   boutons des postes de la personne : un clic change le poste, Supervision ou
   Réception, sans ouvrir le volet ; révise « le poste n'est
   jamais affiché » du 2026-10-30 pour ce seul choix), Journée étoile, Repos, horaires
-  une colonne par moment, UNE seule série de colonnes : dans chaque colonne, sous un
-  pointillé et en gris, les horaires hors de ses horaires habituels (l'ancien groupe
-  « Autres shifts », retiré : deux colonnes Matin et deux Soir ne se comprenaient pas).
+  un MOMENT SOUS L'AUTRE (Matin, Middle, Soir, Nuit : ceux de l'établissement, combien
+  qu'il y en ait ; « une colonne par moment », essayée, ne tient plus si on en ajoute),
+  chacun sur trois colonnes : ses horaires habituels puis, en gris, ceux hors de ses
+  horaires habituels (l'ancien groupe « Autres shifts », retiré).
   AUCUN texte sous un horaire (décision utilisateur du même jour) : ni la raison, ni
   le poste où il passerait ; les heures sont en ORANGE quand l'horaire enfreint une
   règle (repos de 11 h…), raison et changement de poste au survol et dans le nom
