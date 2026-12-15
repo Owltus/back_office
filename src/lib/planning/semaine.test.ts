@@ -131,7 +131,7 @@ const repartition = (sem: SemaineOut) =>
 const ecartTotal = (sem: SemaineOut) =>
   sem.bilan.reduce((t, b) => t + Math.abs(b.minutes - b.minutes_contrat), 0)
 const aJoursFixesDans = (x: Salarie) =>
-  x.semaine_type.some((e) => e.mode === 'travail' || e.mode === 'repos')
+  x.semaine_type.some((e) => e.mode === 'travail')
 
 // =================================================== test_semaine_type.py
 
@@ -314,6 +314,29 @@ describe('semi-auto (test_semi_auto.py, hôtel réel)', () => {
     ).toEqual([clara.id])
     expect(sem.affectations.some((a) => a.jour >= 1)).toBe(true)
     expect(p.generer('2026-11-02').affectations.length).toBeGreaterThan(0)
+  })
+
+  it('des repos fixes seuls ne posent rien d’avance (2026-12-16)', () => {
+    // Signalement utilisateur : une fiche passée de « Travaille » à « Libre »
+    // en gardant ses deux repos voyait encore ses shifts revenir.
+    const p = reel('2026-10-27')
+    const quelquun = p.referentiel.salaries.find(aJoursFixesDans)!
+    p.referentiel.salaries = p.referentiel.salaries.map((x) =>
+      x.id === quelquun.id
+        ? {
+            ...x,
+            semaine_type: x.semaine_type.map((_, j) =>
+              j >= 5 ? { mode: 'repos' as const } : { mode: 'auto' as const },
+            ),
+          }
+        : x,
+    )
+    const sem = p.fixes('2026-11-02')
+    expect(sem.affectations.some((a) => a.salarie_id === quelquun.id)).toBe(
+      false,
+    )
+    // Les autres personnes à jours « Travaille » sont toujours posées.
+    expect(sem.affectations.length).toBeGreaterThan(0)
   })
 
   it('les horaires fixes sont toujours posés', () => {

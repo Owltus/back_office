@@ -962,6 +962,15 @@ export function joursAbsents(
   return r
 }
 
+/** Sa semaine type a au moins un jour « Travaille » : seul ce réglage fait
+ * poser des shifts d'avance (`aPoserFixes`). Des repos fixes seuls, avec le
+ * reste en « Libre », ne posent rien : la personne attend le calcul comme
+ * les autres (signalement utilisateur du 2026-12-16 : ses shifts revenaient
+ * après un effacement alors que sa fiche n'avait plus que des repos). */
+export function aJoursATravailler(x: Pick<Salarie, 'semaine_type'>): boolean {
+  return x.semaine_type.some((e) => e.mode === 'travail')
+}
+
 /** Personnel à jours fixes : sa semaine type a des jours « Travaille » ou « Repos ». */
 export function aJoursFixes(x: Salarie): boolean {
   return x.semaine_type.some((e) => e.mode === 'travail' || e.mode === 'repos')
@@ -4246,7 +4255,9 @@ export function preparerGeneration(
 }
 
 /** Personnes à jours fixes à poser d'avance (prototype `poser_fixes`) :
- * actives, à jours fixes, sous contrat, et sans aucun shift cette semaine
+ * actives, avec un jour « Travaille » dans leur semaine type
+ * (`aJoursATravailler` ; des repos fixes seuls ne suffisent plus,
+ * 2026-12-16), sous contrat, et sans aucun shift cette semaine
  * OU avec un jour « Travaille » de la fiche resté vide (`joursFixesManquants`).
  * Le second cas (demande utilisateur du 2026-10-31 : « complète les jours
  * manquants à l'ouverture ») reprend une semaine commencée par un ancien
@@ -4266,7 +4277,7 @@ export function aPoserFixes(
       .filter(
         (x) =>
           x.actif &&
-          aJoursFixes(x) &&
+          aJoursATravailler(x) &&
           joursHorsContrat(x, lundi).size < 7 &&
           (!deja.has(x.id) ||
             joursFixesManquants(x, d, aujourdhui, absences, liberes).length >

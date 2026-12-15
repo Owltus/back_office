@@ -3433,6 +3433,13 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   donc validé). Les horaires du tableau Extra
   (`dansExtra`) ne sont montrés qu'aux contrats placés à la main (`placement_manuel`),
   sauf celui du shift en place. Ne pas revenir à une seule colonne.
+- **HORAIRES FIXES : SEULEMENT POUR UN JOUR « TRAVAILLE » (2026-12-16, signalement
+  utilisateur)** : `aPoserFixes` ne retient plus que les personnes dont la semaine type
+  a au moins un jour « Travaille » (`aJoursATravailler`). Avant, deux repos fixes
+  suffisaient (`aJoursFixes`, travail OU repos) : une fiche à repos fixes et jours
+  « Libre » voyait toute sa semaine calculée d'avance, et revenir après chaque
+  effacement. `aJoursFixes` ne sert plus qu'à l'empreinte des fiches. Limite gardée :
+  pour une personne retenue, la pose calcule toute sa semaine, jours « Libre » compris.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
