@@ -9,6 +9,14 @@
  * absence posés d'un clic
  * comme un horaire (repos en tête, absences en bas), et l'ouverture de la
  * semaine pour le reste.
+ *
+ * EN COLONNES (demande utilisateur du 2026-12-15 : « 3 colonnes, le moins
+ * large possible, bien organisé ») : les gestes sur une ligne, puis le
+ * poste du shift quand son horaire est permis sur plusieurs postes de la
+ * personne (Supervision ou Réception, d'un clic), puis les horaires, une
+ * colonne par moment, les heures seules (la durée au survol). Les horaires
+ * du tableau Extra ne sont montrés qu'aux contrats placés à la main (les
+ * extras), sauf celui du shift en place.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -38,13 +46,14 @@ import {
   nomLigneCode,
   ouvertureSpecifique,
   rubriquesDeLaCase,
-  texteChangementPoste,
   texteEtoileDeja,
 } from '#/components/planning/codesCase.ts'
 import type { CodeUnique, SourceCase } from '#/components/planning/codesCase.ts'
 import { PastilleHoraire } from '#/components/planning/PastilleHoraire.tsx'
 import type { OuvertureSpecifique } from '#/components/planning/HoraireSpecifique.tsx'
 import { heureAffichee } from '#/lib/planning/temps.ts'
+import { dansExtra } from '#/lib/planning/cycles.ts'
+import { cn } from '#/lib/utils.ts'
 import type {
   Horaire,
   Motif,
@@ -74,6 +83,18 @@ export interface OuvertureMenu {
 
 const ITEM =
   'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent'
+
+/** Une case des colonnes : un horaire ou un motif, sur une ligne courte. */
+const CASE =
+  'flex w-full min-w-0 items-start gap-1.5 rounded-sm px-1.5 py-1 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent'
+const CASE_ACTUELLE = 'bg-primary/10 font-medium ring-1 ring-primary/40'
+/** Un geste de la première ligne (valider, vider, ouvrir la semaine). */
+const GESTE =
+  'flex min-w-0 items-center gap-1.5 rounded-sm px-1.5 py-1.5 text-left text-sm font-medium outline-none hover:bg-accent focus-visible:bg-accent'
+const TITRE_GROUPE =
+  'px-1.5 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase'
+const TROIS_COLONNES = 'grid grid-cols-3 gap-x-1'
+const ALERTE = 'text-[11px] leading-tight text-amber-600 dark:text-amber-400'
 
 export function MenuJour({
   ouverture,
@@ -200,9 +221,23 @@ export function MenuJour({
   const dejaEtoile = etoile?.versions.length
     ? texteEtoileDeja(etoile.deja)
     : null
+  // Les horaires du tableau Extra : pour les contrats placés à la main (les
+  // extras) seulement, sauf celui du shift en place.
+  const estUnExtra = !!referentiel.modelesContrat?.find(
+    (m) => m.type_contrat === personne.type_contrat,
+  )?.placement_manuel
+  const montre = (h: Horaire) =>
+    estUnExtra || !dansExtra(h) || h.id === shift?.type_shift_id
   const liste = (u?.codes ?? []).filter(
-    (c) => c !== place && !dansEtoile.has(c.horaire.id),
+    (c) => c !== place && !dansEtoile.has(c.horaire.id) && montre(c.horaire),
   )
+  // Le poste du shift : choisi d'un clic quand son horaire est permis sur
+  // plusieurs postes de la personne.
+  const codeDuShift = shift
+    ? u?.codes.find((c) => c.horaire.id === shift.type_shift_id)
+    : undefined
+  const postesDuShift =
+    codeDuShift && codeDuShift.postes.length > 1 ? codeDuShift.postes : []
   const parId = new Map(liste.map((c) => [c.horaire.id, c]))
   // Tous les autres horaires (saisie manuelle, 2026-11-18) : ce qu'ils
   // enfreignent est dit sur la ligne, jamais bloqué.
@@ -219,7 +254,7 @@ export function MenuJour({
           ...dansEtoile,
           ...(shift?.type_shift_id != null ? [shift.type_shift_id] : []),
         ]),
-      })
+      }).filter((c) => montre(c.horaire))
     : []
   const choisir = (action: () => void) => () => {
     onFermer()
@@ -234,32 +269,25 @@ export function MenuJour({
         type="button"
         role="menuitem"
         aria-label={nomLigneCode(c)}
-        className={ITEM}
+        aria-current={actuel || undefined}
+        title={heuresEtDuree(h)}
+        className={cn(CASE, actuel && CASE_ACTUELLE)}
         onClick={choisir(() => {
           if (!actuel) onHoraire(h, poste.id)
         })}
       >
-        <PastilleHoraire couleur={h.couleur} />
-        <span className="grid flex-1">
+        <span className="mt-[5px] flex shrink-0">
+          <PastilleHoraire couleur={h.couleur} />
+        </span>
+        <span className="grid min-w-0 flex-1">
           <span className="text-sm whitespace-nowrap tabular-nums">
-            {heuresEtDuree(h)}
+            {libelleHoraire(h)}
           </span>
-          {alerte && (
-            <span className="text-xs text-amber-600 dark:text-amber-400">
-              {alerte}
-            </span>
-          )}
+          {alerte && <span className={ALERTE}>{alerte}</span>}
           {c.changePoste && (
-            <span className="text-xs text-amber-600 dark:text-amber-400">
-              {texteChangementPoste(c.changePoste)}
-            </span>
+            <span className={ALERTE}>→ {c.changePoste.nom}</span>
           )}
         </span>
-        {actuel ? (
-          <Check className="size-4 shrink-0 text-primary" />
-        ) : (
-          <span className="size-4 shrink-0" />
-        )}
       </button>
     )
   }
@@ -276,37 +304,48 @@ export function MenuJour({
         normale ? 'Journée normale' : 'Journée étoile',
         nomLigneCode(c),
       ].join(', ')}
-      className={ITEM}
+      title={heuresEtDuree(c.horaire)}
+      className={CASE}
       onClick={choisir(() => {
         if (etoile) onHoraire(c.horaire, etoile.posteId)
       })}
     >
       {normale ? (
-        <Undo2 className="size-4 shrink-0 text-muted-foreground" />
+        <Undo2 className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
       ) : (
-        <Star className="size-4 shrink-0 fill-amber-400 text-amber-400" />
+        <Star className="mt-0.5 size-3.5 shrink-0 fill-amber-400 text-amber-400" />
       )}
-      <span className="grid flex-1">
+      <span className="grid min-w-0 flex-1">
         {normale && (
-          <span className="text-sm font-medium">Journée normale</span>
-        )}
-        <span
-          className={
-            normale
-              ? 'text-xs whitespace-nowrap text-muted-foreground tabular-nums'
-              : 'text-sm whitespace-nowrap tabular-nums'
-          }
-        >
-          {heuresEtDuree(c.horaire)}
-        </span>
-        {c.alerte && (
-          <span className="text-xs text-amber-600 dark:text-amber-400">
-            {c.alerte}
+          <span className="text-[11px] leading-tight text-muted-foreground">
+            Journée normale
           </span>
         )}
+        <span className="text-sm whitespace-nowrap tabular-nums">
+          {libelleHoraire(c.horaire)}
+        </span>
+        {c.alerte && <span className={ALERTE}>{c.alerte}</span>}
       </span>
     </button>
   )
+
+  const texteValidation = !validation
+    ? ''
+    : validation.active
+      ? 'Remettre en proposition'
+      : validation.jfr
+        ? 'Valider ce jour férié'
+        : validation.repos
+          ? 'Valider ce repos'
+          : 'Valider ce shift'
+  // Une même raison sur tous les autres horaires : dite une fois.
+  const raisonCommune =
+    autres.length > 1 &&
+    autres[0].alerte &&
+    autres.every((c) => c.alerte === autres[0].alerte)
+      ? autres[0].alerte
+      : null
+  const autreParId = new Map(autres.map((c) => [c.horaire.id, c]))
 
   const motifs =
     ecrire && absences ? motifsDuJour(referentiel.motifs, personne) : null
@@ -318,13 +357,15 @@ export function MenuJour({
         type="button"
         role="menuitem"
         aria-label={`${m.code}, ${m.nom}`}
-        className={ITEM}
+        aria-current={actuel || undefined}
+        title={m.nom}
+        className={cn(CASE, 'items-center', actuel && CASE_ACTUELLE)}
         onClick={choisir(() => {
           if (!actuel) absences?.onPoser(m.id)
         })}
       >
         <span
-          className="min-w-12 shrink-0 rounded px-1.5 py-0.5 text-center text-xs font-semibold"
+          className="min-w-8 shrink-0 rounded px-1 py-0.5 text-center text-[11px] font-semibold"
           style={{ background: m.couleur, color: texteSur(m.couleur) }}
         >
           {m.nature === 'repos' ? (
@@ -333,12 +374,7 @@ export function MenuJour({
             m.code
           )}
         </span>
-        <span className="flex-1 truncate text-sm">{m.nom}</span>
-        {actuel ? (
-          <Check className="size-4 shrink-0 text-primary" />
-        ) : (
-          <span className="size-4 shrink-0" />
-        )}
+        <span className="min-w-0 flex-1 truncate text-xs">{m.nom}</span>
       </button>
     )
   }
@@ -346,10 +382,8 @@ export function MenuJour({
     liste.length > 0 && (
       <div role="group" aria-label={libelle}>
         <div className="-mx-1 my-1 h-px bg-border" />
-        <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          {libelle}
-        </div>
-        {liste.map(boutonMotif)}
+        <div className={TITRE_GROUPE}>{libelle}</div>
+        <div className="grid grid-cols-2 gap-x-1">{liste.map(boutonMotif)}</div>
       </div>
     )
 
@@ -368,7 +402,7 @@ export function MenuJour({
         role="menu"
         aria-label={titre}
         style={pos}
-        className="fixed z-50 max-h-[80dvh] w-60 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        className="fixed z-50 max-h-[85dvh] w-[21.5rem] max-w-[calc(100vw-1rem)] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       >
         <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
           {titre}
@@ -393,51 +427,89 @@ export function MenuJour({
             <div className="-mx-1 my-1 h-px bg-border" />
           </div>
         )}
-        {ecrire && onVider && (
-          <button
-            type="button"
-            role="menuitem"
-            className={ITEM}
-            onClick={choisir(onVider)}
-          >
-            <Eraser className="size-4" />
-            <span className="flex-1 font-medium">Vider la case</span>
-          </button>
-        )}
-        {ecrire && validation && (
-          <>
-            <div className="-mx-1 my-1 h-px bg-border" />
+        <div className={TROIS_COLONNES}>
+          {ecrire && validation && (
             <button
               type="button"
               role="menuitem"
-              className={ITEM}
+              aria-label={texteValidation}
+              title={texteValidation}
+              className={GESTE}
               onClick={choisir(validation.onBasculer)}
             >
               {validation.active ? (
-                <Undo2 className="size-4" />
+                <Undo2 className="size-4 shrink-0" />
               ) : (
-                <BadgeCheck className="size-4 text-emerald-500" />
+                <BadgeCheck className="size-4 shrink-0 text-emerald-500" />
               )}
-              <span className="flex-1 font-medium">
-                {validation.active
-                  ? 'Remettre en proposition'
-                  : validation.jfr
-                    ? 'Valider ce jour férié'
-                    : validation.repos
-                      ? 'Valider ce repos'
-                      : 'Valider ce shift'}
-              </span>
+              {validation.active ? 'Proposition' : 'Valider'}
             </button>
-          </>
+          )}
+          {ecrire && onVider && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-label="Vider la case"
+              title="Vider la case"
+              className={GESTE}
+              onClick={choisir(onVider)}
+            >
+              <Eraser className="size-4 shrink-0" />
+              Vider
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            aria-label="Ouvrir la semaine"
+            title="Ouvrir la semaine"
+            className={GESTE}
+            onClick={choisir(onSemaine)}
+          >
+            <CalendarRange className="size-4 shrink-0" />
+            Semaine
+          </button>
+        </div>
+        {shift && codeDuShift && postesDuShift.length > 0 && (
+          <div role="group" aria-label="Poste du shift">
+            <div className="-mx-1 my-1 h-px bg-border" />
+            <div className={TITRE_GROUPE}>Poste</div>
+            <div className="flex flex-wrap gap-1 px-1.5 pb-1">
+              {postesDuShift.map((p) => {
+                const actuel = shift.poste_id === p.id
+                return (
+                  <button
+                    key={`p${p.id}`}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={actuel}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs outline-none hover:bg-accent focus-visible:bg-accent',
+                      actuel && 'border-primary/50 bg-primary/10 font-medium',
+                    )}
+                    onClick={choisir(() => {
+                      if (!actuel) onHoraire(codeDuShift.horaire, p.id)
+                    })}
+                  >
+                    <span
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: p.couleur }}
+                    />
+                    {p.nom}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
         )}
         {etoile && (
           <div role="group" aria-label="Journée étoile">
             <div className="-mx-1 my-1 h-px bg-border" />
-            <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Journée étoile
+            <div className={TITRE_GROUPE}>Journée étoile</div>
+            <div className={TROIS_COLONNES}>
+              {etoile.versions.map((c) => boutonEtoile(c, false))}
+              {etoile.normales.map((c) => boutonEtoile(c, true))}
             </div>
-            {etoile.versions.map((c) => boutonEtoile(c, false))}
-            {etoile.normales.map((c) => boutonEtoile(c, true))}
             {dejaEtoile && (
               <div className="px-2 py-1 text-xs text-muted-foreground">
                 {dejaEtoile}
@@ -445,58 +517,68 @@ export function MenuJour({
             )}
           </div>
         )}
-        {ecrire && <div className="-mx-1 my-1 h-px bg-border" />}
-        <button
-          type="button"
-          role="menuitem"
-          className={ITEM}
-          onClick={choisir(onSemaine)}
-        >
-          <CalendarRange className="size-4" />
-          <span className="flex-1 font-medium">Ouvrir la semaine</span>
-        </button>
         {motifs && groupeMotifs('Repos', motifs.repos)}
-        {grouperHoraires(
-          liste.map((c) => c.horaire),
-          moments,
-        ).map((g) => (
-          <div key={g.libelle} role="group" aria-label={g.libelle}>
+        {liste.length > 0 && (
+          <>
             <div className="-mx-1 my-1 h-px bg-border" />
-            <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              {g.libelle}
+            <div className={cn(TROIS_COLONNES, 'items-start gap-y-1')}>
+              {grouperHoraires(
+                liste.map((c) => c.horaire),
+                moments,
+              ).map((g) => (
+                <div key={g.libelle} role="group" aria-label={g.libelle}>
+                  <div className={TITRE_GROUPE}>{g.libelle}</div>
+                  {g.horaires.map((h) => boutonCode(parId.get(h.id)!))}
+                </div>
+              ))}
             </div>
-            {g.horaires.map((h) => boutonCode(parId.get(h.id)!))}
-          </div>
-        ))}
+          </>
+        )}
         {autres.length > 0 && (
           <div role="group" aria-label="Autres shifts">
             <div className="-mx-1 my-1 h-px bg-border" />
-            <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-              Autres shifts
+            <div className={TITRE_GROUPE}>Autres shifts</div>
+            {raisonCommune && (
+              <div className={cn(ALERTE, 'px-1.5 pb-1')}>{raisonCommune}</div>
+            )}
+            <div className={cn(TROIS_COLONNES, 'items-start gap-y-1')}>
+              {grouperHoraires(
+                autres.map((c) => c.horaire),
+                moments,
+              ).map((g) => (
+                <div key={g.libelle}>
+                  <div className={cn(TITRE_GROUPE, 'font-medium')}>
+                    {g.libelle}
+                  </div>
+                  {g.horaires.map((h) => {
+                    const c = autreParId.get(h.id)!
+                    return (
+                      <button
+                        key={`a${h.id}`}
+                        type="button"
+                        role="menuitem"
+                        aria-label={nomLigneCode({ ...c, changePoste: null })}
+                        title={heuresEtDuree(h)}
+                        className={CASE}
+                        onClick={choisir(() => onHoraire(h, c.poste.id))}
+                      >
+                        <span className="mt-[5px] flex shrink-0">
+                          <PastilleHoraire couleur={h.couleur} />
+                        </span>
+                        <span className="grid min-w-0 flex-1">
+                          <span className="text-sm whitespace-nowrap tabular-nums">
+                            {libelleHoraire(h)}
+                          </span>
+                          {c.alerte && !raisonCommune && (
+                            <span className={ALERTE}>{c.alerte}</span>
+                          )}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
             </div>
-            {autres.map((c) => (
-              <button
-                key={`a${c.horaire.id}`}
-                type="button"
-                role="menuitem"
-                aria-label={nomLigneCode({ ...c, changePoste: null })}
-                className={ITEM}
-                onClick={choisir(() => onHoraire(c.horaire, c.poste.id))}
-              >
-                <PastilleHoraire couleur={c.horaire.couleur} />
-                <span className="grid flex-1">
-                  <span className="text-sm whitespace-nowrap tabular-nums">
-                    {heuresEtDuree(c.horaire)}
-                  </span>
-                  {c.alerte && (
-                    <span className="text-xs text-amber-600 dark:text-amber-400">
-                      {c.alerte}
-                    </span>
-                  )}
-                </span>
-                <span className="size-4 shrink-0" />
-              </button>
-            ))}
           </div>
         )}
         {ecrire &&

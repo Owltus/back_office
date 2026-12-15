@@ -111,7 +111,7 @@ describe('MenuJour : code actuel non permis', () => {
     ).toBeNull()
   })
 
-  it('autres shifts : un repos fixe est dit sur chaque ligne, jamais bloqué', () => {
+  it('autres shifts : un repos fixe est dit, jamais bloqué', () => {
     const { onHoraire } = rendre({
       ...referentiel,
       salaries: referentiel.salaries.map((s) =>
@@ -128,8 +128,16 @@ describe('MenuJour : code actuel non permis', () => {
     const autres = screen.getByRole('group', { name: 'Autres shifts' })
     const lignes = within(autres).getAllByRole('menuitem')
     expect(lignes.length).toBeGreaterThan(0)
+    // La même raison sur toutes les lignes : écrite une fois en tête du
+    // groupe (2026-12-15), et gardée dans le nom de chaque ligne.
+    expect(autres.textContent).toContain('Repos fixé par sa semaine type')
+    expect(
+      autres.textContent.split('Repos fixé par sa semaine type').length,
+    ).toBe(2)
     for (const l of lignes)
-      expect(l.textContent).toContain('Repos fixé par sa semaine type')
+      expect(l.getAttribute('aria-label')).toContain(
+        'Repos fixé par sa semaine type',
+      )
     fireEvent.click(lignes[0])
     expect(onHoraire).toHaveBeenCalledTimes(1)
   })
@@ -273,9 +281,11 @@ describe('MenuJour : un horaire se lit par ses heures (2026-10-31)', () => {
     // d'« heures écrites en rouge »).
     rendre(referentiel)
     const ligne = screen.getByRole('menuitem', { name: '15:00–23:45, 8h00' })
-    // Aucun badge de code : le texte de la ligne n'est que ses heures.
-    expect(ligne.textContent).toBe('15:00–23:45 · 8h00')
-    expect(within(ligne).getByText('15:00–23:45 · 8h00').style.color).toBe('')
+    // Aucun badge de code : le texte de la ligne n'est que ses heures (la
+    // durée est dans le nom accessible et au survol, 2026-12-15).
+    expect(ligne.textContent).toBe('15:00–23:45')
+    expect(ligne.getAttribute('title')).toBe('15:00–23:45 · 8h00')
+    expect(within(ligne).getByText('15:00–23:45').style.color).toBe('')
   })
 })
 
@@ -448,5 +458,94 @@ describe('MenuJour : journée étoile (2026-11-02)', () => {
     cleanup()
     rendre(referentiel, { posteId: 2 })
     expect(screen.queryByRole('group', { name: 'Journée étoile' })).toBeNull()
+  })
+})
+
+describe('MenuJour en colonnes (demande utilisateur du 2026-12-15)', () => {
+  const court = {
+    ...referentiel.horaires[0],
+    id: 999,
+    nom: 'Court',
+    debut: '17:00',
+    fin: '21:00',
+    pause: 0,
+    extra: false,
+    moment_force: false,
+  }
+  const avecCourt: Referentiel = {
+    ...referentiel,
+    horaires: [...referentiel.horaires, court],
+  }
+  const lignes = () =>
+    screen
+      .getAllByRole('menuitem')
+      .map((e) => e.getAttribute('aria-label') ?? '')
+
+  it('un horaire du tableau Extra n’est pas montré à un salarié', () => {
+    rendre(avecCourt)
+    expect(lignes().some((l) => l.startsWith('17:00–21:00'))).toBe(false)
+    // Les autres horaires restent.
+    expect(lignes().some((l) => l.startsWith('15:00–23:45'))).toBe(true)
+  })
+
+  it('il l’est à un contrat placé à la main (un extra)', () => {
+    const type = avecCourt.salaries.find((s) => s.id === 3)!.type_contrat
+    rendre({
+      ...avecCourt,
+      modelesContrat: [
+        {
+          ...(referentiel.modelesContrat ?? [])[0],
+          type_contrat: type,
+          journees_imposees: false,
+          journee_etoile: false,
+          placement_manuel: true,
+          contrat_indicatif: true,
+          ferie_rattrape: false,
+          feries_jour_meme: false,
+        },
+      ],
+    })
+    expect(lignes().some((l) => l.startsWith('17:00–21:00'))).toBe(true)
+  })
+
+  it('le poste du shift se change d’un clic quand l’horaire est permis ailleurs', () => {
+    const ref: Referentiel = {
+      ...referentiel,
+      salaries: referentiel.salaries.map((s) =>
+        s.id === 3
+          ? {
+              ...s,
+              competences: [
+                { poste_id: 2, niveau: 'titulaire' },
+                { poste_id: 3, niveau: 'titulaire' },
+              ],
+            }
+          : s,
+      ),
+    }
+    const { onHoraire } = rendre(ref)
+    const groupe = screen.getByRole('group', { name: 'Poste du shift' })
+    const choix = within(groupe).getAllByRole('menuitemradio')
+    expect(choix.length).toBe(2)
+    const actuel = choix.find((c) => c.getAttribute('aria-checked') === 'true')!
+    const autre = choix.find((c) => c.getAttribute('aria-checked') === 'false')!
+    expect(actuel.textContent).toBe(ref.postes.find((p) => p.id === 2)!.nom)
+    fireEvent.click(autre)
+    expect(onHoraire).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1 }),
+      3,
+    )
+  })
+
+  it('un seul poste possible : pas de choix de poste', () => {
+    rendre({
+      ...referentiel,
+      salaries: referentiel.salaries.map((s) =>
+        s.id === 3
+          ? { ...s, competences: [{ poste_id: 2, niveau: 'titulaire' }] }
+          : s,
+      ),
+    })
+    expect(screen.queryByRole('group', { name: 'Poste du shift' })).toBeNull()
   })
 })
