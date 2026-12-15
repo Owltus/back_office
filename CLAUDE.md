@@ -3408,6 +3408,17 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   « sobre » du 2026-11-03). Mesuré le même jour sur la copie de la prod : la semaine
   du 04/01/2027 se calcule en ~110 s (six résolutions de 15 à 35 s, une par niveau),
   celle du 11/01 en ~40 s ; accélérer le moteur n'a PAS été demandé.
+- **MENU DU CLIC DROIT EN COLONNES (2026-12-15, demande utilisateur : « 3 colonnes, le
+  moins large possible »)**, `mois/MenuJour.tsx` : gestes sur une ligne (Valider, Vider,
+  Semaine ; nom complet en `aria-label`), puis **Poste** (groupe « Poste du shift »,
+  boutons des postes de la personne qui permettent l'horaire du shift : un clic change
+  le poste, Supervision ou Réception, sans ouvrir le volet ; révise « le poste n'est
+  jamais affiché » du 2026-10-30 pour ce seul choix), Journée étoile, Repos, horaires
+  une colonne par moment (heures seules, durée au survol ; un changement de poste se
+  lit « → Supervision réception »), Autres shifts rangés pareil (une raison commune
+  écrite une fois en tête), absences sur deux colonnes. Les horaires du tableau Extra
+  (`dansExtra`) ne sont montrés qu'aux contrats placés à la main (`placement_manuel`),
+  sauf celui du shift en place. Ne pas revenir à une seule colonne.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
