@@ -587,8 +587,11 @@ export async function fetchPdjPrixParJour(
   fallback: Map<string, number>,
 ): Promise<Record<string, Record<string, number>>> {
   if (dates.length === 0) return {}
+  // Chaque date une seule fois : l'appelant passe une ligne par jour ET par
+  // code, et la base calculait le prix autant de fois (délai dépassé en
+  // production le 2026-12-15).
   const { data, error } = await supabase.rpc('pdj_prix_par_jour', {
-    p_dates: dates,
+    p_dates: [...new Set(dates)],
     p_fallback: Object.fromEntries(fallback),
   })
   if (error) throw error
