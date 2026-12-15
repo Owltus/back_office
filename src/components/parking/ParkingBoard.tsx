@@ -100,6 +100,8 @@ import {
   clampSpanToEditable,
 } from '#/lib/parking/editability.ts'
 import { useParkingHistory } from '#/components/parking/useParkingHistory.ts'
+import { useAttention } from '#/components/parking/useAttention.ts'
+import { VEILLE_RELECTURE_MS } from '#/lib/parking/attention.ts'
 import { useUndoRedoShortcut } from '#/components/shared/useUndoRedoShortcut.ts'
 import { restoreDeleted, restorePatch } from '#/lib/parking/history.ts'
 import type { ReservationPatch } from '#/lib/parking/history.ts'
@@ -440,6 +442,9 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
   // vrai refetch renvoie des objets neufs → toutes les lignes sont fusionnées,
   // comme avant.
   const lastFusedRef = useRef<Map<string, DbReservation>>(new Map())
+  // Page utilisée (onglet affiché + geste récent) ? Sinon : veille, sans canal.
+  const attentif = useAttention()
+  const sortDeVeilleRef = useRef(false)
   useEffect(() => {
     if (!rows || !startDate) return
     const previous = lastFusedRef.current
@@ -479,6 +484,13 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
   // disjoncteur backend est ouvert : relancer une lecture complète sur une base
   // qui ne répond pas ne ferait qu'aggraver la panne (le retour d'onglet
   // suivant, ou la reconnexion du canal, retentera).
+  //
+  // VEILLE (2026-12-15) : le canal n'existe que tant que la page est UTILISÉE
+  // (`attentif`). Un abonné postgres_changes fait sonder la base en continu,
+  // même devant un écran que personne ne touche. En veille : plus de canal, et
+  // si l'onglet reste affiché (écran d'affichage), une relecture complète toutes
+  // les `VEILLE_RELECTURE_MS`. Au premier geste, le canal revient et un
+  // rattrapage comble l'intervalle.
   useEffect(() => {
     if (!startDate) return
 
@@ -532,6 +544,43 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
       )
     }
 
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') requestResync()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', requestResync)
+    window.addEventListener('online', requestResync)
+    const retirerEcouteurs = () => {
+      if (resyncTimer) clearTimeout(resyncTimer)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', requestResync)
+      window.removeEventListener('online', requestResync)
+    }
+
+    if (!attentif) {
+      sortDeVeilleRef.current = true
+      // Personne en vol par définition (aucun geste depuis plusieurs minutes) :
+      // le remplacement complet ne peut écraser aucune modification optimiste,
+      // et lui seul fait disparaître une réservation supprimée ailleurs.
+      const veille = window.setInterval(() => {
+        if (document.visibilityState === 'hidden') return
+        if (backendHealth.shouldSkip()) return
+        hardResyncRef.current = true
+        void refetchReservations()
+      }, VEILLE_RELECTURE_MS)
+      return () => {
+        window.clearInterval(veille)
+        retirerEcouteurs()
+      }
+    }
+
+    // Sortie de veille : ce qui a changé depuis la dernière relecture périodique
+    // n'est pas passé par le canal, on le rattrape.
+    if (sortDeVeilleRef.current) {
+      sortDeVeilleRef.current = false
+      requestResync()
+    }
+
     let dropped = false
 
     const channel = supabase
@@ -573,21 +622,11 @@ export function ParkingBoard({ initialDate }: { initialDate?: string }) {
         }
       })
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') requestResync()
-    }
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('focus', requestResync)
-    window.addEventListener('online', requestResync)
-
     return () => {
-      if (resyncTimer) clearTimeout(resyncTimer)
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('focus', requestResync)
-      window.removeEventListener('online', requestResync)
+      retirerEcouteurs()
       void supabase.removeChannel(channel)
     }
-  }, [startDate, refetchReservations, queryClient])
+  }, [startDate, refetchReservations, queryClient, attentif])
 
   // Mesure de la largeur (→ nombre de jours). Recalculée au redimensionnement
   // du conteneur (RO) et de la fenêtre (rotation, clavier virtuel).

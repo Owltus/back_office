@@ -315,6 +315,13 @@ Le temps de chargement perçu vient surtout de l'auth cliente + du mode SPA. Rè
     `staleTime: 0` → stale-while-revalidate au retour). Le canal continue de
     patcher l'état LOCAL ligne à ligne : dériver l'affichage du cache effacerait
     les mises à jour optimistes encore en vol (drag, copie).
+    **Veille (2026-12-15)** : le canal n'existe que tant que la page est
+    UTILISÉE (`useAttention` : onglet affiché + geste depuis moins de 5 min).
+    Sinon, plus de canal (donc plus de sondage `realtime.list_changes`) et,
+    onglet affiché, une relecture complète toutes les 30 s ; onglet caché :
+    rien ; au premier geste, canal rétabli + rattrapage. Durées dans
+    `lib/parking/attention.ts`. Optimisation de charge, PAS un remède aux
+    gels de l'instance (le sondage pèse ~1 % du processeur).
 - **Lazy-load des grosses libs client-only** : `html2canvas` (et tout poids lourd
   non nécessaire au premier rendu) est chargé par `import()` DYNAMIQUE au moment de
   l'usage, jamais en import statique de haut de module (voir `lib/repjour/email.ts`).
