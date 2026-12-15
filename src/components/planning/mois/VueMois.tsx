@@ -30,13 +30,20 @@ import {
 } from '#/components/planning/PretAGenerer.tsx'
 import { FicheSalarie } from '#/components/planning/parametres/FicheSalarie.tsx'
 import {
+  MSG_ACTION,
+  MSG_CALCUL,
+  MSG_CHARGEMENT,
+  MSG_ENREGISTREMENT,
+  MSG_FIXES,
   donneesSemaine,
   invaliderApresEcriture,
   useAujourdhui,
   useDroitsPlanning,
   useEcriture,
+  useEcritureGrille,
   useGenerer,
   useOccupation,
+  validationAttendue,
 } from '#/components/planning/hooks/usePlanning.ts'
 import { CalculArrete, arreterCalcul } from '#/lib/planning/solveur.ts'
 import { PageHeader } from '#/components/shared/PageHeader.tsx'
@@ -150,7 +157,6 @@ const MSG_VERROU =
   'Semaine verrouillée : planning réalisé. Le cadenas permet de la rouvrir.'
 const MSG_HORS =
   'Hors de son contrat ce jour-là (arrivée ou fin de contrat) : voir sa fiche.'
-const MSG_CALCUL = 'Calcul en cours : réessayez dans un instant.'
 /** Équité (D15) : sur quoi le moteur partage, dit après le résumé du mois. */
 const PARTAGE_4_SEMAINES =
   'Le planning automatique partage les week-ends, les soirs et les matins tôt sur les 4 dernières semaines.'
@@ -173,12 +179,21 @@ export function VueMois({
   const notifier = useNotifier()
   const droits = useDroitsPlanning()
   const aujourdhui = useAujourdhui()
+  // `occupe` : une action longue sur le mois (calcul, effacer, valider,
+  // cadenas). Les gestes sur une case n'y entrent pas : ils s'enchaînent en
+  // file (`grille`). La pose des horaires fixes a son propre compteur : elle
+  // ne bloque pas les gestes (2026-12-15).
   const { occupe, estOccupe, pendant } = useOccupation()
+  const fixes = useOccupation()
   const ecriture = useEcriture()
   const generer = useGenerer()
   const qc = useQueryClient()
   const m = useMois(mois)
   const { jours, lundis, semaines, referentiel, charge } = m
+  const grille = useEcritureGrille(
+    lundis,
+    planningKeys.mois(lundis[0], lundis.length),
+  )
   // Réglages avant de générer (étape 7 du plan planning-coherence).
   const pretGen = usePretAGenerer(referentiel)
   const confirmGen = useConfirmationGeneration(pretGen)
@@ -248,7 +263,7 @@ export function VueMois({
     verrous,
     ecrire: droits.ecrire,
     aujourdhui,
-    pendant,
+    pendant: fixes.pendant,
     surMessage,
   })
 
@@ -275,11 +290,12 @@ export function VueMois({
     action: () => Promise<unknown>,
     echec: string,
     touche?: { salarieId: number; jour: number },
+    optimiste?: (d: DonneesShifts) => DonneesShifts,
   ) =>
-    pendant(async () => {
-      // Toute écriture de la grille est annulable (Ctrl+Z, 2026-11-18) : les
-      // semaines du mois affiché sont relues avant et après.
-      const r = await ecriture(() => avecHistorique(lundis, action), echec)
+    // Toute écriture de la grille est annulable (Ctrl+Z, 2026-11-18) : les
+    // semaines du mois affiché sont relues avant et après, et cette lecture
+    // d'après met l'écran à jour (rien d'autre n'est relu, 2026-12-15).
+    grille.ecrire(action, echec, { optimiste }).then((r) => {
       if (!r.ok) {
         notifier(r.message ?? echec, 'danger')
         return
@@ -301,9 +317,29 @@ export function VueMois({
       } else if (alertes[0]) notifier(alertes[0].message, 'attention')
     })
 
+  /** Ce qui occupe le mois, dit par son nom (le mot « calcul » est réservé
+   * au calcul). */
+  const occupation = (): string | null =>
+    arret.current ? MSG_CALCUL : estOccupe() ? MSG_ACTION : null
+  /** Un geste sur une case : refusé pendant une action sur le mois ou tant
+   * que rien n'est chargé ; pendant un autre geste, il attend son tour. */
   const pasMaintenant = () => {
-    if (!estOccupe() && charge && droits.pret) return false
-    notifier(MSG_CALCUL, 'attention')
+    const raison = !charge || !droits.pret ? MSG_CHARGEMENT : occupation()
+    if (!raison) return false
+    notifier(raison, 'attention')
+    return true
+  }
+  /** Une action sur tout le mois : elle attend aussi la fin des gestes en
+   * cours et de la pose des horaires fixes (elle relit puis réécrit). */
+  const pasMaintenantMois = () => {
+    if (pasMaintenant()) return true
+    const raison = fixes.estOccupe()
+      ? MSG_FIXES
+      : grille.enCours()
+        ? MSG_ENREGISTREMENT
+        : null
+    if (!raison) return false
+    notifier(raison, 'attention')
     return true
   }
 
@@ -366,7 +402,7 @@ export function VueMois({
     : ''
 
   const completerLeMois = () => {
-    if (pasMaintenant()) return
+    if (pasMaintenantMois()) return
     if (!ouvertes.length) {
       notifier(
         'Aucune semaine à compléter : ce mois est passé, verrouillé ou déjà réalisé.',
@@ -474,7 +510,13 @@ export function VueMois({
   // la grille. L'annulation elle-même ne s'inscrit pas dans l'historique.
   useAnnulerRetablir({
     actif: droits.ecrire && charge,
-    refus: () => (estOccupe() || arret.current ? MSG_CALCUL : null),
+    refus: () =>
+      occupation() ??
+      (fixes.estOccupe()
+        ? MSG_FIXES
+        : grille.enCours()
+          ? MSG_ENREGISTREMENT
+          : null),
     executer: (action, echec) =>
       pendant(async () => {
         const r = await ecriture(action, echec)
@@ -494,7 +536,7 @@ export function VueMois({
     action: (l: string) => Promise<unknown>,
     fait: string,
   ) => {
-    if (pasMaintenant()) return
+    if (pasMaintenantMois()) return
     const visees = [...ouvertes]
     void pendant(async () => {
       if (
@@ -511,7 +553,7 @@ export function VueMois({
     (l) => !!etats.get(l)?.verrouillee === moisVerrouille,
   )
   const basculerMois = () => {
-    if (pasMaintenant()) return
+    if (pasMaintenantMois()) return
     const fermer = !moisVerrouille
     const visees = [...viseesVerrou]
     void pendant(async () => {
@@ -584,6 +626,7 @@ export function VueMois({
     // Valider un jour passé reste permis ; le remettre en proposition, non.
     if (v.valide && jourFige(date, aujourdhui, droits.gerer))
       return notifier(MSG_JOUR_PASSE, 'attention')
+    const epinglee = !v.valide
     void executer(
       lundi,
       () =>
@@ -591,10 +634,16 @@ export function VueMois({
           lundi,
           salarieId,
           jour,
-          !v.valide,
+          epinglee,
           v.deduit && !v.valide ? [{ salarie_id: salarieId, jour }] : [],
         ),
       "La validation n'a pas été changée",
+      undefined,
+      // La case change tout de suite à l'écran ; un repos déduit n'existe
+      // pas encore en base, il attend la relecture.
+      v.deduit
+        ? undefined
+        : validationAttendue(lundi, salarieId, jour, epinglee),
     )
   }
 
@@ -934,9 +983,20 @@ export function VueMois({
       ? 'Lecture seule'
       : !charge
         ? 'Chargement du mois…'
-        : occupe
+        : enCompletion
           ? 'Calcul en cours…'
-          : undefined
+          : occupe
+            ? 'Action en cours…'
+            : fixes.occupe
+              ? 'Horaires fixes en cours de pose…'
+              : undefined
+  // Dit avant et après un effacement (question de l'utilisateur du
+  // 2026-12-15 : « pourquoi leurs plannings reviennent »).
+  const noteFixes = referentiel?.salaries.some(
+    (x) => x.actif && x.semaine_type.some((e) => e.mode === 'travail'),
+  )
+    ? ' Les horaires fixes de la semaine type sont reposés aussitôt, en proposition.'
+    : ''
   const portee = ouvertes.length
     ? `Les actions du mois portent sur ${ouvertes.length > 1 ? 'les semaines' : 'la semaine'} ${listeSemaines(ouvertes, numeroSemaine)}, en entier (jours du mois voisin compris).${nonTouchees ? ' Les semaines passées ou verrouillées ne sont pas touchées.' : ''}`
     : 'Aucune semaine ouverte : ce mois est passé, verrouillé ou déjà réalisé.'
@@ -1015,11 +1075,13 @@ export function VueMois({
         ? 'Gestion seule : verrouiller ou rouvrir des semaines'
         : !charge
           ? 'Chargement du mois…'
-          : occupe
+          : enCompletion
             ? 'Calcul en cours…'
-            : undefined,
+            : occupe
+              ? 'Action en cours…'
+              : undefined,
     onClick: () => {
-      if (!pasMaintenant()) setConfirmation('verrou')
+      if (!pasMaintenantMois()) setConfirmation('verrou')
     },
   }
   const plusieursVerrou = viseesVerrou.length > 1
@@ -1112,7 +1174,7 @@ export function VueMois({
                 : compteurs
             }
             onInfractions={() => setInfractionsOuvertes(true)}
-            occupe={occupe}
+            occupe={occupe || fixes.occupe}
             progression={enCours}
             nbAlertes={nbAlertes}
             onAlertes={() => setAlertesOuvertes(true)}
@@ -1468,14 +1530,14 @@ export function VueMois({
         open={confirmation === 'effacer'}
         onOpenChange={(o) => !o && setConfirmation(null)}
         title="Effacer les propositions du mois ?"
-        description={`${pluriel(touchables.propositions, 'proposition')} seront supprimées. Le validé est gardé. ${portee}`}
+        description={`${pluriel(touchables.propositions, 'proposition')} seront supprimées. Le validé est gardé.${noteFixes} ${portee}`}
         confirmLabel="Effacer"
         destructive
         onConfirm={() =>
           surLeMois(
             'Effacement du mois',
             (l) => vider(l, true),
-            'Propositions du mois effacées',
+            `Propositions du mois effacées.${noteFixes}`,
           )
         }
       />

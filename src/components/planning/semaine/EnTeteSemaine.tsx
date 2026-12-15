@@ -172,7 +172,9 @@ export function EnTeteSemaine({
       : verrou
         ? 'Semaine verrouillée : le cadenas permet de la rouvrir'
         : occupe
-          ? 'Calcul en cours…'
+          ? enGeneration
+            ? 'Calcul en cours…'
+            : 'Action en cours…'
           : null
   const raisonCompleter = !pret
     ? 'Chargement en cours'
@@ -185,14 +187,16 @@ export function EnTeteSemaine({
           : enGeneration
             ? null
             : occupe
-              ? 'Calcul en cours…'
+              ? 'Action en cours…'
               : (blocage ?? null)
   const raisonVerrou = !pret
     ? 'Chargement en cours'
     : !gerer
       ? null
       : occupe
-        ? 'Calcul en cours…'
+        ? enGeneration
+          ? 'Calcul en cours…'
+          : 'Action en cours…'
         : null
   const texteVerrou = verrou
     ? 'Semaine verrouillée (planning réalisé) : cliquer pour la déverrouiller'

@@ -26,6 +26,7 @@ const {
   contenusParCase,
   demandeRestauration,
   difference,
+  fusionnerSemaines,
   HISTORIQUE_MAX,
   peutAnnuler,
   peutRetablir,
@@ -181,5 +182,83 @@ describe('historique du poste', () => {
       n++
     }
     expect(n).toBe(HISTORIQUE_MAX)
+  })
+
+  it('la lecture d’après est rendue à l’écran, même sans lecture d’avant', async () => {
+    const recus: Array<DonneesShifts | null> = []
+    await avecHistorique(
+      [LUNDI],
+      async () => {
+        etat = { affectations: [shift(1, 0)], absences: [] }
+      },
+      (d) => recus.push(d),
+    )
+    expect(recus).toHaveLength(1)
+    expect(recus[0]?.affectations.map((a) => a.id)).toEqual([10])
+
+    // Lecture d'avant impossible : pas d'annulation, l'écran est servi.
+    viderHistorique()
+    vi.mocked(service.fetchShifts).mockRejectedValueOnce(new Error('réseau'))
+    await avecHistorique(
+      [LUNDI],
+      async () => undefined,
+      (d) => recus.push(d),
+    )
+    expect(recus).toHaveLength(2)
+    expect(recus[1]).not.toBeNull()
+    expect(peutAnnuler()).toBe(false)
+  })
+
+  it('lecture d’après impossible : l’écran reçoit null', async () => {
+    const recus: Array<DonneesShifts | null> = []
+    vi.mocked(service.fetchShifts)
+      .mockResolvedValueOnce(structuredClone(etat))
+      .mockRejectedValueOnce(new Error('réseau'))
+    await avecHistorique(
+      [LUNDI],
+      async () => undefined,
+      (d) => recus.push(d),
+    )
+    expect(recus).toEqual([null])
+  })
+})
+
+describe('fusionnerSemaines', () => {
+  const AVANT = '2026-11-30'
+  const APRES = '2026-12-14'
+  const cache: DonneesShifts = {
+    affectations: [
+      shift(1, 0, { id: 1, lundi: AVANT }),
+      shift(1, 0, { id: 2 }),
+      shift(2, 3, { id: 3 }),
+      shift(1, 0, { id: 4, lundi: APRES }),
+    ],
+    absences: [
+      { ...absence(1, '2026-12-06'), id: 1 },
+      { ...absence(1, '2026-12-08'), id: 2 },
+      { ...absence(1, '2026-12-14'), id: 3 },
+    ],
+  }
+
+  it('remplace les semaines relues, garde les autres', () => {
+    const frais: DonneesShifts = {
+      affectations: [shift(1, 0, { id: 2, epinglee: true })],
+      absences: [{ ...absence(3, '2026-12-13'), id: 9 }],
+    }
+    const r = fusionnerSemaines(cache, frais, [LUNDI])
+    // Le shift 3 a disparu de la semaine relue ; les voisines sont intactes.
+    expect(r.affectations.map((a) => [a.id, a.epinglee])).toEqual([
+      [1, false],
+      [2, true],
+      [4, false],
+    ])
+    // Le dimanche d'avant et le lundi d'après restent ; le mardi est parti.
+    expect(r.absences.map((b) => b.id)).toEqual([1, 9, 3])
+  })
+
+  it('sans semaine, rien ne change', () => {
+    expect(
+      fusionnerSemaines(cache, { affectations: [], absences: [] }, []),
+    ).toBe(cache)
   })
 })

@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '#/components/auth/AuthContext.tsx'
+import { avecHistorique, fusionnerSemaines } from '#/lib/planning/annulation.ts'
 import { codeErreur, messageErreur } from '#/lib/planning/erreurs.ts'
 import { fenetreFeries, motifReposDefaut } from '#/lib/planning/feries.ts'
 import { planningKeys } from '#/lib/planning/keys.ts'
@@ -221,6 +222,134 @@ export function useEcriture() {
     },
     [qc],
   )
+}
+
+/** Pourquoi un geste doit attendre : le mot « calcul » est réservé au vrai
+ * calcul (demande utilisateur du 2026-12-15 : un double-clic ne calcule
+ * rien). */
+export const MSG_CALCUL = 'Calcul en cours : réessayez dans un instant.'
+export const MSG_ACTION = 'Action en cours : réessayez dans un instant.'
+export const MSG_FIXES =
+  'Horaires fixes en cours de pose : réessayez dans un instant.'
+export const MSG_ENREGISTREMENT =
+  'Enregistrement en cours : réessayez dans un instant.'
+export const MSG_CHARGEMENT =
+  'Le planning se charge : réessayez dans un instant.'
+
+/** Ce que la case (personne, jour) montrera une fois validée ou remise en
+ * proposition : son shift, ou son repos posé. */
+export function validationAttendue(
+  lundi: string,
+  salarieId: number,
+  jour: number,
+  epinglee: boolean,
+): (d: DonneesShifts) => DonneesShifts {
+  const date = ajouterJours(lundi, jour)
+  return (d) => ({
+    affectations: d.affectations.map((a) =>
+      a.lundi === lundi && a.salarie_id === salarieId && a.jour === jour
+        ? { ...a, epinglee }
+        : a,
+    ),
+    absences: d.absences.map((b) =>
+      b.salarie_id === salarieId && b.jour === date ? { ...b, epinglee } : b,
+    ),
+  })
+}
+
+export interface OptionsEcritureGrille {
+  /** L'écran montre le résultat attendu tout de suite ; la lecture d'après
+   * l'écriture le confirme ou le défait. */
+  optimiste?: (d: DonneesShifts) => DonneesShifts
+  /** L'écriture change aussi les réglages (cadenas) : ils sont relus. */
+  referentiel?: boolean
+}
+
+/**
+ * Écriture d'une case de la grille (2026-12-15, « ce n'est pas fluide ») :
+ *
+ * - les gestes s'enchaînent en FILE au lieu d'être refusés pendant le
+ *   précédent ;
+ * - après l'écriture, seules les semaines `lundis` sont relues (la lecture
+ *   qui sert déjà à Ctrl+Z) et posées dans le cache `cle` : ni les réglages
+ *   ni les 26 semaines d'avant ne sont relus ;
+ * - `optimiste` montre le résultat tout de suite.
+ *
+ * Les autres lectures du planning sont marquées périmées. Si la lecture
+ * d'après manque, ou si le cache était en cours de relecture, il est relu en
+ * entier comme avant.
+ */
+export function useEcritureGrille(
+  lundis: readonly string[],
+  cle: readonly unknown[],
+) {
+  const qc = useQueryClient()
+  const cible = useRef({ lundis, cle })
+  cible.current = { lundis, cle }
+  const file = useRef<Promise<unknown>>(Promise.resolve())
+  const attente = useRef(0)
+  // Résultats attendus des gestes pas encore confirmés : rejoués après la
+  // relecture d'un geste précédent, qui ne les contient pas encore.
+  const attendus = useRef<Array<(d: DonneesShifts) => DonneesShifts>>([])
+  const ecrire = useCallback(
+    (
+      action: () => Promise<unknown>,
+      echec = 'Action impossible',
+      options: OptionsEcritureGrille = {},
+    ): Promise<ResultatEcriture> => {
+      // La cible du geste est celle de l'écran au moment du geste.
+      const { lundis: semaines, cle: cache } = cible.current
+      const empreinte = JSON.stringify(cache)
+      const { optimiste } = options
+      attente.current++
+      if (optimiste) {
+        attendus.current.push(optimiste)
+        qc.setQueryData<DonneesShifts>(cache, (d) => (d ? optimiste(d) : d))
+      }
+      const tour = file.current.then(async (): Promise<ResultatEcriture> => {
+        let pose = false
+        let r: ResultatEcriture = { ok: true }
+        try {
+          await avecHistorique(semaines, action, (frais) => {
+            if (optimiste)
+              attendus.current = attendus.current.filter((f) => f !== optimiste)
+            // Une relecture du cache est en vol : son résultat écraserait
+            // la fusion, il est relu en entier.
+            if (!frais || qc.isFetching({ queryKey: cache, exact: true }))
+              return
+            qc.setQueryData<DonneesShifts>(cache, (d) =>
+              d
+                ? attendus.current.reduce(
+                    (x, f) => f(x),
+                    fusionnerSemaines(d, frais, semaines),
+                  )
+                : d,
+            )
+            pose = true
+          })
+        } catch (err) {
+          r = { ok: false, message: messageErreur(err, echec) }
+        }
+        if (optimiste)
+          attendus.current = attendus.current.filter((f) => f !== optimiste)
+        await qc.invalidateQueries({
+          queryKey: planningKeys.all,
+          predicate: (q) => {
+            if (q.queryKey[1] === 'referentiel') return !!options.referentiel
+            return !(pose && JSON.stringify(q.queryKey) === empreinte)
+          },
+        })
+        return r
+      })
+      const fini = tour.finally(() => {
+        attente.current--
+      })
+      file.current = fini.catch(() => undefined)
+      return fini
+    },
+    [qc],
+  )
+  return { ecrire, enCours: () => attente.current > 0 }
 }
 
 export interface BilanGeneration {

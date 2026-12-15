@@ -31,13 +31,20 @@ import {
 } from '#/components/ui/context-menu.tsx'
 import { FormePlanningSemaine } from '#/components/shared/skeleton/PageShapes.tsx'
 import {
+  MSG_ACTION,
+  MSG_CALCUL,
+  MSG_CHARGEMENT,
+  MSG_ENREGISTREMENT,
+  MSG_FIXES,
   useAujourdhui,
   useDroitsPlanning,
   useEcriture,
+  useEcritureGrille,
   useGenerer,
   useOccupation,
   usePoserFixes,
   useSemaine,
+  validationAttendue,
 } from '#/components/planning/hooks/usePlanning.ts'
 import { CalculArrete, arreterCalcul } from '#/lib/planning/solveur.ts'
 import { FenetreCalcul } from '#/components/planning/FenetreCalcul.tsx'
@@ -132,9 +139,10 @@ import type { ShiftCopie } from '#/components/planning/saisieRapide.ts'
 import { TEXTE_RAISON } from '#/lib/planning/eligibilite.ts'
 import { cn } from '#/lib/utils.ts'
 import { avecHistorique } from '#/lib/planning/annulation.ts'
+import { planningKeys } from '#/lib/planning/keys.ts'
+import type { OptionsEcritureGrille } from '#/components/planning/hooks/usePlanning.ts'
 import { useAnnulerRetablir } from '#/components/planning/hooks/useAnnulerRetablir.ts'
 
-const MSG_OCCUPE = 'Calcul en cours : réessayez dans un instant.'
 const MSG_VERROU =
   'Semaine verrouillée : planning réalisé. Le cadenas permet de la rouvrir.'
 const MSG_HORS_CONTRAT =
@@ -224,7 +232,13 @@ export function VueSemaine({
   const notifier = useNotifier()
   const ecrire = useEcriture()
   const generer = useGenerer()
+  // `occupe` : le calcul de la semaine. Les gestes sur une case s'enchaînent
+  // en file (`grille`) ; la pose des horaires fixes a son compteur et ne les
+  // bloque pas (2026-12-15).
   const { occupe, estOccupe, pendant } = useOccupation()
+  const fixes = useOccupation()
+  const grille = useEcritureGrille([lundi], planningKeys.semaine(lundi))
+  const ecrireGrille = grille.ecrire
   // Réglages avant de générer (étape 7 du plan planning-coherence).
   const pretGen = usePretAGenerer(referentiel)
   const confirmGen = useConfirmationGeneration(pretGen)
@@ -290,7 +304,7 @@ export function VueSemaine({
     droits.ecrire && !!semaine && !verrou,
     aujourdhui,
     notifierDanger,
-    pendant,
+    fixes.pendant,
   )
 
   const affichee = useMemo(
@@ -416,17 +430,38 @@ export function VueSemaine({
       action: () => Promise<unknown>,
       echec: string,
       touche?: CaseJour,
+      options?: OptionsEcritureGrille,
     ) => {
-      // Toute écriture de la grille est annulable (Ctrl+Z, 2026-11-18).
-      const r = await pendant(() =>
-        ecrire(() => avecHistorique([lundi], action), echec),
-      )
+      // Toute écriture de la grille est annulable (Ctrl+Z, 2026-11-18) ; la
+      // lecture d'après met l'écran à jour, rien d'autre n'est relu
+      // (2026-12-15).
+      const r = await ecrireGrille(action, echec, options)
       if (!r.ok) notifier(r.message ?? `${echec}.`, 'danger')
       else if (touche) setAVerifier({ ...touche, n: Date.now() })
       return r
     },
-    [pendant, ecrire, notifier, lundi],
+    [ecrireGrille, notifier],
   )
+
+  /** Ce qui occupe la semaine, dit par son nom (le mot « calcul » est
+   * réservé au calcul). */
+  const occupation = (): string | null =>
+    !pret
+      ? MSG_CHARGEMENT
+      : arret.current
+        ? MSG_CALCUL
+        : estOccupe()
+          ? MSG_ACTION
+          : null
+  /** Pour une action sur toute la semaine : aussi la pose des horaires fixes
+   * et les gestes en cours. */
+  const occupationSemaine = (): string | null =>
+    occupation() ??
+    (fixes.estOccupe()
+      ? MSG_FIXES
+      : grille.enCours()
+        ? MSG_ENREGISTREMENT
+        : null)
 
   // Après une écriture réussie, les données sont déjà relues : les alertes de
   // la case touchée sont celles de la semaine affichée.
@@ -454,7 +489,8 @@ export function VueSemaine({
   const siOuverte = (action: () => void) => {
     if (!droits.ecrire) return
     if (verrou) return notifier(MSG_VERROU, 'attention')
-    if (!pret || estOccupe()) return notifier(MSG_OCCUPE, 'attention')
+    const raison = occupation()
+    if (raison) return notifier(raison, 'attention')
     action()
   }
   /** Un jour passé ne se modifie qu'avec la gestion de la page. */
@@ -470,7 +506,9 @@ export function VueSemaine({
     )
 
   const lancerGeneration = async (options: { tout?: boolean }) => {
-    if (estOccupe() || !pret || verrou || passee) return
+    if (!pret || verrou || passee) return
+    const raison = occupationSemaine()
+    if (raison) return notifier(raison, 'attention')
     const ctrl = new AbortController()
     arret.current = ctrl
     setEnGeneration(options.tout ? 'Tout recalculer' : 'Compléter la semaine')
@@ -514,8 +552,7 @@ export function VueSemaine({
   // la grille. L'annulation elle-même ne s'inscrit pas dans l'historique.
   useAnnulerRetablir({
     actif: droits.ecrire && pret,
-    refus: () =>
-      verrou ? MSG_VERROU : estOccupe() || arret.current ? MSG_OCCUPE : null,
+    refus: () => (verrou ? MSG_VERROU : occupationSemaine()),
     executer: async (action, echec) => {
       const r = await pendant(() => ecrire(action, echec))
       if (!r.ok) notifier(r.message ?? `${echec}.`, 'danger')
@@ -530,11 +567,16 @@ export function VueSemaine({
   }
 
   const basculerVerrou = async () => {
-    if (!droits.gerer || estOccupe() || !pret) return
+    if (!droits.gerer || !pret) return
+    const raison = occupationSemaine()
+    if (raison) return notifier(raison, 'attention')
     const etait = verrou
+    // Le cadenas vit dans les réglages : ils sont relus.
     const r = await executer(
       () => service.verrouiller(lundi, !etait),
       etait ? 'Déverrouillage impossible' : 'Verrouillage impossible',
+      undefined,
+      { referentiel: true },
     )
     // Message de réussite seulement si la base a accepté (anomalie du prototype).
     if (r.ok) {
@@ -593,6 +635,14 @@ export function VueSemaine({
               repos?.deduit && !valide ? [{ salarie_id: salarieId, jour }] : [],
             ),
           'Validation impossible',
+          undefined,
+          // La case change tout de suite ; un repos déduit n'existe pas
+          // encore en base, il attend la relecture.
+          repos?.deduit
+            ? undefined
+            : {
+                optimiste: validationAttendue(lundi, salarieId, jour, !valide),
+              },
         )
       }),
     validerJour: (jour) =>
@@ -654,7 +704,8 @@ export function VueSemaine({
     setEnVol(null)
     if (!vol || !e.over || !affichee || verrou || !pret || !droits.ecrire)
       return
-    if (estOccupe()) return notifier(MSG_OCCUPE, 'attention')
+    const occupee = occupation()
+    if (occupee) return notifier(occupee, 'attention')
     const [, sid, j] = String(e.over.id).split(':')
     const cible = { salarie_id: Number(sid), jour: Number(j) }
     const depart = vol.type === 'statut' ? vol.jour : vol.shift.jour
@@ -768,7 +819,7 @@ export function VueSemaine({
     }
     let refus: string | null = null
     if (verrou) refus = MSG_VERROU
-    else if (!pret || estOccupe()) refus = MSG_OCCUPE
+    else if (occupation()) refus = occupation()
     else if (joursFiges[j]) refus = MSG_JOUR_PASSE
     else if (statutDe(sid, j)?.genre === 'hors') refus = MSG_HORS_CONTRAT
     if (refus) {
@@ -956,7 +1007,7 @@ export function VueSemaine({
     if (!p || !affichee) return e.preventDefault()
     let refus: string | null = null
     if (verrou) refus = MSG_VERROU
-    else if (!pret || estOccupe()) refus = MSG_OCCUPE
+    else if (occupation()) refus = occupation()
     if (refus) {
       e.preventDefault()
       notifier(refus, 'attention')
@@ -1000,7 +1051,7 @@ export function VueSemaine({
   const coller = (o: CaseJour, c: ShiftCopie) => {
     if (!droits.ecrire || !pret) return
     if (verrou) return notifier(MSG_VERROU, 'attention')
-    if (arret.current) return notifier(MSG_OCCUPE, 'attention')
+    if (arret.current) return notifier(MSG_CALCUL, 'attention')
     if (joursFiges[o.jour]) return notifier(MSG_JOUR_PASSE, 'attention')
     const st = statutDe(o.salarie_id, o.jour)
     if (st?.genre === 'hors') return notifier(MSG_HORS_CONTRAT, 'attention')
@@ -1102,7 +1153,7 @@ export function VueSemaine({
         pret={pret}
         ecrire={droits.ecrire}
         gerer={droits.gerer}
-        occupe={occupe}
+        occupe={occupe || fixes.occupe}
         enGeneration={enGeneration !== null}
         passee={passee}
         enCours={enCours}

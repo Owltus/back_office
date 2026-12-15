@@ -110,6 +110,13 @@ vi.mock('#/components/planning/hooks/usePlanning.ts', async (original) => {
       await action()
       return { ok: true }
     },
+    useEcritureGrille: () => ({
+      ecrire: async (action: () => Promise<unknown>) => {
+        await action()
+        return { ok: true }
+      },
+      enCours: () => false,
+    }),
     useGenerer: () => etat.generer,
     usePoserFixes: () => {},
   }

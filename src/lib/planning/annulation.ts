@@ -198,16 +198,46 @@ async function lire(lundis: readonly string[]): Promise<DonneesShifts> {
   return fetchShifts([...lundis], du, au)
 }
 
+/** Les semaines `lundis` d'un cache de shifts remplacées par leur lecture
+ * fraîche (`frais` : ce que rend `lire`, shifts de ces semaines et jours
+ * d'absence du premier lundi au dernier dimanche). Le reste du cache (semaines
+ * d'avant, semaine d'après) ne change pas. Même ordre que la lecture. */
+export function fusionnerSemaines(
+  cache: DonneesShifts,
+  frais: DonneesShifts,
+  lundis: readonly string[],
+): DonneesShifts {
+  if (!lundis.length) return cache
+  const semaines = new Set(lundis)
+  const { du, au } = bornes(lundis)
+  return {
+    affectations: [
+      ...cache.affectations.filter((a) => !semaines.has(a.lundi)),
+      ...frais.affectations,
+    ].sort((a, b) => a.id - b.id),
+    absences: [
+      ...cache.absences.filter((b) => b.jour < du || b.jour > au),
+      ...frais.absences,
+    ].sort((a, b) =>
+      a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : a.id - b.id,
+    ),
+  }
+}
+
 /**
  * Joue une écriture de la grille en la rendant annulable : l'état des
  * semaines `lundis` est lu avant et après. Même si l'action échoue à moitié
  * (« Compléter le mois » arrêté), ce qui a changé est retenu. Une lecture
  * qui échoue ne fait jamais échouer l'action : elle n'est alors simplement
  * pas annulable.
+ *
+ * `surApres` reçoit la lecture d'après (null si elle a échoué) : l'écran s'en
+ * sert pour se mettre à jour sans relire tout le planning (2026-12-15).
  */
 export async function avecHistorique<T>(
   lundis: readonly string[],
   action: () => Promise<T>,
+  surApres?: (apres: DonneesShifts | null) => void,
 ): Promise<T> {
   let avant: DonneesShifts | null = null
   if (lundis.length) {
@@ -220,11 +250,14 @@ export async function avecHistorique<T>(
   try {
     return await action()
   } finally {
-    if (avant) {
+    if (lundis.length && (avant || surApres)) {
       try {
-        retenir(difference(avant, await lire(lundis), lundis))
+        const apres = await lire(lundis)
+        if (avant) retenir(difference(avant, apres, lundis))
+        surApres?.(apres)
       } catch {
         // Lecture impossible : l'action reste faite, sans annulation.
+        surApres?.(null)
       }
     }
   }

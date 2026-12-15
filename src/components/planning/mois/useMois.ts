@@ -17,7 +17,7 @@ import {
   useReferentiel,
 } from '#/components/planning/hooks/usePlanning.ts'
 import { useRelireAuRetour } from '#/components/planning/hooks/auRetour.ts'
-import { messageErreur } from '#/lib/planning/erreurs.ts'
+import { codeErreur, messageErreur } from '#/lib/planning/erreurs.ts'
 import { planningKeys } from '#/lib/planning/keys.ts'
 import { analyser, aPoserFixes } from '#/lib/planning/semaine.ts'
 import type { DonneesSemaine, SemaineOut } from '#/lib/planning/semaine.ts'
@@ -132,14 +132,22 @@ export function usePoserFixesMois(args: {
         .catch(() => undefined)
       try {
         for (const { lundi, seulement } of aFaire) {
-          try {
-            await generer(lundi, {
+          // Un geste fait pendant la pose la fait refuser (PL409, le
+          // planning a changé) : elle est réessayée une fois, `generer`
+          // relisant la base (les gestes ne sont plus bloqués, 2026-12-15).
+          const poser = () =>
+            generer(lundi, {
               seulement,
               sansEffacer: true,
               titulairesSeulement: true,
               aujourdhui,
               referentiel,
               sansInvalider: true,
+            })
+          try {
+            await poser().catch((err: unknown) => {
+              if (codeErreur(err) !== 'PL409') throw err
+              return poser()
             })
           } catch (err) {
             surMessage(messageErreur(err, 'Horaires fixes non posés'))
