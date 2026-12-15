@@ -99,16 +99,17 @@ describe('MenuJour : code actuel non permis', () => {
     expect(ligne.tagName).not.toBe('BUTTON')
     // La raison n'est pas répétée sur une seconde ligne (hors des autres
     // shifts, qui la disent chacun en alerte, 2026-11-18).
-    const autres = screen.getByRole('group', { name: 'Autres shifts' })
-    expect(
-      screen
-        .getAllByText(/Repos fixé par sa semaine type/)
-        .filter((el) => !autres.contains(el)),
-    ).toHaveLength(1)
+    // Une fois sur la ligne « actuel », une fois sous les colonnes.
+    expect(screen.getAllByText(/Repos fixé par sa semaine type/)).toHaveLength(
+      2,
+    )
     // L'horaire actuel n'est pas proposé une seconde fois.
     expect(
-      within(autres).queryByRole('menuitem', { name: /^07:00–15:45/ }),
-    ).toBeNull()
+      screen
+        .getAllByRole('menuitem')
+        .filter((e) => e.hasAttribute('data-inhabituel'))
+        .some((e) => e.getAttribute('aria-label')!.startsWith('07:00–15:45')),
+    ).toBe(false)
   })
 
   it('autres shifts : un repos fixe est dit, jamais bloqué', () => {
@@ -125,19 +126,28 @@ describe('MenuJour : code actuel non permis', () => {
           : s,
       ),
     })
-    const autres = screen.getByRole('group', { name: 'Autres shifts' })
-    const lignes = within(autres).getAllByRole('menuitem')
+    // Dans les colonnes des moments, en gris (2026-12-15 : plus de groupe
+    // « Autres shifts » avec ses propres colonnes Matin et Soir).
+    expect(screen.queryByText('Autres shifts')).toBeNull()
+    const noms = screen
+      .getAllByRole('group')
+      .map((g) => g.getAttribute('aria-label'))
+    expect(new Set(noms).size).toBe(noms.length)
+    const lignes = screen
+      .getAllByRole('menuitem')
+      .filter((e) => e.hasAttribute('data-inhabituel'))
     expect(lignes.length).toBeGreaterThan(0)
-    // La même raison sur toutes les lignes : écrite une fois en tête du
-    // groupe (2026-12-15), et gardée dans le nom de chaque ligne.
-    expect(autres.textContent).toContain('Repos fixé par sa semaine type')
+    // La même raison sur toutes : écrite une fois sous les colonnes, et
+    // gardée dans le nom de chaque ligne.
     expect(
-      autres.textContent.split('Repos fixé par sa semaine type').length,
-    ).toBe(2)
-    for (const l of lignes)
+      screen.getByText(/En gris : hors de ses horaires habituels/).textContent,
+    ).toContain('Repos fixé par sa semaine type')
+    for (const l of lignes) {
+      expect(l.textContent).not.toContain('Repos fixé')
       expect(l.getAttribute('aria-label')).toContain(
         'Repos fixé par sa semaine type',
       )
+    }
     fireEvent.click(lignes[0])
     expect(onHoraire).toHaveBeenCalledTimes(1)
   })

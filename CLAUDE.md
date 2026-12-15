@@ -3414,9 +3414,13 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   boutons des postes de la personne qui permettent l'horaire du shift : un clic change
   le poste, Supervision ou Réception, sans ouvrir le volet ; révise « le poste n'est
   jamais affiché » du 2026-10-30 pour ce seul choix), Journée étoile, Repos, horaires
-  une colonne par moment (heures seules, durée au survol ; un changement de poste se
-  lit « → Supervision réception »), Autres shifts rangés pareil (une raison commune
-  écrite une fois en tête), absences sur deux colonnes. Les horaires du tableau Extra
+  une colonne par moment, UNE seule série de colonnes : dans chaque colonne, sous un
+  pointillé et en gris, les horaires hors de ses horaires habituels (l'ancien groupe
+  « Autres shifts », retiré : deux colonnes Matin et deux Soir ne se comprenaient pas).
+  AUCUN texte sous un horaire (décision utilisateur du même jour) : ni la raison, ni
+  le poste où il passerait ; les heures sont en ORANGE quand l'horaire enfreint une
+  règle (repos de 11 h…), raison et changement de poste au survol et dans le nom
+  accessible ; légende d'une ligne sous les colonnes. Absences sur deux colonnes. Les horaires du tableau Extra
   (`dansExtra`) ne sont montrés qu'aux contrats placés à la main (`placement_manuel`),
   sauf celui du shift en place. Ne pas revenir à une seule colonne.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype

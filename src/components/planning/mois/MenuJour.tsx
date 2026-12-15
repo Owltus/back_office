@@ -14,7 +14,10 @@
  * large possible, bien organisé ») : les gestes sur une ligne, puis le
  * poste du shift quand son horaire est permis sur plusieurs postes de la
  * personne (Supervision ou Réception, d'un clic), puis les horaires, une
- * colonne par moment, les heures seules (la durée au survol). Les horaires
+ * colonne par moment, les heures seules (la durée au survol) ; dans chaque
+ * colonne, sous un pointillé et en gris, les horaires hors de ses horaires
+ * habituels (saisie manuelle du 2026-11-18, ex-groupe « Autres shifts » :
+ * deux séries de colonnes Matin / Soir ne se comprenaient pas). Les horaires
  * du tableau Extra ne sont montrés qu'aux contrats placés à la main (les
  * extras), sauf celui du shift en place.
  */
@@ -46,6 +49,7 @@ import {
   nomLigneCode,
   ouvertureSpecifique,
   rubriquesDeLaCase,
+  texteChangementPoste,
   texteEtoileDeja,
 } from '#/components/planning/codesCase.ts'
 import type { CodeUnique, SourceCase } from '#/components/planning/codesCase.ts'
@@ -260,6 +264,24 @@ export function MenuJour({
     onFermer()
     action()
   }
+  /** Les heures d'un horaire : en orange quand il enfreint quelque chose
+   * (repos de 11 h…), la raison au survol et dans le nom de la ligne
+   * (demande utilisateur du 2026-12-15 : plus de texte sous l'horaire, ni la
+   * raison, ni le poste où il passerait). */
+  const heures = (h: Horaire, alerte: string | null) => (
+    <span
+      data-alerte={alerte ? '' : undefined}
+      className={cn(
+        'min-w-0 flex-1 text-sm whitespace-nowrap tabular-nums',
+        alerte && 'text-amber-600 dark:text-amber-400',
+      )}
+    >
+      {libelleHoraire(h)}
+    </span>
+  )
+  const survol = (h: Horaire, ...notes: Array<string | null | undefined>) =>
+    [heuresEtDuree(h), ...notes.filter(Boolean)].join(' · ')
+
   const boutonCode = (c: CodeUnique) => {
     const { horaire: h, alerte, poste } = c
     const actuel = shift?.type_shift_id === h.id && shift.poste_id === poste.id
@@ -270,24 +292,18 @@ export function MenuJour({
         role="menuitem"
         aria-label={nomLigneCode(c)}
         aria-current={actuel || undefined}
-        title={heuresEtDuree(h)}
-        className={cn(CASE, actuel && CASE_ACTUELLE)}
+        title={survol(
+          h,
+          alerte,
+          c.changePoste && texteChangementPoste(c.changePoste),
+        )}
+        className={cn(CASE, 'items-center', actuel && CASE_ACTUELLE)}
         onClick={choisir(() => {
           if (!actuel) onHoraire(h, poste.id)
         })}
       >
-        <span className="mt-[5px] flex shrink-0">
-          <PastilleHoraire couleur={h.couleur} />
-        </span>
-        <span className="grid min-w-0 flex-1">
-          <span className="text-sm whitespace-nowrap tabular-nums">
-            {libelleHoraire(h)}
-          </span>
-          {alerte && <span className={ALERTE}>{alerte}</span>}
-          {c.changePoste && (
-            <span className={ALERTE}>→ {c.changePoste.nom}</span>
-          )}
-        </span>
+        <PastilleHoraire couleur={h.couleur} />
+        {heures(h, alerte)}
       </button>
     )
   }
@@ -346,6 +362,26 @@ export function MenuJour({
       ? autres[0].alerte
       : null
   const autreParId = new Map(autres.map((c) => [c.horaire.id, c]))
+
+  /** Un horaire hors de ses horaires habituels : en gris, ce qu'il enfreint
+   * dit sur la ligne (ou une fois sous les colonnes si c'est partout pareil). */
+  const boutonAutre = (c: (typeof autres)[number]) => (
+    <button
+      key={`a${c.horaire.id}`}
+      type="button"
+      role="menuitem"
+      data-inhabituel
+      aria-label={`${nomLigneCode({ ...c, changePoste: null })}, hors de ses horaires habituels`}
+      title={survol(c.horaire, c.alerte, 'hors de ses horaires habituels')}
+      className={cn(CASE, 'items-center text-muted-foreground')}
+      onClick={choisir(() => onHoraire(c.horaire, c.poste.id))}
+    >
+      <span className="flex shrink-0 opacity-50">
+        <PastilleHoraire couleur={c.horaire.couleur} />
+      </span>
+      {heures(c.horaire, raisonCommune ? null : c.alerte)}
+    </button>
+  )
 
   const motifs =
     ecrire && absences ? motifsDuJour(referentiel.motifs, personne) : null
@@ -518,68 +554,56 @@ export function MenuJour({
           </div>
         )}
         {motifs && groupeMotifs('Repos', motifs.repos)}
-        {liste.length > 0 && (
+        {(liste.length > 0 || autres.length > 0) && (
           <>
             <div className="-mx-1 my-1 h-px bg-border" />
             <div className={cn(TROIS_COLONNES, 'items-start gap-y-1')}>
               {grouperHoraires(
-                liste.map((c) => c.horaire),
+                [
+                  ...liste.map((c) => c.horaire),
+                  ...autres.map((c) => c.horaire),
+                ],
                 moments,
-              ).map((g) => (
-                <div key={g.libelle} role="group" aria-label={g.libelle}>
-                  <div className={TITRE_GROUPE}>{g.libelle}</div>
-                  {g.horaires.map((h) => boutonCode(parId.get(h.id)!))}
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-        {autres.length > 0 && (
-          <div role="group" aria-label="Autres shifts">
-            <div className="-mx-1 my-1 h-px bg-border" />
-            <div className={TITRE_GROUPE}>Autres shifts</div>
-            {raisonCommune && (
-              <div className={cn(ALERTE, 'px-1.5 pb-1')}>{raisonCommune}</div>
-            )}
-            <div className={cn(TROIS_COLONNES, 'items-start gap-y-1')}>
-              {grouperHoraires(
-                autres.map((c) => c.horaire),
-                moments,
-              ).map((g) => (
-                <div key={g.libelle}>
-                  <div className={cn(TITRE_GROUPE, 'font-medium')}>
-                    {g.libelle}
-                  </div>
-                  {g.horaires.map((h) => {
-                    const c = autreParId.get(h.id)!
-                    return (
-                      <button
-                        key={`a${h.id}`}
-                        type="button"
-                        role="menuitem"
-                        aria-label={nomLigneCode({ ...c, changePoste: null })}
-                        title={heuresEtDuree(h)}
-                        className={CASE}
-                        onClick={choisir(() => onHoraire(h, c.poste.id))}
+              ).map((g) => {
+                const habituels = g.horaires.filter((h) => parId.has(h.id))
+                const inhabituels = g.horaires.filter((h) =>
+                  autreParId.has(h.id),
+                )
+                return (
+                  <div key={g.libelle} role="group" aria-label={g.libelle}>
+                    <div className={TITRE_GROUPE}>{g.libelle}</div>
+                    {habituels.map((h) => boutonCode(parId.get(h.id)!))}
+                    {inhabituels.length > 0 && (
+                      <div
+                        role="group"
+                        aria-label={`${g.libelle}, hors de ses horaires habituels`}
+                        className={cn(
+                          habituels.length > 0 &&
+                            'mt-1 border-t border-dashed pt-1',
+                        )}
                       >
-                        <span className="mt-[5px] flex shrink-0">
-                          <PastilleHoraire couleur={h.couleur} />
-                        </span>
-                        <span className="grid min-w-0 flex-1">
-                          <span className="text-sm whitespace-nowrap tabular-nums">
-                            {libelleHoraire(h)}
-                          </span>
-                          {c.alerte && !raisonCommune && (
-                            <span className={ALERTE}>{c.alerte}</span>
-                          )}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              ))}
+                        {inhabituels.map((h) =>
+                          boutonAutre(autreParId.get(h.id)!),
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
-          </div>
+            {autres.length > 0 && (
+              <div className="px-1.5 pt-1 text-[11px] leading-tight text-muted-foreground">
+                En gris : hors de ses horaires habituels. En orange : à vérifier
+                (la raison au survol).
+                {raisonCommune && (
+                  <span className="text-amber-600 dark:text-amber-400">
+                    {' '}
+                    {raisonCommune}.
+                  </span>
+                )}
+              </div>
+            )}
+          </>
         )}
         {ecrire &&
           onSpecifique &&
