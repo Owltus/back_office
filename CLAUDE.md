@@ -3521,6 +3521,16 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   l'essai ») ; `ESSAIS_MAX` (3) à la fois, jamais sur une case tenue, jamais un jour où il
   ne reste rien à pourvoir, rien une fois fini ou arrêté ; chiffres et repères n'en tiennent
   pas compte. Refusé : des clignotements partout, y compris sur les shifts choisis.
+  CHAQUE CHOSE À SA PLACE DANS LA JOURNÉE (même jour : « que les shifts inoccupés
+  correspondent à la couleur où ils devraient être ; la nuit toujours en haut ») : une colonne
+  se lit du bas vers le haut dans l'ordre des moments (`MOMENTS_HOTEL`), la nuit tout en haut,
+  et une place à pourvoir est une case vide DANS son moment (après les shifts de ce moment),
+  plus au-dessus de tout (`colonneDuJour`, `partager`, `JourCarte.vides` : le moment de chaque
+  place, lu de `a_pourvoir` — moment de l'accueil ou moment de l'horaire — et de
+  `Esquisse.jours[].vides` : `Creneau.moment` ou moment du chiffre). Moment inconnu : sous la
+  nuit ; aucun moment connu : en haut, comme avant. Les pièces à l'essai occupent les
+  premières cases libres du jour, du bas vers le haut (`rangsLibres`). Une demande d'inverser
+  l'ordre (matin en haut) a été ANNULÉE par l'utilisateur le même jour : ne pas la faire.
   TOUTE LA SEMAINE TRAVAILLE (même jour : « quelques cases par-ci par-là, ça fait léger…
   deux cases qui clignotent, comme s'il n'y avait plus que ça à faire ») : avant le premier
   planning, CHAQUE jour a sa pile d'essais (jusqu'à `ESSAIS_MAX` pièces empilées, qui monte,

@@ -766,6 +766,9 @@ export interface Esquisse {
     gardes: number
     /** Places restées vides à ce stade. */
     manque: number
+    /** Le moment de chaque place vide (null : inconnu), pour la dessiner à
+     * sa place dans la journée. */
+    vides?: Array<string | null>
   }>
   /** Combinaisons (personne, jour, poste, horaire) que ce niveau a mises
    * en balance. */

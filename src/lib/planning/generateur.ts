@@ -4798,14 +4798,21 @@ function resoudreUneFois(
         })
       }
     }
-    for (const [creneauId, v] of manque) {
-      const j = jour(creneauId)
-      if (j) j.manque += valeur(v)
+    const vide = (
+      j: Esquisse['jours'][number] | undefined,
+      n: number,
+      moment: string | null,
+    ) => {
+      if (!j) return
+      j.manque += n
+      for (let k = 0; k < n; k++) (j.vides ??= []).push(moment)
     }
+    for (const [creneauId, v] of manque)
+      vide(jour(creneauId), valeur(v), parId.get(creneauId)?.moment ?? null)
     // Les personnes qui manquent au tableau de l'accueil comptent aussi.
     for (const { v, consigne } of minimums) {
-      const j = jours.at(p.consignes[consigne].jour)
-      if (j) j.manque += valeur(v)
+      const k = p.consignes[consigne]
+      vide(jours.at(k.jour), valeur(v), k.periode)
     }
     suivi?.esquisse({
       jours,

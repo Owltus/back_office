@@ -25,6 +25,8 @@ export interface Piece {
   libelle: string
   /** Shift de nuit : toujours montré dans sa colonne (`colonneDuJour`). */
   nuit?: boolean
+  /** Son moment (matin, soir…) : sa place dans la colonne. */
+  moment?: string | null
   /** Minutes de travail, pause déduite (absent : inconnu). */
   minutes?: number
 }
@@ -34,6 +36,9 @@ export interface JourCarte {
   pieces: readonly Piece[]
   /** Places encore à pourvoir ce jour-là (0 : le jour est tenu). */
   manque: number
+  /** Le moment de chaque place à pourvoir (null : inconnu). Absent : aucun
+   * n'est connu. */
+  vides?: ReadonlyArray<string | null>
 }
 
 /** Ce qu'un horaire donne à dessiner (pour une `Esquisse` du calcul). */
@@ -67,6 +72,7 @@ const pieceHoraire = (h: {
   couleur: h.couleur,
   libelle: h.periode ? `Shift ${NOM_MOMENT[h.periode] ?? h.periode}` : 'Shift',
   ...(estNuit(MOMENTS_HOTEL, h.periode) ? { nuit: true } : {}),
+  moment: h.periode,
 })
 
 /**
@@ -87,7 +93,11 @@ export function jourEsquisse(
     proposition: true,
     minutes: n.minutes,
   }))
-  return { pieces: [...gardes, ...nouveaux], manque: e.manque }
+  return {
+    pieces: [...gardes, ...nouveaux],
+    manque: e.manque,
+    ...(e.vides ? { vides: e.vides } : {}),
+  }
 }
 
 export function carteCalcul(
@@ -121,6 +131,18 @@ export function carteCalcul(
         manque: (sem?.a_pourvoir ?? [])
           .filter((a) => a.jour === j)
           .reduce((t, a) => t + a.manquant, 0),
+        vides: (sem?.a_pourvoir ?? [])
+          .filter((a) => a.jour === j)
+          .flatMap((a) =>
+            Array.from(
+              { length: a.manquant },
+              () =>
+                a.moment ??
+                (a.type_shift_id === null
+                  ? null
+                  : (horaires.get(a.type_shift_id)?.periode ?? null)),
+            ),
+          ),
       }))
     }),
   }
@@ -135,6 +157,33 @@ export function carteVide(lundis: readonly string[]): CarteCalcul {
       manque: 0,
     })),
   }
+}
+
+/** La nuit est tout en haut d'une colonne. */
+const RANG_NUIT = 1_000
+
+/** Partage `total` cases entre des groupes selon leur taille : chacun au
+ * moins une, le reste aux plus grands restes (il faut `tailles.length <=
+ * total`). */
+function partager(tailles: readonly number[], total: number): number[] {
+  const somme = tailles.reduce((t, n) => t + n, 0)
+  const parts = tailles.map((n) => (total * n) / somme)
+  const cases = parts.map((p) => Math.max(1, Math.floor(p)))
+  const ordre = parts
+    .map((p, i) => [p - cases[i], i] as const)
+    .sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  let ecart = total - cases.reduce((t, c) => t + c, 0)
+  for (const [, i] of ordre) {
+    if (ecart <= 0) break
+    cases[i]++
+    ecart--
+  }
+  // Trop de cases (les « au moins une ») : reprises aux plus servies.
+  while (ecart < 0) {
+    cases[cases.indexOf(Math.max(...cases))]--
+    ecart++
+  }
+  return cases
 }
 
 /**
@@ -176,34 +225,63 @@ export function colonneDuJour(
           )
           .slice(0, pleines)
   const retenus = groupes.filter((g) => gardes.includes(g))
-  const compte = retenus.reduce((t, g) => t + g.length, 0)
-  // La part de chacune, au moins une case ; le reste aux plus grands restes.
-  const parts = retenus.map((g) => (pleines * g.length) / compte)
-  const cases = parts.map((p) => Math.max(1, Math.floor(p)))
-  const ordre = parts
-    .map((p, i) => [p - cases[i], i] as const)
-    .sort((a, b) => b[0] - a[0] || a[1] - b[1])
-  let ecart = pleines - cases.reduce((t, c) => t + c, 0)
-  for (const [, i] of ordre) {
-    if (ecart <= 0) break
-    cases[i]++
-    ecart--
+  const cases = partager(
+    retenus.map((g) => g.length),
+    pleines,
+  )
+  // CHAQUE CHOSE À SA PLACE DANS LA JOURNÉE (demande utilisateur du
+  // 2026-12-16 : « que les shifts inoccupés correspondent à la couleur où
+  // ils devraient être ; les shifts de nuit toujours en haut ») : la
+  // colonne se lit du bas vers le haut dans l'ordre des moments, et une
+  // place à pourvoir est une case vide DANS son moment, pas au-dessus de
+  // tout. Moment inconnu : juste sous la nuit.
+  const rangDe = (moment: string | null | undefined, nuit?: boolean) => {
+    if (nuit) return RANG_NUIT
+    const i = MOMENTS_HOTEL.liste.findIndex((m) => m.id === moment)
+    return i < 0 ? RANG_NUIT - 0.5 : i
   }
-  // Trop de cases (les « au moins une ») : reprises aux plus servies.
-  while (ecart < 0) {
-    cases[cases.indexOf(Math.max(...cases))]--
-    ecart++
+  const blocs: Array<{ rang: number; cases: Array<Piece | null> }> =
+    retenus.map((g, i) => {
+      // Dans une sorte : les validés d'abord.
+      const tri = [...g].sort(
+        (a, b) => Number(a.proposition) - Number(b.proposition),
+      )
+      return {
+        rang: rangDe(g[0].moment, g[0].nuit),
+        cases: Array.from(
+          { length: cases[i] },
+          (_, k) => tri[Math.floor((k * tri.length) / cases[i])],
+        ),
+      }
+    })
+  // Les cases vides, partagées entre les moments qui ont des places à
+  // pourvoir ; moins de cases que de moments : les plus gros manques.
+  const libres = hauteur - pleines
+  if (libres > 0 && jour.manque > 0) {
+    const parRang = new Map<number, number>()
+    for (const m of jour.vides ?? []) {
+      const r = rangDe(m, estNuit(MOMENTS_HOTEL, m))
+      parRang.set(r, (parRang.get(r) ?? 0) + 1)
+    }
+    if (parRang.size === 0) parRang.set(RANG_NUIT + 1, 1)
+    const moments = [...parRang]
+      .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+      .slice(0, libres)
+    partager(
+      moments.map(([, n]) => n),
+      libres,
+    ).forEach((n, i) =>
+      blocs.push({
+        // Dans un moment : les shifts, puis ses places vides.
+        rang: moments[i][0] + 0.25,
+        cases: Array.from({ length: n }, () => null),
+      }),
+    )
   }
-  const colonne: Array<Piece | null> = retenus.flatMap((g, i) => {
-    // Dans une sorte : les validés d'abord.
-    const tri = [...g].sort(
-      (a, b) => Number(a.proposition) - Number(b.proposition),
-    )
-    return Array.from(
-      { length: cases[i] },
-      (_, k) => tri[Math.floor((k * tri.length) / cases[i])],
-    )
-  })
+  const colonne = blocs
+    .map((b, i) => [b, i] as const)
+    .sort((a, b) => a[0].rang - b[0].rang || a[1] - b[1])
+    .flatMap(([b]) => b.cases)
   while (colonne.length < hauteur) colonne.push(null)
   return colonne
 }

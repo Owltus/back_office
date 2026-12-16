@@ -54,6 +54,75 @@ describe('colonneDuJour : la part tenue du jour, en cases', () => {
   })
 })
 
+describe('colonneDuJour : chaque chose à sa place dans la journée (2026-12-16)', () => {
+  const p = (moment: string, nuit = false) => ({
+    couleur: moment,
+    proposition: true,
+    libelle: moment,
+    moment,
+    ...(nuit ? { nuit: true } : {}),
+  })
+  const lire = (c: ReturnType<typeof colonneDuJour>) =>
+    c.map((x) => x?.couleur ?? '.').join(' ')
+
+  it('une place à pourvoir du matin est vide DANS le matin, la nuit reste en haut', () => {
+    const c = colonneDuJour(
+      {
+        pieces: [p('matin'), p('matin'), p('soir'), p('soir'), p('nuit', true)],
+        manque: 2,
+        vides: ['matin', 'matin'],
+      },
+      7,
+    )
+    expect(lire(c)).toBe('matin matin . . soir soir nuit')
+  })
+
+  it('une place du soir à pourvoir : entre le soir et la nuit', () => {
+    const c = colonneDuJour(
+      {
+        pieces: [p('matin'), p('matin'), p('soir'), p('nuit', true)],
+        manque: 1,
+        vides: ['soir'],
+      },
+      5,
+    )
+    expect(lire(c)).toBe('matin matin soir . nuit')
+  })
+
+  it('la nuit à pourvoir : la case vide est tout en haut', () => {
+    const c = colonneDuJour(
+      { pieces: [p('matin'), p('soir')], manque: 1, vides: ['nuit'] },
+      3,
+    )
+    expect(lire(c)).toBe('matin soir .')
+  })
+
+  it('les shifts se rangent par moment, quel que soit leur ordre d’arrivée', () => {
+    const c = colonneDuJour(
+      { pieces: [p('nuit', true), p('soir'), p('matin')], manque: 0 },
+      3,
+    )
+    expect(lire(c)).toBe('matin soir nuit')
+  })
+
+  it('moment inconnu : la place vide reste au-dessus, comme avant', () => {
+    const c = colonneDuJour({ pieces: [p('matin'), p('soir')], manque: 2 }, 4)
+    expect(lire(c)).toBe('matin soir . .')
+  })
+
+  it('plusieurs moments à pourvoir se partagent les cases vides', () => {
+    const c = colonneDuJour(
+      {
+        pieces: [p('matin'), p('soir')],
+        manque: 2,
+        vides: ['matin', 'soir'],
+      },
+      4,
+    )
+    expect(lire(c)).toBe('matin . soir .')
+  })
+})
+
 describe('colonneDuJour : une moyenne du jour, la nuit toujours montrée', () => {
   const nuit: Piece = {
     couleur: 'n',
@@ -168,9 +237,9 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
       },
     ],
     a_pourvoir: [
-      { jour: 0, manquant: 1 },
-      { jour: 0, manquant: 2 },
-      { jour: 6, manquant: 1 },
+      { jour: 0, manquant: 1, type_shift_id: 1 },
+      { jour: 0, manquant: 2, type_shift_id: null, moment: 'soir' },
+      { jour: 6, manquant: 1, type_shift_id: null },
     ],
   } as unknown as SemaineOut
 
@@ -181,7 +250,7 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
       referentiel,
     )
     expect(c.jours).toHaveLength(14)
-    expect(c.jours[0]).toEqual({
+    expect(c.jours[0]).toMatchObject({
       pieces: [
         {
           couleur: '#111111',
@@ -191,6 +260,9 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
         { couleur: '#222222', proposition: true, libelle: 'Shift' },
       ],
       manque: 3,
+      // Le moment de chaque place à pourvoir : celui de son horaire, ou
+      // celui du tableau (2026-12-16).
+      vides: [c.jours[0].pieces[0].moment, 'soir', 'soir'],
     })
     // Horaire spécifique : sans couleur d'horaire.
     expect(c.jours[2].pieces).toEqual([
@@ -200,8 +272,10 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
         libelle: 'Horaire spécifique',
       },
     ])
-    expect(c.jours[6]).toEqual({ pieces: [], manque: 1 })
+    expect(c.jours[6]).toEqual({ pieces: [], manque: 1, vides: [null] })
     // Semaine pas lue : des jours vides, jamais une erreur.
-    expect(c.jours.slice(7)).toEqual(carteVide(['x']).jours)
+    expect(c.jours.slice(7)).toEqual(
+      carteVide(['x']).jours.map((j) => ({ ...j, vides: [] })),
+    )
   })
 })

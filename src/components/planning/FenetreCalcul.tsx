@@ -658,12 +658,14 @@ function Miniature({
         const vus = semainesVues.get(l)!
         const jourDe = (j: number): JourCarte => vus[j]
         const cases = montrees.get(l) ?? []
-        // Première case libre de chaque jour.
-        const libres = Array.from({ length: 7 }, (_, j) => {
-          let r = 0
-          while (r < n && cases[j * n + r]) r++
-          return r
-        })
+        // Rang de chaque case libre dans son jour, du bas vers le haut
+        // (une place à pourvoir peut être au milieu de la colonne).
+        const rangsLibres = new Map<number, number>()
+        for (let j = 0; j < 7; j++) {
+          let k = 0
+          for (let r = 0; r < n; r++)
+            if (!cases[j * n + r]) rangsLibres.set(j * n + r, k++)
+        }
         const onde = etat === 'en-cours' && !fini && !arret
         return (
           <div
@@ -688,7 +690,7 @@ function Miniature({
                     // de ce qui est posé. Tant qu'aucun planning n'est
                     // rendu, tous les jours ; ensuite une pièce, les jours
                     // où il reste à pourvoir.
-                    const rangLibre = r - libres[j]
+                    const rangLibre = rangsLibres.get(j * n + r) ?? -1
                     const pile = essais.get(j) ?? []
                     const aLEssai =
                       !p &&
