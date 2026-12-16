@@ -37,10 +37,26 @@ const prevenir = () => {
 export function signalerAvancee(part: number, e?: Esquisse) {
   avancee = part
   if (e) {
-    esquisse = e
+    if (esquisseRetenue(esquisse, e)) esquisse = e
     combinaisons += e.combinaisons
   }
   prevenir()
+}
+/**
+ * LE SCHÉMA NE RECULE PAS (décision utilisateur du 2026-12-16 : « je vois
+ * tous les shifts qui disparaissent, puis tu reviens à les replacer »). Une
+ * semaine se calcule en plusieurs passages, chacun reparti du premier
+ * niveau, qui ne place pas encore les heures : montré tel quel, le planning
+ * semblait se défaire. Une esquisse n'est donc montrée que si elle n'est
+ * pas `partiel` et qu'elle ne laisse pas plus de places vides que celle déjà
+ * à l'écran ; sinon l'ancienne reste, jusqu'à ce que le nouveau passage
+ * l'ait rattrapée. Le résultat final, lui, est toujours montré (la carte).
+ */
+export function esquisseRetenue(vue: Esquisse | null, e: Esquisse): boolean {
+  if (e.partiel) return false
+  if (!vue) return true
+  const vides = (x: Esquisse) => x.jours.reduce((t, j) => t + j.manque, 0)
+  return vides(e) <= vides(vue)
 }
 export const lireAvancee = () => avancee
 export const lireEsquisse = () => esquisse

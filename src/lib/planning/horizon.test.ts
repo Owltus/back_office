@@ -277,6 +277,9 @@ describe('horizon glissant', () => {
       expect(e.jours).toHaveLength(7)
       expect(e.combinaisons).toBeGreaterThan(0)
     }
+    // Le premier niveau (le rythme) ne place pas encore les heures : il se
+    // dit `partiel`, les autres non.
+    expect(esquisses.some((e) => !e.partiel)).toBe(true)
     const derniere = esquisses.at(-1)!
     expect(
       derniere.jours.reduce((t, j) => t + j.nouveaux.length + j.gardes, 0),

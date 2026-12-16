@@ -770,6 +770,9 @@ export interface Esquisse {
   /** Combinaisons (personne, jour, poste, horaire) que ce niveau a mises
    * en balance. */
   combinaisons: number
+  /** Niveau qui ne cherche pas encore à placer les heures (le rythme) : son
+   * planning peut être presque vide, il n'est pas montré. */
+  partiel?: boolean
 }
 
 /** PREMIER JOUR DU CONTRAT (demande d'une responsable du 2026-11-04 : « mes

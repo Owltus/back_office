@@ -4490,8 +4490,8 @@ function resoudreModele(
     tempsMax: number
     graine: number
     seulementDernier?: boolean
-    /** Après chaque niveau résolu : la solution à ce stade. */
-    apresNiveau?: (valeur: (v: string) => number) => void
+    /** Après chaque niveau résolu : la solution à ce stade, et son nom. */
+    apresNiveau?: (valeur: (v: string) => number, niveau: string) => void
   },
 ): SolutionModele {
   const reglages = {
@@ -4566,7 +4566,7 @@ function resoudreModele(
         )
         valeursX = lues
         if (statut !== 'optimal') prouve = false
-        apresNiveau?.((v) => Math.round(lues.get(v) ?? 0))
+        apresNiveau?.((v) => Math.round(lues.get(v) ?? 0), niveaux[k][0])
       }
       bornes.push({ couts, haut: borneNiveau(valeurDe(couts), entiers(couts)) })
     }
@@ -4669,7 +4669,7 @@ function resoudreModele(
         apresNiveau?.((v) => {
           const i = index.get(v)
           return i === undefined ? 0 : Math.round(xk[i])
-        })
+        }, niveaux[k][0])
       }
     } finally {
       h.dispose()
@@ -4774,7 +4774,7 @@ function resoudreUneFois(
   // Le planning provisoire après chaque niveau, pour la fenêtre du calcul
   // (`Esquisse`). Lu seulement quand quelqu'un suit l'avancée.
   const parId = new Map(p.creneaux.map((c) => [c.id, c]))
-  const esquisser = (valeur: (v: string) => number) => {
+  const esquisser = (valeur: (v: string) => number, niveau: string) => {
     const jours: Esquisse['jours'] = Array.from({ length: 7 }, () => ({
       nouveaux: [],
       gardes: 0,
@@ -4807,7 +4807,11 @@ function resoudreUneFois(
       const j = jours.at(p.consignes[consigne].jour)
       if (j) j.manque += valeur(v)
     }
-    suivi?.esquisse({ jours, combinaisons: x.size })
+    suivi?.esquisse({
+      jours,
+      combinaisons: x.size,
+      ...(niveau === NIVEAU_RYTHME ? { partiel: true } : {}),
+    })
   }
   const solution = resoudreModele(highs, modele, {
     tempsMax,
@@ -5065,6 +5069,8 @@ export const estRemplacant = (c: Creneau) => c.place !== null && !c.etoile
  * tout le reste sinon. À l'intérieur d'un niveau, le solveur ne dit rien.
  */
 export type Avancee = (part: number, esquisse?: Esquisse) => void
+/** Le premier niveau du calcul : il ne place pas encore les heures. */
+const NIVEAU_RYTHME = 'rythme'
 const PART_PASSE = 0.6
 let suivi: {
   /** Une passe commence ; `apres` : combien peuvent encore la suivre. */

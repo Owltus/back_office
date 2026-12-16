@@ -3504,7 +3504,13 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   jour, poste, horaire essayés, ajoutées à CHAQUE niveau : `lireCombinaisons` ; le
   compteur DÉFILE en `DEFILEMENT_MS`, `useCompteur`, sans jamais dépasser le vrai : le
   solveur ne dit rien à l'intérieur d'un niveau). Heures et À pourvoir = ce que le schéma
-  montre à l'instant (`joursVus`). « Arrêter le calcul » devient « Fermer » ; après un
+  montre à l'instant (`joursVus`). LE SCHÉMA NE RECULE PAS (décision utilisateur : « je vois tous les shifts qui
+  disparaissent, puis tu reviens à les replacer ») : une semaine se calcule en plusieurs
+  passages (sans remplaçants, avec, repli sur la semaine seule, affinage), chacun reparti du
+  niveau du rythme, qui ne place pas encore les heures ; une esquisse n'est montrée que si
+  elle n'est pas `partiel` (niveau du rythme) et ne laisse pas plus de places vides que
+  celle à l'écran (`esquisseRetenue`, solveur.ts) ; les combinaisons comptent chaque étape.
+  « Arrêter le calcul » devient « Fermer » ; après un
   arrêt demandé, elle se ferme. INFOBULLES : le composant `Tip` de l'app sur les chiffres
   et sur CHAQUE case (jamais l'attribut `title` du navigateur ; texte aussi dans
   `data-legende`, `TooltipProvider` propre à la fenêtre). `carte` est une prop de
