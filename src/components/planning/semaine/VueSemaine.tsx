@@ -48,6 +48,7 @@ import {
 } from '#/components/planning/hooks/usePlanning.ts'
 import { CalculArrete, arreterCalcul } from '#/lib/planning/solveur.ts'
 import { FenetreCalcul } from '#/components/planning/FenetreCalcul.tsx'
+import { carteCalcul } from '#/components/planning/carteCalcul.ts'
 import { GARDER, useNotifier } from '#/components/planning/Messages.tsx'
 import { FicheSalarie } from '#/components/planning/parametres/FicheSalarie.tsx'
 import {
@@ -1457,7 +1458,22 @@ export function VueSemaine({
       />
       <FenetreCalcul
         calcul={
-          enGeneration ? { titre: enGeneration, i: 1, n: 1, lundi } : null
+          enGeneration
+            ? {
+                titre: enGeneration,
+                i: 1,
+                n: 1,
+                lundi,
+                carte:
+                  semaine && referentiel && semaine.lundi === lundi
+                    ? carteCalcul(
+                        new Map([[lundi, semaine]]),
+                        [lundi],
+                        referentiel,
+                      )
+                    : null,
+              }
+            : null
         }
         onArreter={arreterGeneration}
       />

@@ -3452,22 +3452,34 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   `HORIZON_MAX_SECONDES` (150) ; s'il n'a pas PROUVÉ son résultat, la semaine est
   calculée SEULE (`genererTelQuel` sans `suivante`) et ce résultat prouvé est rendu.
   Semaine du 04/01 : 161 s au banc, optimal. Test `horizon.test.ts` (faux solveur au
-  temps limite, mutation attrapée). Fenêtre du calcul (`FenetreCalcul`), refaite deux
-  fois le même jour ; état final (demande utilisateur : « comme une défragmentation de
-  disque dur, tu places les pixels, tu les déplaces ; retire le côté date ») : UNE BANDE
-  DE CASES PAR SEMAINE (32 × 3), éteinte à venir, verte faite. En cours, les cases
-  rangées au début sont la VRAIE part faite (« ce n'est pas une simple animation », même
-  jour) : `generer(p, highs, avancee)` rend une part de 0 à 1 qui ne recule jamais
-  (`suivre` : une passe prend `PART_PASSE` de ce qui reste quand une autre peut suivre,
-  chaque niveau entamé avance dans sa passe ; rien à l'intérieur d'un niveau), le worker
-  la poste, `solveur.ts` la garde (`signalerAvancee`, `lireAvancee`, `suivreAvancee`), la
-  fenêtre la lit (`useSyncExternalStore`, `casesPour`, `dessiner`). Les cases se rangent
-  une à une jusqu'au palier ; entre deux paliers, seule la case lue (orange) clignote.
-  AUCUNE date, AUCUNE phrase ; seul le temps écoulé de la semaine en cours. RETIRÉS, ne
-  pas les remettre : le dessin de la semaine qui se tisse (`SemaineQuiSeTisse`), les
-  barres avec « 4 – 10 », « Semaine 2 sur 5 », « plus de temps que d'habitude »,
-  `DUREE_HABITUELLE`, une animation en boucle sans lien avec le calcul. Vérifié en
-  local : paliers 0,10 / 0,20 / 0,30 / 0,40 à 4, 11, 19 et 34 s.
+  temps limite, mutation attrapée).
+- **FENÊTRE DU CALCUL = LE PLANNING EN SCHÉMA (2026-12-16, six retours de l'utilisateur le
+  même jour ; état FINAL, ne pas revenir aux essais)** : « comme une défragmentation de
+  disque dur, retire le côté date » ; « ce n'est pas une simple animation, ça doit
+  représenter où tu en es » ; « le pixel jaune comme la tête de lecture, un puzzle qui se
+  monte, les pièces déjà là sont montrées » ; « des paquets pour les semaines, des
+  césures pour les jours, une couleur si c'est ok ou pas ok » ; « pas tout le personnel :
+  juste mais schématique, sinon trop de pixels ». `FenetreCalcul` + `carteCalcul.ts` :
+  les semaines affichées en paquets, chacune en 7 colonnes ; un jour = `HAUTEUR` (6)
+  cases remplies de bas en haut selon la part TENUE (`colonneDuJour` : shifts posés sur
+  shifts posés + places à pourvoir ; couleur de l'horaire, 55 % d'opacité en
+  proposition ; jamais pleine s'il reste une place, jamais vide s'il y a un shift). Tout
+  vient du planning réel (`carteCalcul(semaines, lundis, referentiel)`) ; VueMois y
+  ajoute les semaines déjà calculées de la boucle (`calculees`, le cache n'étant relu
+  qu'à la fin). TÊTE DE LECTURE (case orange) dans la semaine en cours : sa case vient
+  de l'AVANCÉE RÉELLE, `generer(p, highs, avancee)` (part de 0 à 1 qui ne recule jamais :
+  `suivre`, une passe prend `PART_PASSE` de ce qui reste quand une autre peut suivre,
+  chaque niveau entamé avance ; rien à l'intérieur d'un niveau), postée par le worker,
+  gardée par `solveur.ts` (`signalerAvancee`, `lireAvancee`, `suivreAvancee`), lue par
+  `useSyncExternalStore` ; elle avance d'une case par `PAS_MS` jusqu'au palier, puis
+  clignote ; les cases vides passées s'éclairent. Sous chaque jour, un trait : vert
+  tenu, orange places à pourvoir (semaine calculée), couleur de l'app jour lu, éteint
+  sinon ; semaine non visée à 40 %. AUCUNE date, AUCUNE phrase ; seul le temps écoulé.
+  RETIRÉS, ne pas les remettre : le dessin de la semaine qui se tisse, les barres
+  « 4 – 10 », « Semaine 2 sur 5 », « plus de temps que d'habitude », `DUREE_HABITUELLE`,
+  la bande de cases en boucle, une ligne par personne. Vérifié en local sur janvier :
+  paliers réels, semaine finie montrée aussitôt (5 jours verts, week-end orange).
+  ⚠ Onglet Chrome non affiché : minuteries à 1 par seconde.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

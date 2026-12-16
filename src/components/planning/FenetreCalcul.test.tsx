@@ -3,13 +3,12 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  CASES,
-  eparpiller,
+  casePour,
   FenetreCalcul,
+  HAUTEUR,
   PAS_MS,
-  casesPour,
-  dessiner,
 } from '#/components/planning/FenetreCalcul.tsx'
+import type { CarteCalcul } from '#/components/planning/carteCalcul.ts'
 import { signalerAvancee } from '#/lib/planning/solveur.ts'
 
 afterEach(cleanup)
@@ -59,83 +58,142 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     ])
   })
 
-  it('une bande de cases par semaine, sans date (2026-12-16)', () => {
+  const lundis = ['2026-11-02', '2026-11-09', '2026-11-16']
+  /** Trois semaines. Chaque lundi : un shift rouge (en proposition la 3e
+   * semaine) et une place à pourvoir. Le jeudi de la 1re : 2 places à
+   * pourvoir, rien de posé. Le reste : vide. */
+  const carte: CarteCalcul = {
+    lundis,
+    jours: Array.from({ length: 21 }, (_, k) =>
+      k % 7 === 0
+        ? {
+            pieces: [{ couleur: '#ff0000', proposition: k === 14 }],
+            manque: 1,
+          }
+        : { pieces: [], manque: k === 3 ? 2 : 0 },
+    ),
+  }
+  const avecCarte = { ...mois, n: 3, lundis, carte }
+  const semainesVues = () => [...screen.getByRole('progressbar').children]
+  const pixels = (l: Element) =>
+    [...l.querySelectorAll('[data-pixel]')].map((e) =>
+      e.getAttribute('data-pixel'),
+    )
+
+  it('le planning en schéma : semaines en paquets, 7 jours, pièces déjà là', () => {
     render(
-      <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
+      <FenetreCalcul
+        calcul={avecCarte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
     )
-    const lignes = [...screen.getByRole('progressbar').children]
-    const cases = (l: Element) =>
-      [...l.querySelectorAll('[data-case]')].map((e) =>
-        e.getAttribute('data-case'),
-      )
-    for (const l of lignes) expect(cases(l)).toHaveLength(CASES)
-    // Faite : tout en vert. À venir : tout éteint. En cours : en désordre.
-    expect(new Set(cases(lignes[0]))).toEqual(new Set(['faite']))
-    expect(new Set(cases(lignes[2]))).toEqual(new Set(['vide']))
-    expect(new Set(cases(lignes[1]))).toEqual(
-      new Set(['vide', 'eparse', 'lue']),
-    )
-    // Aucune date : le seul texte est le temps écoulé.
+    const s = semainesVues()
+    expect(s.map((e) => e.getAttribute('data-etat'))).toEqual([
+      'faite',
+      'en-cours',
+      'a-faire',
+    ])
+    for (const e of s) {
+      expect(e.querySelectorAll('[data-colonne]')).toHaveLength(7)
+      expect(pixels(e)).toHaveLength(7 * HAUTEUR)
+    }
+    // Lundi : un shift pour une place à pourvoir = la moitié de la colonne.
+    expect(pixels(s[0]).slice(0, HAUTEUR)).toEqual([
+      'shift',
+      'shift',
+      'shift',
+      'vide',
+      'vide',
+      'vide',
+    ])
+    // Le shift porte la couleur de son horaire ; en proposition, plus pâle.
+    const p0 = s[0].querySelector('[data-pixel=shift]') as HTMLElement
+    expect(p0.style.background).toBe('rgb(255, 0, 0)')
+    expect(p0.style.opacity).toBe('1')
+    expect(
+      (s[2].querySelector('[data-pixel=shift]') as HTMLElement).style.opacity,
+    ).toBe('0.55')
+    // Aucune date, aucun texte dans le dessin.
     expect(screen.getByRole('progressbar').textContent).toBe('')
-    expect(screen.getByRole('alertdialog').textContent).not.toMatch(/\d – \d/)
   })
 
-  it('les cases rangées suivent l’avancée réelle du calcul', () => {
+  it('un trait par jour : vert tenu, orange à pourvoir, une fois la semaine faite', () => {
     render(
-      <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
+      <FenetreCalcul
+        calcul={avecCarte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
     )
-    const cases = () =>
-      [
-        ...[...screen.getByRole('progressbar').children][1].querySelectorAll(
-          '[data-case]',
-        ),
-      ].map((e) => e.getAttribute('data-case'))
-    const rangees = () =>
-      cases().filter((c) => c === 'rangee' || c === 'posee').length
-    // Rien de fait : rien de rangé, quel que soit le temps passé.
+    const jours = (e: Element) =>
+      [...e.querySelectorAll('[data-jour]')].map((x) =>
+        x.getAttribute('data-jour'),
+      )
+    const s = semainesVues()
+    expect(jours(s[0])).toEqual([
+      'manque',
+      'ok',
+      'ok',
+      'manque',
+      'ok',
+      'ok',
+      'ok',
+    ])
+    expect(new Set(jours(s[2]))).toEqual(new Set(['attente']))
+    expect(jours(s[1])).toHaveLength(7)
+  })
+
+  it('la tête de lecture suit l’avancée réelle du calcul', () => {
+    render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const enCours = () => semainesVues()[1]
+    const total = 7 * HAUTEUR
+    // Rien de fait : la tête reste sur la première case, quel que soit le
+    // temps passé, et rien n'est marqué lu.
     act(() => {
-      vi.advanceTimersByTime(PAS_MS * 50)
+      vi.advanceTimersByTime(PAS_MS * 40)
     })
-    expect(rangees()).toBe(0)
-    // La moitié : les cases se rangent une à une jusqu'à la moitié, pas plus.
+    expect(pixels(enCours()).filter((p) => p === 'vue')).toHaveLength(0)
+    expect(enCours().querySelectorAll('[data-jour=lu]')).toHaveLength(0)
+    // La moitié : elle avance case par case jusqu'à la moitié, pas plus.
     act(() => signalerAvancee(0.5))
     act(() => {
-      vi.advanceTimersByTime(PAS_MS * 10)
+      vi.advanceTimersByTime(PAS_MS * 4)
     })
-    expect(rangees()).toBe(10)
+    expect(pixels(enCours()).indexOf('tete')).toBe(4)
     act(() => {
-      vi.advanceTimersByTime(PAS_MS * 200)
+      vi.advanceTimersByTime(PAS_MS * 100)
     })
-    expect(rangees()).toBe(CASES / 2)
-    // À la suite, au début de la bande.
-    expect(
-      cases()
-        .slice(0, CASES / 2)
-        .every((c) => c === 'rangee'),
-    ).toBe(true)
-    // Une avancée qui reviendrait en arrière ne retire rien.
+    const apres = pixels(enCours())
+    const tete = apres.indexOf('tete')
+    expect(tete === total / 2 || tete === -1).toBe(true)
+    // Les pièces en place restent ; les cases vides passées s'éclairent.
+    expect(apres.slice(0, 3)).toEqual(['shift', 'shift', 'shift'])
+    expect(apres[3]).toBe('vue')
+    expect(apres.slice(total / 2 + 1).includes('vue')).toBe(false)
+    // Trois jours entièrement lus sur sept.
+    expect(enCours().querySelectorAll('[data-jour=lu]')).toHaveLength(3)
+    // Une avancée qui reviendrait en arrière ne fait pas reculer la tête.
     act(() => signalerAvancee(0.2))
     act(() => {
       vi.advanceTimersByTime(PAS_MS * 20)
     })
-    expect(rangees()).toBe(CASES / 2)
+    expect(pixels(enCours())[total / 2 - 1]).toBe('vue')
+    // Seule la semaine en cours a une tête.
+    expect(pixels(semainesVues()[0]).includes('tete')).toBe(false)
+    expect(pixels(semainesVues()[2]).includes('tete')).toBe(false)
   })
 
-  it('la bande n’est jamais pleine avant la fin de la semaine', () => {
-    expect(casesPour(0)).toBe(0)
-    expect(casesPour(0.5)).toBe(CASES / 2)
-    expect(casesPour(1)).toBe(CASES - 1)
-    const fond = eparpiller(() => 0.3)
-    expect(dessiner(fond, 3, true, 7).slice(0, 8)).toEqual([
-      'rangee',
-      'rangee',
-      'posee',
-      'eparse',
-      'eparse',
-      'eparse',
-      'eparse',
-      'lue',
-    ])
+  it('la tête n’est jamais sur la dernière case avant la fin', () => {
+    expect(casePour(0, 42)).toBe(0)
+    expect(casePour(0.5, 42)).toBe(21)
+    expect(casePour(1, 42)).toBe(41)
   })
 
   it('le temps de la semaine en cours avance, et repart à zéro', () => {

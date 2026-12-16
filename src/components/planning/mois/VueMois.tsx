@@ -138,6 +138,7 @@ import { EditeurShift } from '#/components/planning/semaine/EditeurShift.tsx'
 import type { Edition } from '#/components/planning/semaine/EditeurShift.tsx'
 import { ajouterJours } from '#/lib/planning/temps.ts'
 import { FenetreCalcul } from '#/components/planning/FenetreCalcul.tsx'
+import { carteCalcul } from '#/components/planning/carteCalcul.ts'
 import {
   useMois,
   usePoserFixesMois,
@@ -205,6 +206,11 @@ export function VueMois({
     lundi: string
     lundis: readonly string[]
   } | null>(null)
+  /** Semaines déjà calculées par « Compléter le mois » en cours : la
+   * fenêtre du calcul les montre aussitôt (le cache n'est relu qu'à la fin). */
+  const [calculees, setCalculees] = useState<ReadonlyMap<string, SemaineOut>>(
+    new Map(),
+  )
   const [menu, setMenu] = useState<OuvertureMenu | null>(null)
   // Clic droit sur un nom (2026-11-18) : valider ou invalider son mois.
   const [menuNom, setMenuNom] = useState<{
@@ -421,6 +427,7 @@ export function VueMois({
     const avant = new Map(semaines)
     const ctrl = new AbortController()
     arret.current = ctrl
+    setCalculees(new Map())
     setEnCompletion(true)
     void pendant(async () => {
       const faites = new Map<string, SemaineOut>()
@@ -455,6 +462,7 @@ export function VueMois({
               sansInvalider: true,
             })
             faites.set(l, r.semaine)
+            setCalculees(new Map(faites))
             proposes += r.poses
           },
           // Horizon glissant : la semaine d'avant a été calculée en comptant
@@ -1616,6 +1624,13 @@ export function VueMois({
                 n: progression.n,
                 lundi: progression.lundi,
                 lundis: progression.lundis,
+                carte: referentiel
+                  ? carteCalcul(
+                      new Map([...semaines, ...calculees]),
+                      lundis,
+                      referentiel,
+                    )
+                  : null,
               }
             : null
         }

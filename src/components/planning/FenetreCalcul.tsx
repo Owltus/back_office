@@ -6,6 +6,8 @@ import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
 import { lireAvancee, suivreAvancee } from '#/lib/planning/solveur.ts'
 import { ajouterJours } from '#/lib/planning/temps.ts'
+import { carteVide, colonneDuJour } from '#/components/planning/carteCalcul.ts'
+import type { CarteCalcul } from '#/components/planning/carteCalcul.ts'
 
 /**
  * Fenêtre du calcul du planning (demande utilisateur du 2026-11-03 : « une
@@ -16,19 +18,27 @@ import { ajouterJours } from '#/lib/planning/temps.ts'
  * Statique : ni Échap ni un clic dehors ne la ferment. Elle disparaît à la
  * fin du calcul, ou après « Arrêter le calcul ».
  *
- * UNE GRILLE DE CASES PAR SEMAINE, FAÇON DÉFRAGMENTATION (demandes
- * utilisateur du 2026-12-16 : « des barres pour chaque semaine, juste des
- * couleurs », puis « comme une défragmentation de disque dur : tu places
- * les pixels, tu les déplaces, tu avances ; retire le côté date »). Chaque
- * semaine à calculer est une bande de petites cases. À venir : cases
- * éteintes. Faite : toute la bande en vert. En cours : la bande montre OÙ
- * EN EST LE CALCUL (« ce n'est pas une simple animation », même jour) : les
- * cases rangées au début sont la part faite, donnée par le moteur
- * (`lireAvancee`, niveaux résolus) ; elle ne recule jamais et avance par
- * paliers, les cases se rangeant une à une jusqu'au palier. Entre deux
- * paliers, seule la case en cours de lecture clignote (orange). Aucune
- * date, aucune phrase ; seul le temps écoulé de la semaine en cours est
- * écrit.
+ * LE PLANNING EN SCHÉMA (demandes utilisateur du 2026-12-16, dans l'ordre :
+ * « des barres pour chaque semaine, juste des couleurs » ; « comme une
+ * défragmentation de disque dur, retire le côté date » ; « ce n'est pas une
+ * simple animation » ; « une représentation de ce qui est déjà fait, le
+ * pixel jaune comme la tête de lecture, un puzzle qui se monte » ; « quatre
+ * paquets pour les semaines, des césures pour les jours, une couleur si
+ * c'est ok ou pas ok » ; « pas tout le personnel : juste mais schématique,
+ * sinon trop de pixels »). Les semaines sont des paquets séparés, chacune
+ * coupée en 7 jours ; un jour est une colonne de `HAUTEUR` cases qui se
+ * remplit de bas en haut selon la part TENUE du jour (`colonneDuJour` :
+ * shifts posés, à la couleur de leur horaire, plus pâles en proposition ;
+ * le reste, vide, est à pourvoir). Tout vient du planning réel : les pièces
+ * déjà là sont montrées dès l'ouverture, et le résultat d'une semaine
+ * apparaît dès qu'elle est finie. Dans la semaine en cours, la TÊTE DE
+ * LECTURE (case orange) monte chaque jour puis passe au suivant, à la
+ * vitesse réelle du calcul (`lireAvancee` : niveaux résolus, jamais en
+ * arrière) ; les cases vides qu'elle a passées s'éclairent. Sous chaque
+ * jour, un trait : vert quand toutes ses places sont tenues, orange quand
+ * il en reste à pourvoir (semaine calculée) ; couleur de l'app pour les
+ * jours déjà lus de la semaine en cours ; éteint sinon. Aucune date, aucune
+ * phrase ; seul le temps écoulé de la semaine en cours est écrit.
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
@@ -49,6 +59,8 @@ export interface CalculEnCours {
   /** Lundis de toutes les semaines à calculer, dans l'ordre (sans eux :
    * des semaines qui se suivent autour de `lundi`). */
   lundis?: readonly string[]
+  /** Le planning en miniature (sans lui : des lignes vides). */
+  carte?: CarteCalcul | null
 }
 
 export function FenetreCalcul({
@@ -127,37 +139,13 @@ export function FenetreCalcul({
                 {arret ? 'Arrêt en cours' : calcul.titre}
               </DialogPrimitive.Title>
 
-              <div
-                className="flex flex-col gap-2"
-                role="progressbar"
-                aria-label="Semaines calculées"
-                aria-valuemin={0}
-                aria-valuemax={calcul.n}
-                aria-valuenow={calcul.i - 1}
-                aria-valuetext={`${calcul.i - 1} sur ${calcul.n} terminée${calcul.i - 1 > 1 ? 's' : ''}`}
-              >
-                {semaines.map((l, k) => {
-                  const etat =
-                    k < calcul.i - 1
-                      ? 'faite'
-                      : k === calcul.i - 1
-                        ? 'en-cours'
-                        : 'a-faire'
-                  return (
-                    <div key={l} data-etat={etat}>
-                      {etat === 'en-cours' ? (
-                        <Defragmentation graine={l} arret={arret} part={part} />
-                      ) : (
-                        <Bande
-                          cases={Array.from({ length: CASES }, () =>
-                            etat === 'faite' ? 'faite' : 'vide',
-                          )}
-                        />
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+              <Miniature
+                carte={calcul.carte ?? carteVide(semaines)}
+                calcul={calcul}
+                visees={semaines}
+                part={part}
+                arret={arret}
+              />
 
               <p
                 data-avancee
@@ -189,106 +177,44 @@ export function FenetreCalcul({
   )
 }
 
-const COLONNES = 32
-const LIGNES = 3
-export const CASES = COLONNES * LIGNES
-/** Un geste de rangement toutes les `PAS_MS` millisecondes. */
+/** Un pas de la tête de lecture toutes les `PAS_MS` millisecondes. */
 export const PAS_MS = 90
 
-type Case = 'vide' | 'eparse' | 'lue' | 'posee' | 'rangee' | 'faite'
-
-const COULEUR: Record<Case, string> = {
-  vide: 'bg-muted',
-  eparse: 'bg-primary/35',
-  lue: 'bg-amber-400',
-  posee: 'bg-foreground',
-  rangee: 'bg-primary',
-  faite: 'bg-emerald-500',
+/** Case où doit être la tête pour une part faite (0 à 1), sur `total`
+ * cases : jamais la dernière avant la fin. */
+export function casePour(part: number, total: number): number {
+  return Math.max(0, Math.min(total - 1, Math.floor(Math.max(0, part) * total)))
 }
 
-function Bande({ cases }: { cases: readonly Case[] }) {
-  return (
-    <div
-      aria-hidden="true"
-      className="grid gap-[2px]"
-      style={{
-        gridTemplateColumns: `repeat(${COLONNES}, minmax(0, 1fr))`,
-      }}
-    >
-      {cases.map((c, k) => (
-        <span
-          key={k}
-          data-case={c}
-          className={cn('aspect-square rounded-[1px]', COULEUR[c])}
-        />
-      ))}
-    </div>
-  )
-}
+/** Cases d'un jour, de bas en haut. */
+export const HAUTEUR = 6
 
-/** Tirage reproductible (une semaine donne toujours le même dessin). */
-function tirage(graine: string) {
-  let x = 2166136261
-  for (const c of graine) x = Math.imul(x ^ c.charCodeAt(0), 16777619)
-  return () => {
-    x ^= x << 13
-    x ^= x >>> 17
-    x ^= x << 5
-    return (x >>> 0) / 4294967296
-  }
-}
-
-/** Le fond d'une bande pas encore rangée : des cases éparpillées. */
-export function eparpiller(hasard: () => number): Case[] {
-  return Array.from({ length: CASES }, () =>
-    hasard() < 0.55 ? 'eparse' : 'vide',
-  )
-}
-
-/** Cases à ranger pour une part faite (0 à 1) : jamais toutes avant la fin. */
-export function casesPour(part: number): number {
-  return Math.min(CASES - 1, Math.floor(Math.max(0, part) * CASES))
-}
+type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire' | 'hors'
 
 /**
- * La bande à dessiner : `rangees` cases rangées au début (la dernière
- * vient d'être posée si `pose`), la case lue en orange, le reste en fond.
+ * Le planning en petit. Les semaines sont côte à côte ; dans celle qui se
+ * calcule, la tête de lecture descend chaque jour, personne après personne,
+ * puis passe au jour suivant, jusqu'à la case que donne l'avancée réelle.
  */
-export function dessiner(
-  fond: readonly Case[],
-  rangees: number,
-  pose: boolean,
-  lue: number | null,
-): Case[] {
-  return fond.map((c, k) =>
-    k < rangees
-      ? pose && k === rangees - 1
-        ? 'posee'
-        : 'rangee'
-      : k === lue
-        ? 'lue'
-        : c,
-  )
-}
-
-/**
- * La semaine en cours de calcul. Les cases rangées suivent la part faite
- * donnée par le moteur, une case par geste jusqu'au palier ; à l'arrêt du
- * palier, la case en lecture clignote. Immobile à l'arrêt du calcul ; sans
- * animation quand le système en demande moins (la part reste montrée).
- */
-function Defragmentation({
-  graine,
-  arret,
+function Miniature({
+  carte,
+  calcul,
+  visees,
   part,
+  arret,
 }: {
-  graine: string
-  arret: boolean
+  carte: CarteCalcul
+  calcul: CalculEnCours
+  visees: readonly string[]
   part: number
+  arret: boolean
 }) {
-  const [fond] = useState(() => eparpiller(tirage(graine)))
-  const cible = casesPour(part)
-  const [etat, setEtat] = useState({ rangees: 0, pose: false, tic: 0 })
+  const n = HAUTEUR
+  const total = n * 7
+  const cible = casePour(part, total)
+  // La tête repart du début à chaque semaine.
+  const [tete, setTete] = useState({ lundi: calcul.lundi, case: 0, tic: 0 })
+  const ici = tete.lundi === calcul.lundi ? tete.case : 0
   const calme =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -297,24 +223,129 @@ function Defragmentation({
     if (arret || calme) return
     const t = setInterval(
       () =>
-        setEtat((e) =>
-          e.rangees < cible
-            ? { rangees: e.rangees + 1, pose: true, tic: e.tic + 1 }
-            : { rangees: e.rangees, pose: false, tic: e.tic + 1 },
-        ),
+        setTete((e) => {
+          const c = e.lundi === calcul.lundi ? e.case : 0
+          return {
+            lundi: calcul.lundi,
+            case: c < cible ? c + 1 : c,
+            tic: e.tic + 1,
+          }
+        }),
       PAS_MS,
     )
     return () => clearInterval(t)
-  }, [arret, calme, cible])
-  const rangees = calme ? cible : etat.rangees
-  // La case lue : la prochaine case éparse à ranger ; elle clignote quand
-  // le palier est atteint, reste allumée pendant le rangement.
-  const prochaine = fond.findIndex((c, k) => k >= rangees && c === 'eparse')
-  const allumee = etat.rangees < cible || Math.floor(etat.tic / 5) % 2 === 0
-  const lue = !calme && !arret && prochaine !== -1 && allumee ? prochaine : null
+  }, [arret, calme, cible, calcul.lundi])
+  const position = calme ? cible : Math.min(ici, total - 1)
+  // En route vers son palier, la tête reste allumée ; arrivée, elle clignote.
+  const allumee =
+    !arret && (calme || ici < cible || Math.floor(tete.tic / 5) % 2 === 0)
+  const rang = visees.indexOf(calcul.lundi)
+
   return (
-    <div data-part={part} className={cn(arret && 'opacity-50 grayscale')}>
-      <Bande cases={dessiner(fond, rangees, etat.pose, lue)} />
+    <div
+      className={cn('flex gap-3', arret && 'opacity-50 grayscale')}
+      role="progressbar"
+      aria-label="Semaines calculées"
+      aria-valuemin={0}
+      aria-valuemax={calcul.n}
+      aria-valuenow={calcul.i - 1}
+      aria-valuetext={`${calcul.i - 1} sur ${calcul.n} terminée${calcul.i - 1 > 1 ? 's' : ''}`}
+    >
+      {carte.lundis.map((l, s) => {
+        const k = visees.indexOf(l)
+        const etat: EtatSemaineCalcul =
+          k === -1
+            ? 'hors'
+            : k < rang
+              ? 'faite'
+              : k === rang
+                ? 'en-cours'
+                : 'a-faire'
+        return (
+          <div
+            key={l}
+            data-etat={etat}
+            data-part={etat === 'en-cours' ? part : undefined}
+            className={cn(
+              'flex min-w-0 flex-1 flex-col gap-1.5',
+              etat === 'hors' && 'opacity-40',
+            )}
+          >
+            <div aria-hidden="true" className="flex gap-[3px]">
+              {Array.from({ length: 7 }, (_, j) => (
+                <div
+                  key={j}
+                  data-colonne
+                  className="flex min-w-0 flex-1 flex-col-reverse gap-[3px]"
+                >
+                  {colonneDuJour(carte.jours[s * 7 + j], n).map((p, r) => {
+                    const rangCase = j * n + r
+                    const lue =
+                      etat === 'en-cours' && allumee && rangCase === position
+                    const vue =
+                      etat === 'en-cours' && rangCase < position && p === null
+                    return (
+                      <span
+                        key={r}
+                        data-pixel={
+                          lue ? 'tete' : vue ? 'vue' : p ? 'shift' : 'vide'
+                        }
+                        className={cn(
+                          'aspect-square rounded-[2px]',
+                          lue
+                            ? 'bg-amber-400 shadow-[0_0_6px_1px] shadow-amber-400/70'
+                            : vue
+                              ? 'bg-primary/25'
+                              : p
+                                ? p.couleur === null && 'bg-primary'
+                                : 'bg-muted',
+                        )}
+                        style={
+                          !lue && p
+                            ? {
+                                background: p.couleur ?? undefined,
+                                opacity: p.proposition ? 0.55 : 1,
+                              }
+                            : undefined
+                        }
+                      />
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
+            <div aria-hidden="true" className="flex gap-[3px]">
+              {Array.from({ length: 7 }, (_, j) => {
+                const manque = carte.jours[s * 7 + j].manque > 0
+                const jour =
+                  etat === 'faite'
+                    ? manque
+                      ? 'manque'
+                      : 'ok'
+                    : etat === 'en-cours' && (j + 1) * n <= position
+                      ? 'lu'
+                      : 'attente'
+                return (
+                  <span
+                    key={j}
+                    data-jour={jour}
+                    className={cn(
+                      'h-1 flex-1 rounded-full',
+                      jour === 'ok'
+                        ? 'bg-emerald-500'
+                        : jour === 'manque'
+                          ? 'bg-amber-500'
+                          : jour === 'lu'
+                            ? 'bg-primary'
+                            : 'bg-muted',
+                    )}
+                  />
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
