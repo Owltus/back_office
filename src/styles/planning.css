@@ -383,3 +383,25 @@
     color-mix(in oklab, var(--color-primary) 70%, transparent);
   background: color-mix(in oklab, var(--color-primary) 8%, transparent);
 }
+
+/* Fenêtre du calcul : la semaine en cours est travaillée EN ENTIER. Une onde
+   de lumière passe sur ses sept jours tant que le calcul tourne ; elle
+   n'allume ni n'éteint aucune case (un shift choisi ne clignote pas). */
+@keyframes planning-onde {
+  0%,
+  55%,
+  100% {
+    filter: brightness(1);
+  }
+  25% {
+    filter: brightness(1.75);
+  }
+}
+.planning-onde {
+  animation: planning-onde 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .planning-onde {
+    animation: none;
+  }
+}

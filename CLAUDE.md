@@ -3521,6 +3521,13 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   l'essai ») ; `ESSAIS_MAX` (3) à la fois, jamais sur une case tenue, jamais un jour où il
   ne reste rien à pourvoir, rien une fois fini ou arrêté ; chiffres et repères n'en tiennent
   pas compte. Refusé : des clignotements partout, y compris sur les shifts choisis.
+  TOUTE LA SEMAINE TRAVAILLE (même jour : « quelques cases par-ci par-là, ça fait léger…
+  deux cases qui clignotent, comme s'il n'y avait plus que ça à faire ») : avant le premier
+  planning, CHAQUE jour a sa pile d'essais (jusqu'à `ESSAIS_MAX` pièces empilées, qui monte,
+  change, redescend ; `JOURS_PAR_PAS` jours par battement) ; ensuite une pièce, les seuls
+  jours à pourvoir, et une ONDE de lumière passe sur les sept jours de la semaine en cours
+  tant que le calcul tourne (`.planning-onde`, planning.css, sur la colonne : elle n'allume
+  ni n'éteint aucune case), parce que chaque étape reprend la semaine entière.
   LE SCHÉMA NE RECULE PAS (décision utilisateur : « je vois tous les shifts qui
   disparaissent, puis tu reviens à les replacer ») : une semaine se calcule en plusieurs
   passages (sans remplaçants, avec, repli sur la semaine seule, affinage), chacun reparti du

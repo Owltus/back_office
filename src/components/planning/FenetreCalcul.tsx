@@ -512,32 +512,39 @@ function useGrilleFluide(
 export const HAUTEUR = 7
 
 /** Un horaire à l'essai est plus pâle encore qu'une proposition. */
-export const OPACITE_ESSAI = 0.18
+export const OPACITE_ESSAI = 0.22
 /** Un battement des horaires à l'essai. */
 export const PAS_ESSAI_MS = 110
-/** Jamais plus de pièces à l'essai à la fois. */
+/** Pièces à l'essai empilées sur un jour, au plus. */
 export const ESSAIS_MAX = 3
-const VIE_ESSAI = [4, 8] as const
+/** Jours qui bougent à chaque battement. */
+const JOURS_PAR_PAS = 3
 
 /**
  * LE CALCUL VIT (demandes utilisateur du 2026-12-16 : « si l'utilisateur voit
  * seulement les combinaisons s'incrémenter sans voir l'interface bouger, il
  * peut croire que ça bug », puis « comme un puzzle… un shift réellement
  * choisi doit arrêter de clignoter… que les clignotements soient cohérents »).
- * Le solveur ne dit rien pendant une étape. En attendant, la PROCHAINE PIÈCE
- * d'un jour est à l'essai : dans la première case libre de ce jour (posée sur
- * ce qui est déjà là, jamais en l'air), un horaire que le calcul peut
- * RÉELLEMENT poser ce jour-là (`Esquisse.candidats`) apparaît, très pâle,
- * puis repart. Jamais sur une case tenue (un shift choisi ne clignote pas),
- * jamais un jour où il ne reste rien à pourvoir, peu à la fois. Ce n'est pas
+ * Le solveur ne dit rien pendant une étape. En attendant, les PROCHAINES
+ * PIÈCES de chaque jour sont à l'essai : au-dessus de ce qui est déjà posé
+ * (jamais en l'air), une petite pile d'horaires que le calcul peut RÉELLEMENT
+ * poser ce jour-là (`Esquisse.candidats`) monte, change, redescend, très
+ * pâle. Jamais sur une case tenue (un shift choisi ne clignote pas).
+ *
+ * TOUTE LA SEMAINE TRAVAILLE (même jour : « quelques cases par-ci par-là,
+ * ça fait léger… deux cases qui clignotent, comme s'il n'y avait plus que ça
+ * à faire ») : avant le premier planning, les sept jours ont leur pile ;
+ * ensuite, seuls les jours où il reste à pourvoir (une pièce), et une ONDE
+ * de lumière passe sur les sept jours tant que le calcul tourne
+ * (`planning-onde`), parce que chaque étape reprend la semaine entière. Ce n'est pas
  * un planning : la case dit « Horaire à l'essai », chiffres et repères n'en
- * tiennent pas compte. Rend jour → horaire. Rien si `prefers-reduced-motion`.
+ * tiennent pas compte. Rend jour → pile d'horaires. Rien si `prefers-reduced-motion`.
  */
 function useEssais(
   candidats: Esquisse['candidats'] | null,
-): ReadonlyMap<number, string | null> {
+): ReadonlyMap<number, ReadonlyArray<string | null>> {
   const [essais, setEssais] = useState<
-    ReadonlyMap<number, { horaire: string | null; reste: number }>
+    ReadonlyMap<number, ReadonlyArray<string | null>>
   >(new Map())
   const calme =
     typeof window !== 'undefined' &&
@@ -551,29 +558,28 @@ function useEssais(
     }
     const t = setInterval(() => {
       setEssais((avant) => {
-        const suite = new Map<
-          number,
-          { horaire: string | null; reste: number }
-        >()
-        for (const [j, e] of avant)
-          if (e.reste > 1) suite.set(j, { ...e, reste: e.reste - 1 })
-        if (suite.size < ESSAIS_MAX) {
+        const suite = new Map(avant)
+        // Toute la semaine est travaillée : plusieurs jours bougent à
+        // chaque battement. Une pile d'essais monte, redescend, change.
+        for (let k = 0; k < JOURS_PAR_PAS; k++) {
           const j = Math.floor(Math.random() * 7)
           const duJour = candidats[j] ?? []
-          if (duJour.length > 0 && !suite.has(j))
-            suite.set(j, {
-              horaire: duJour[Math.floor(Math.random() * duJour.length)],
-              reste:
-                VIE_ESSAI[0] +
-                Math.floor(Math.random() * (VIE_ESSAI[1] - VIE_ESSAI[0])),
-            })
+          if (duJour.length === 0) continue
+          const pile = [...(suite.get(j) ?? [])]
+          const tire = () => duJour[Math.floor(Math.random() * duJour.length)]
+          const hasard = Math.random()
+          if (pile.length === 0 || (hasard < 0.45 && pile.length < ESSAIS_MAX))
+            pile.push(tire())
+          else if (hasard < 0.75) pile[pile.length - 1] = tire()
+          else pile.pop()
+          suite.set(j, pile)
         }
         return suite
       })
     }, PAS_ESSAI_MS)
     return () => clearInterval(t)
   }, [actif, candidats])
-  return new Map([...essais].map(([j, e]) => [j, e.horaire]))
+  return essais
 }
 
 type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire'
@@ -652,6 +658,13 @@ function Miniature({
         const vus = semainesVues.get(l)!
         const jourDe = (j: number): JourCarte => vus[j]
         const cases = montrees.get(l) ?? []
+        // Première case libre de chaque jour.
+        const libres = Array.from({ length: 7 }, (_, j) => {
+          let r = 0
+          while (r < n && cases[j * n + r]) r++
+          return r
+        })
+        const onde = etat === 'en-cours' && !fini && !arret
         return (
           <div
             key={l}
@@ -663,20 +676,32 @@ function Miniature({
                 <div
                   key={j}
                   data-colonne
-                  className="flex flex-col-reverse gap-[3px]"
+                  className={cn(
+                    'flex flex-col-reverse gap-[3px]',
+                    onde && 'planning-onde',
+                  )}
+                  style={onde ? { animationDelay: `${j * 110}ms` } : undefined}
                 >
                   {Array.from({ length: n }, (_, r) => {
                     const p = cases[j * n + r] ?? null
-                    // La prochaine pièce du jour, à l'essai : dans la
-                    // première case libre, s'il reste à pourvoir ce jour.
+                    // Les prochaines pièces du jour, à l'essai : au-dessus
+                    // de ce qui est posé. Tant qu'aucun planning n'est
+                    // rendu, tous les jours ; ensuite une pièce, les jours
+                    // où il reste à pourvoir.
+                    const rangLibre = r - libres[j]
+                    const pile = essais.get(j) ?? []
                     const aLEssai =
                       !p &&
                       etat === 'en-cours' &&
-                      essais.has(j) &&
-                      (r === 0 || !!cases[j * n + r - 1]) &&
-                      (!direct || jourDe(j).manque > 0)
+                      rangLibre >= 0 &&
+                      rangLibre <
+                        (direct
+                          ? jourDe(j).manque > 0
+                            ? Math.min(1, pile.length)
+                            : 0
+                          : pile.length)
                     const essai = aLEssai
-                      ? (horaires?.get(essais.get(j) ?? '') ?? {
+                      ? (horaires?.get(pile[rangLibre] ?? '') ?? {
                           couleur: null,
                         })
                       : null

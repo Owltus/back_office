@@ -267,6 +267,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       }),
     )
     let vus = 0
+    const jours = new Set<number>()
     for (let k = 0; k < 40; k++) {
       act(() => {
         vi.advanceTimersByTime(PAS_ESSAI_MS)
@@ -276,14 +277,23 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       expect(essais(semainesVues()[0])).toHaveLength(0)
       expect(essais(semainesVues()[2])).toHaveLength(0)
       const ici = essais(semainesVues()[1])
-      expect(ici.length).toBeLessThanOrEqual(ESSAIS_MAX)
-      // Comme un puzzle : la pièce à l'essai est posée sur ce qui est déjà
-      // là (première case libre du jour), jamais en l'air.
+      expect(ici.length).toBeLessThanOrEqual(7 * ESSAIS_MAX)
+      // Comme un puzzle : une pièce à l'essai est posée sur ce qui est déjà
+      // là ou sur une autre pièce à l'essai, jamais en l'air.
       for (const e of ici) {
         const dessous = e.previousElementSibling
-        if (dessous) expect(dessous.getAttribute('data-pixel')).toBe('shift')
+        if (dessous) expect(dessous.getAttribute('data-pixel')).not.toBe('vide')
       }
+      jours.add(new Set(ici.map((e) => e.parentElement)).size)
     }
+    // Toute la semaine travaille : plusieurs jours à la fois.
+    expect(Math.max(...jours)).toBeGreaterThanOrEqual(4)
+    // L'onde passe sur la semaine en cours seulement.
+    const ondes = (s: Element) =>
+      s.querySelectorAll('[data-colonne].planning-onde').length
+    expect(ondes(semainesVues()[1])).toBe(7)
+    expect(ondes(semainesVues()[0])).toBe(0)
+    expect(ondes(semainesVues()[2])).toBe(0)
     expect(vus).toBeGreaterThan(0)
     const un = essais(semainesVues()[1])[0] as HTMLElement | undefined
     if (un) {
