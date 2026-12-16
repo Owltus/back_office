@@ -7,7 +7,9 @@ import {
   FenetreCalcul,
   HAUTEUR,
   OPACITE_PROPOSITION,
+  OPACITE_ESSAI,
   PAS_CASE_MS,
+  PAS_ESSAI_MS,
 } from '#/components/planning/FenetreCalcul.tsx'
 import type { CarteCalcul } from '#/components/planning/carteCalcul.ts'
 import { signalerAvancee } from '#/lib/planning/solveur.ts'
@@ -224,6 +226,65 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(vus.size).toBeGreaterThan(20)
     const ordre = [...vus].sort((a, b) => a - b)
     expect(ordre.every((v, i) => i === 0 || v - ordre[i - 1] <= 2)).toBe(true)
+  }, 20_000)
+
+  it('le calcul vit : des horaires à l’essai dans les cases vides', () => {
+    render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const essais = (s: Element) => [...s.querySelectorAll('[data-pixel=essai]')]
+    // Rien tant que le calcul n'a pas dit ce qu'il a à l'essai.
+    act(() => {
+      vi.advanceTimersByTime(PAS_ESSAI_MS * 20)
+    })
+    expect(essais(screen.getByRole('progressbar'))).toHaveLength(0)
+    const bilan = () =>
+      [...document.querySelectorAll('[data-chiffre] dd')].map(
+        (e) => e.textContent,
+      )
+    const avant = bilan().slice(1, 3)
+    const reperes = () =>
+      [...semainesVues()[1].querySelectorAll('[data-jour]')].map((e) =>
+        e.getAttribute('data-jour'),
+      )
+    const reperesAvant = reperes()
+    act(() =>
+      signalerAvancee(0.05, {
+        jours: Array.from({ length: 7 }, () => ({
+          nouveaux: [],
+          gardes: 0,
+          manque: 0,
+        })),
+        combinaisons: 0,
+        partiel: true,
+        candidats: Array.from({ length: 7 }, () => ['1', null]),
+      }),
+    )
+    let vus = 0
+    for (let k = 0; k < 40; k++) {
+      act(() => {
+        vi.advanceTimersByTime(PAS_ESSAI_MS)
+      })
+      vus = Math.max(vus, essais(semainesVues()[1]).length)
+      // Jamais dans une autre semaine, jamais beaucoup à la fois.
+      expect(essais(semainesVues()[0])).toHaveLength(0)
+      expect(essais(semainesVues()[2])).toHaveLength(0)
+      expect(essais(semainesVues()[1]).length).toBeLessThanOrEqual(14)
+    }
+    expect(vus).toBeGreaterThan(0)
+    const un = essais(semainesVues()[1])[0] as HTMLElement | undefined
+    if (un) {
+      expect(un.getAttribute('data-legende')).toBe('Horaire à l’essai')
+      expect(un.style.opacity).toBe(String(OPACITE_ESSAI))
+    }
+    // Ce n'est pas un planning : ni les chiffres ni les repères ne bougent.
+    expect(bilan().slice(1, 3)).toEqual(avant)
+    expect(reperes()).toEqual(reperesAvant)
   })
 
   it('seules les semaines calculées sont montrées (2026-12-16)', () => {

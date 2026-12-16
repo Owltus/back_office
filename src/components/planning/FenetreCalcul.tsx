@@ -7,6 +7,7 @@ import { Tip } from '#/components/shared/Tip.tsx'
 import { TooltipProvider } from '#/components/ui/tooltip.tsx'
 import { cn } from '#/lib/utils.ts'
 import {
+  lireCandidats,
   lireCombinaisons,
   lireEsquisse,
   remettreMesures,
@@ -206,6 +207,11 @@ export function FenetreCalcul({
           vue.lundis?.[k] ?? ajouterJours(vue.lundi, 7 * (k - (vue.i - 1))),
       )
     : []
+  const candidats = useSyncExternalStore(
+    suivreAvancee,
+    lireCandidats,
+    lireCandidats,
+  )
   const laCarte = carte ?? carteVide(semaines)
   // Ce que le schéma montre à l'instant, jour par jour : la semaine en
   // cours avec le planning provisoire du calcul dès qu'il existe.
@@ -267,6 +273,8 @@ export function FenetreCalcul({
                   arret={arret}
                   fini={fini}
                   esquisse={fini ? null : esquisse}
+                  candidats={fini || arret ? null : candidats}
+                  horaires={laCarte.horaires}
                 />
 
                 {/* Les mêmes chiffres pendant le calcul et à la fin : ils
@@ -490,6 +498,69 @@ function useGrilleFluide(
 /** Cases d'un jour, de bas en haut. */
 export const HAUTEUR = 7
 
+/** Un horaire à l'essai est plus pâle encore qu'une proposition. */
+export const OPACITE_ESSAI = 0.18
+/** Un battement des horaires à l'essai. */
+export const PAS_ESSAI_MS = 110
+const ESSAIS_PAR_PAS = 2
+const VIE_ESSAI = [3, 7] as const
+
+/**
+ * LE CALCUL VIT (demande utilisateur du 2026-12-16 : « si l'utilisateur voit
+ * seulement les combinaisons s'incrémenter sans voir l'interface bouger, il
+ * peut croire que ça bug… des shifts qui viendraient se poser, même s'ils
+ * sont modifiés dans la foulée »). Le solveur ne dit rien pendant une étape,
+ * qui peut durer : en attendant, des horaires que le calcul a RÉELLEMENT à
+ * l'essai ce jour-là (`Esquisse.candidats` : ceux de ses combinaisons)
+ * viennent se poser un instant dans les cases vides ou en proposition de la
+ * semaine en cours (jamais sur un shift validé), très pâles, puis repartent. Ce n'est pas un planning : la case dit
+ * « Horaire à l'essai », et ni les chiffres ni les repères n'en tiennent
+ * compte. Rend case → horaire. Rien si `prefers-reduced-motion`.
+ */
+function useEssais(
+  candidats: Esquisse['candidats'] | null,
+  hauteur: number,
+): ReadonlyMap<number, string | null> {
+  const [essais, setEssais] = useState<
+    ReadonlyMap<number, { horaire: string | null; reste: number }>
+  >(new Map())
+  const calme =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const actif = !!candidats && !calme
+  useEffect(() => {
+    if (!actif || !candidats) {
+      setEssais(new Map())
+      return
+    }
+    const t = setInterval(() => {
+      setEssais((avant) => {
+        const suite = new Map<
+          number,
+          { horaire: string | null; reste: number }
+        >()
+        for (const [i, e] of avant)
+          if (e.reste > 1) suite.set(i, { ...e, reste: e.reste - 1 })
+        for (let k = 0; k < ESSAIS_PAR_PAS; k++) {
+          const i = Math.floor(Math.random() * 7 * hauteur)
+          const duJour = candidats[Math.floor(i / hauteur)] ?? []
+          if (duJour.length === 0 || suite.has(i)) continue
+          suite.set(i, {
+            horaire: duJour[Math.floor(Math.random() * duJour.length)],
+            reste:
+              VIE_ESSAI[0] +
+              Math.floor(Math.random() * (VIE_ESSAI[1] - VIE_ESSAI[0])),
+          })
+        }
+        return suite
+      })
+    }, PAS_ESSAI_MS)
+    return () => clearInterval(t)
+  }, [actif, candidats, hauteur])
+  return new Map([...essais].map(([i, e]) => [i, e.horaire]))
+}
+
 type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire'
 
 const JOUR_VIDE: JourCarte = { pieces: [], manque: 0 }
@@ -504,6 +575,8 @@ function Miniature({
   arret,
   fini,
   esquisse,
+  candidats,
+  horaires,
   joursVus,
 }: {
   /** Les 7 jours d'une semaine, tels que montrés à l'instant. */
@@ -515,8 +588,12 @@ function Miniature({
   fini: boolean
   /** Le planning provisoire de la semaine en cours (null : pas encore). */
   esquisse: Esquisse | null
+  /** Par jour, les horaires à l'essai (null : rien ne tourne). */
+  candidats: Esquisse['candidats'] | null
+  horaires: CarteCalcul['horaires']
 }) {
   const n = HAUTEUR
+  const essais = useEssais(candidats, n)
   // Les cases voulues, par semaine, et celles montrées (case par case).
   const semainesVues = new Map(visees.map((l) => [l, joursVus(l)]))
   const montrees = useGrilleFluide(
@@ -574,30 +651,54 @@ function Miniature({
                 >
                   {Array.from({ length: n }, (_, r) => {
                     const p = cases[j * n + r] ?? null
+                    // Dans une case vide ou en proposition de la semaine
+                    // en cours (jamais sur un shift validé) : un horaire
+                    // que le calcul a à l'essai ce jour-là.
+                    const aLEssai =
+                      (!p || p.proposition) &&
+                      etat === 'en-cours' &&
+                      essais.has(j * n + r)
+                    const essai = aLEssai
+                      ? (horaires?.get(essais.get(j * n + r) ?? '') ?? {
+                          couleur: null,
+                        })
+                      : null
                     const legende = p
                       ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
-                      : jourDe(j).manque > 0
-                        ? 'Place à pourvoir'
-                        : 'Rien de prévu'
+                      : essai
+                        ? 'Horaire à l’essai'
+                        : jourDe(j).manque > 0
+                          ? 'Place à pourvoir'
+                          : 'Rien de prévu'
                     return (
                       <Tip key={r} label={legende} side="top">
                         <span
-                          data-pixel={p ? 'shift' : 'vide'}
+                          data-pixel={p ? 'shift' : essai ? 'essai' : 'vide'}
                           data-legende={legende}
                           className={cn(
                             'rounded-[2px] transition-[background-color,opacity] duration-200',
-                            p ? p.couleur === null && 'bg-primary' : 'bg-muted',
+                            p
+                              ? p.couleur === null && 'bg-primary'
+                              : essai
+                                ? essai.couleur === null && 'bg-primary'
+                                : 'bg-muted',
                           )}
                           style={
-                            p
+                            essai
                               ? {
                                   ...CASE,
-                                  background: p.couleur ?? undefined,
-                                  opacity: p.proposition
-                                    ? OPACITE_PROPOSITION
-                                    : 1,
+                                  background: essai.couleur ?? undefined,
+                                  opacity: OPACITE_ESSAI,
                                 }
-                              : CASE
+                              : p
+                                ? {
+                                    ...CASE,
+                                    background: p.couleur ?? undefined,
+                                    opacity: p.proposition
+                                      ? OPACITE_PROPOSITION
+                                      : 1,
+                                  }
+                                : CASE
                           }
                         />
                       </Tip>

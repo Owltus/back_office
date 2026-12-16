@@ -773,6 +773,10 @@ export interface Esquisse {
   /** Niveau qui ne cherche pas encore à placer les heures (le rythme) : son
    * planning peut être presque vide, il n'est pas montré. */
   partiel?: boolean
+  /** Envoyé une fois, avant le premier niveau : par jour, les horaires que
+   * le calcul peut poser (ceux de ses combinaisons). Montrés « à l'essai »
+   * pendant qu'une étape tourne. */
+  candidats?: Array<Array<string | null>>
 }
 
 /** PREMIER JOUR DU CONTRAT (demande d'une responsable du 2026-11-04 : « mes

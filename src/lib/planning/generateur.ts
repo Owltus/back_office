@@ -4813,6 +4813,25 @@ function resoudreUneFois(
       ...(niveau === NIVEAU_RYTHME ? { partiel: true } : {}),
     })
   }
+  // Avant le premier niveau : ce que le calcul a à l'essai, jour par jour.
+  if (suivi) {
+    const candidats = Array.from({ length: 7 }, () => new Set<string | null>())
+    for (const k of x.keys()) {
+      if (p.imposees.has(k)) continue
+      const c = parId.get(scinder(k)[1])
+      if (c) candidats.at(jourDe(c))?.add(c.typeShift ?? null)
+    }
+    suivi.esquisse({
+      jours: Array.from({ length: 7 }, () => ({
+        nouveaux: [],
+        gardes: 0,
+        manque: 0,
+      })),
+      combinaisons: 0,
+      partiel: true,
+      candidats: candidats.map((s) => [...s]),
+    })
+  }
   const solution = resoudreModele(highs, modele, {
     tempsMax,
     graine: p.graine,

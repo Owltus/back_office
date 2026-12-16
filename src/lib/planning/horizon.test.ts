@@ -273,7 +273,16 @@ describe('horizon glissant', () => {
     // provisoire de la semaine, jour par jour, et les combinaisons mises
     // en balance.
     expect(esquisses.length).toBeGreaterThan(0)
-    for (const e of esquisses) {
+    // Avant chaque passage : les horaires à l'essai, jour par jour.
+    const annonces = esquisses.filter((e) => e.candidats)
+    expect(annonces.length).toBeGreaterThan(0)
+    for (const e of annonces) {
+      expect(e.candidats).toHaveLength(7)
+      expect(e.partiel).toBe(true)
+      expect(e.combinaisons).toBe(0)
+      expect(e.candidats!.some((j) => j.length > 0)).toBe(true)
+    }
+    for (const e of esquisses.filter((x) => !x.candidats)) {
       expect(e.jours).toHaveLength(7)
       expect(e.combinaisons).toBeGreaterThan(0)
     }

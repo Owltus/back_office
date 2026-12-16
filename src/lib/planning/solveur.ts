@@ -30,6 +30,8 @@ export class CalculArrete extends Error {
 let avancee = 0
 let esquisse: Esquisse | null = null
 let combinaisons = 0
+/** Par jour, les horaires que le calcul en cours peut poser. */
+let candidats: Esquisse['candidats'] | null = null
 const abonnes = new Set<() => void>()
 const prevenir = () => {
   for (const a of abonnes) a()
@@ -37,6 +39,7 @@ const prevenir = () => {
 export function signalerAvancee(part: number, e?: Esquisse) {
   avancee = part
   if (e) {
+    if (e.candidats) candidats = e.candidats
     if (esquisseRetenue(esquisse, e)) esquisse = e
     combinaisons += e.combinaisons
   }
@@ -61,9 +64,11 @@ export function esquisseRetenue(vue: Esquisse | null, e: Esquisse): boolean {
 export const lireAvancee = () => avancee
 export const lireEsquisse = () => esquisse
 export const lireCombinaisons = () => combinaisons
+export const lireCandidats = () => candidats ?? null
 export function remettreMesures() {
   combinaisons = 0
   esquisse = null
+  candidats = null
   prevenir()
 }
 export function suivreAvancee(a: () => void) {
@@ -126,6 +131,7 @@ export function arreterCalcul() {
 
 export async function resoudre(probleme: Probleme): Promise<Resultat> {
   esquisse = null
+  candidats = null
   signalerAvancee(0)
   const w = lancer()
   if (!w) {
