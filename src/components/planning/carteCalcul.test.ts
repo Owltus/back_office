@@ -12,6 +12,7 @@ import type { Referentiel } from '#/lib/planning/types.ts'
 const piece = (couleur: string, proposition = false): Piece => ({
   couleur,
   proposition,
+  libelle: couleur,
 })
 
 describe('colonneDuJour : la part tenue du jour, en cases', () => {
@@ -55,16 +56,34 @@ describe('colonneDuJour : la part tenue du jour, en cases', () => {
 describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
   const referentiel = {
     horaires: [
-      { id: 1, couleur: '#111111' },
-      { id: 2, couleur: '#222222' },
+      { id: 1, couleur: '#111111', periode: 'matin' },
+      { id: 2, couleur: '#222222', periode: null },
     ],
   } as unknown as Referentiel
   const semaine = {
     lundi: '2027-01-04',
     affectations: [
-      { jour: 0, debut: '15:00', type_shift_id: 2, epinglee: false },
-      { jour: 0, debut: '07:00', type_shift_id: 1, epinglee: true },
-      { jour: 2, debut: '09:00', type_shift_id: null, epinglee: true },
+      {
+        jour: 0,
+        debut: '15:00',
+        fin: '23:45',
+        type_shift_id: 2,
+        epinglee: false,
+      },
+      {
+        jour: 0,
+        debut: '07:00',
+        fin: '15:45',
+        type_shift_id: 1,
+        epinglee: true,
+      },
+      {
+        jour: 2,
+        debut: '09:00',
+        fin: '12:00',
+        type_shift_id: null,
+        epinglee: true,
+      },
     ],
     a_pourvoir: [
       { jour: 0, manquant: 1 },
@@ -82,13 +101,23 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
     expect(c.jours).toHaveLength(14)
     expect(c.jours[0]).toEqual({
       pieces: [
-        { couleur: '#111111', proposition: false },
-        { couleur: '#222222', proposition: true },
+        {
+          couleur: '#111111',
+          proposition: false,
+          libelle: 'Matin · 07:00–15:45',
+        },
+        { couleur: '#222222', proposition: true, libelle: '15:00–23:45' },
       ],
       manque: 3,
     })
     // Horaire spécifique : sans couleur d'horaire.
-    expect(c.jours[2].pieces).toEqual([{ couleur: null, proposition: false }])
+    expect(c.jours[2].pieces).toEqual([
+      {
+        couleur: null,
+        proposition: false,
+        libelle: 'Horaire spécifique · 09:00–12:00',
+      },
+    ])
     expect(c.jours[6]).toEqual({ pieces: [], manque: 1 })
     // Semaine pas lue : des jours vides, jamais une erreur.
     expect(c.jours.slice(7)).toEqual(carteVide(['x']).jours)

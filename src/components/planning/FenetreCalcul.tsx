@@ -41,9 +41,10 @@ import type { MesuresCalcul } from '#/lib/planning/modele.ts'
  * le reste, vide, est à pourvoir). Tout vient du planning réel : les pièces
  * déjà là sont montrées dès l'ouverture, et le résultat d'une semaine
  * apparaît dès qu'elle est finie. Dans la semaine en cours, la TÊTE DE
- * LECTURE (case orange) monte chaque jour puis passe au suivant, à la
+ * LECTURE (case BLANCHE, aucune couleur d'horaire : décision du même jour) monte chaque jour puis passe au suivant, à la
  * vitesse réelle du calcul (`lireAvancee` : niveaux résolus, jamais en
- * arrière) ; les cases vides qu'elle a passées s'éclairent. Sous chaque
+ * arrière) ; les cases vides qu'elle a passées s'éclairent. Chaque case
+ * dit ce qu'elle est au survol (`title`). Sous chaque
  * jour, un trait : vert quand toutes ses places sont tenues, orange quand
  * il en reste à pourvoir (semaine calculée) ; couleur de l'app pour les
  * jours déjà lus de la semaine en cours ; éteint sinon. Aucune date, aucune
@@ -405,10 +406,21 @@ function Miniature({
                         data-pixel={
                           lue ? 'tete' : vue ? 'vue' : p ? 'shift' : 'vide'
                         }
+                        title={
+                          lue
+                            ? 'Le calcul en est ici'
+                            : p
+                              ? `${p.libelle} · ${p.proposition ? 'proposition' : 'validé'}`
+                              : vue
+                                ? 'Déjà lu par le calcul'
+                                : jourDe(j).manque > 0
+                                  ? 'À pourvoir'
+                                  : 'Libre'
+                        }
                         className={cn(
                           'rounded-[2px]',
                           lue
-                            ? 'bg-amber-400 shadow-[0_0_6px_1px] shadow-amber-400/70'
+                            ? 'bg-white shadow-[0_0_8px_2px] shadow-white/70'
                             : vue
                               ? 'bg-primary/25'
                               : p
@@ -432,7 +444,8 @@ function Miniature({
             </div>
             <div aria-hidden="true" className="flex gap-[3px]">
               {Array.from({ length: 7 }, (_, j) => {
-                const manque = jourDe(j).manque > 0
+                const places = jourDe(j).manque
+                const manque = places > 0
                 const jour =
                   etat === 'faite'
                     ? manque
@@ -445,6 +458,15 @@ function Miniature({
                   <span
                     key={j}
                     data-jour={jour}
+                    title={
+                      jour === 'ok'
+                        ? 'Jour tenu : toutes les places sont pourvues'
+                        : jour === 'manque'
+                          ? `${places} place${places > 1 ? 's' : ''} à pourvoir`
+                          : jour === 'lu'
+                            ? 'Jour lu par le calcul'
+                            : 'Pas encore calculé'
+                    }
                     style={CASE}
                     className={cn(
                       'rounded-full',

@@ -3489,7 +3489,7 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   0), puis « Fermer » ; après « Arrêter le calcul », elle se ferme comme avant.
   `Resultat.mesures` (`MesuresCalcul`), somme tenue par `solveur.ts` (`lireMesures`,
   `remettreMesures` à l'ouverture). `carte` est une prop de `FenetreCalcul` (à jour
-  pendant le calcul comme au bilan), plus un champ de `CalculEnCours`.
+  pendant le calcul comme au bilan), plus un champ de `CalculEnCours`. Tête de lecture BLANCHE (aucune couleur d'horaire, plus d'orange) et légende au survol de chaque case (`title` : « Matin · 07:00–15:45 · validé », « À pourvoir », « 2 places à pourvoir », « Le calcul en est ici » ; `Piece.libelle`).
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

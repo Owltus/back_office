@@ -67,7 +67,13 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     jours: Array.from({ length: 21 }, (_, k) =>
       k % 7 === 0
         ? {
-            pieces: [{ couleur: '#ff0000', proposition: k === 14 }],
+            pieces: [
+              {
+                couleur: '#ff0000',
+                proposition: k === 14,
+                libelle: 'Matin · 07:00–15:45',
+              },
+            ],
             manque: 1,
           }
         : { pieces: [], manque: k === 3 ? 2 : 0 },
@@ -314,6 +320,48 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(
       screen.getByRole('button', { name: 'Arrêter le calcul' }),
     ).toHaveProperty('disabled', false)
+  })
+
+  it('chaque case dit ce qu’elle est au survol (2026-12-16)', () => {
+    render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const titres = (e: Element, s: string) =>
+      [...e.querySelectorAll(s)].map((x) => x.getAttribute('title'))
+    const s = semainesVues()
+    // Semaine faite : shifts, places à pourvoir, jours tenus ou non.
+    expect(titres(s[0], '[data-pixel]').slice(0, 4)).toEqual([
+      'Matin · 07:00–15:45 · validé',
+      'Matin · 07:00–15:45 · validé',
+      'Matin · 07:00–15:45 · validé',
+      'À pourvoir',
+    ])
+    expect(titres(s[0], '[data-pixel]')[HAUTEUR]).toBe('Libre')
+    expect(titres(s[0], '[data-jour]').slice(0, 4)).toEqual([
+      '1 place à pourvoir',
+      'Jour tenu : toutes les places sont pourvues',
+      'Jour tenu : toutes les places sont pourvues',
+      '2 places à pourvoir',
+    ])
+    expect(titres(s[2], '[data-pixel=shift]')[0]).toBe(
+      'Matin · 07:00–15:45 · proposition',
+    )
+    expect(titres(s[2], '[data-jour]')[0]).toBe('Pas encore calculé')
+    // La tête de lecture : blanche, aucune couleur d'horaire.
+    act(() => signalerAvancee(0.5))
+    act(() => {
+      vi.advanceTimersByTime(PAS_MS * 4)
+    })
+    const tete = s[1].querySelector('[data-pixel=tete]') as HTMLElement
+    expect(tete.getAttribute('title')).toBe('Le calcul en est ici')
+    expect(tete.className).toContain('bg-white')
+    expect(tete.className).not.toContain('amber')
+    expect(titres(s[1], '[data-pixel=vue]')[0]).toBe('Déjà lu par le calcul')
   })
 
   it('la tête n’est jamais sur la dernière case avant la fin', () => {

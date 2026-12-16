@@ -19,6 +19,8 @@ export interface Piece {
   couleur: string | null
   /** Encore en proposition (pas validé). */
   proposition: boolean
+  /** Légende au survol : « Matin · 07:00–15:45 ». */
+  libelle: string
 }
 
 export interface JourCarte {
@@ -40,7 +42,8 @@ export function carteCalcul(
   lundis: readonly string[],
   referentiel: Referentiel,
 ): CarteCalcul {
-  const couleurs = new Map(referentiel.horaires.map((h) => [h.id, h.couleur]))
+  const horaires = new Map(referentiel.horaires.map((h) => [h.id, h]))
+  const nom = (m: string) => m.charAt(0).toUpperCase() + m.slice(1)
   return {
     lundis,
     jours: lundis.flatMap((l) => {
@@ -49,13 +52,22 @@ export function carteCalcul(
         pieces: (sem?.affectations ?? [])
           .filter((a) => a.jour === j)
           .sort((a, b) => a.debut.localeCompare(b.debut))
-          .map((a) => ({
-            couleur:
+          .map((a) => {
+            const h =
               a.type_shift_id === null
-                ? null
-                : (couleurs.get(a.type_shift_id) ?? null),
-            proposition: !a.epinglee,
-          })),
+                ? undefined
+                : horaires.get(a.type_shift_id)
+            const heures = `${a.debut}–${a.fin}`
+            return {
+              couleur: h?.couleur ?? null,
+              proposition: !a.epinglee,
+              libelle: h?.periode
+                ? `${nom(h.periode)} · ${heures}`
+                : h
+                  ? heures
+                  : `Horaire spécifique · ${heures}`,
+            }
+          }),
         manque: (sem?.a_pourvoir ?? [])
           .filter((a) => a.jour === j)
           .reduce((t, a) => t + a.manquant, 0),
