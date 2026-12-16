@@ -5004,8 +5004,46 @@ export const PART_TEMPS_1 = 0.5
  * version étoile (celle-ci est au premier temps). */
 export const estRemplacant = (c: Creneau) => c.place !== null && !c.etoile
 
-/** Résout le problème avec HiGHS (chargé par l'appelant : worker ou test). */
+/** Temps laissé au calcul qui regarde aussi la semaine suivante, en
+ * secondes (`generer`). */
+export const HORIZON_MAX_SECONDES = 150
+
+/**
+ * Résout le problème avec HiGHS (chargé par l'appelant : worker ou test).
+ *
+ * LA SEMAINE SUIVANTE, AU MIEUX (décision utilisateur du 2026-12-16). Avec
+ * la semaine suivante esquissée (`p.suivante`), une semaine se calcule
+ * d'ordinaire aussi vite que seule, mais certaines deviennent dix à trente
+ * fois plus longues (mesuré : la semaine du 04/01/2027, qui suit un mois
+ * saisi à la main, 20 s seule, 4 à 10 minutes avec, parfois sans aboutir).
+ * Le calcul avec la semaine suivante a donc `HORIZON_MAX_SECONDES` ; s'il
+ * n'a pas PROUVÉ son résultat dans ce temps, la semaine est calculée seule
+ * (résultat complet, les mêmes règles moins le regard sur la suivante) et
+ * c'est ce résultat qui est rendu s'il est prouvé. Jamais un planning à
+ * moitié cherché quand un planning sûr existe.
+ */
 export function generer(p: Probleme, highs: Highs): ResultatGeneration {
+  if (!p.suivante) return genererTelQuel(p, highs)
+  const debut = Date.now()
+  const avec = genererTelQuel(
+    {
+      ...p,
+      tempsMaxSecondes: Math.min(p.tempsMaxSecondes, HORIZON_MAX_SECONDES),
+    },
+    highs,
+  )
+  if (avec.statut === 'optimal') return avec
+  const reste = p.tempsMaxSecondes - (Date.now() - debut) / 1000
+  if (reste <= TEMPS_MIN) return avec
+  const seule = genererTelQuel(
+    { ...p, suivante: undefined, tempsMaxSecondes: reste },
+    highs,
+  )
+  return seule.statut === 'optimal' || avec.statut === 'inconnu' ? seule : avec
+}
+
+/** Le calcul d'un problème tel qu'il est posé, dans son temps. */
+function genererTelQuel(p: Probleme, highs: Highs): ResultatGeneration {
   const echeance = Date.now() + p.tempsMaxSecondes * 1000
   const fini = (r: Resolution, q: Probleme, etapes: 1 | 2) =>
     rendre(affiner(q, highs, echeance, r), etapes)

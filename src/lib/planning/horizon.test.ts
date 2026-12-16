@@ -204,6 +204,55 @@ describe('horizon glissant', () => {
     ])
   })
 
+  it('sans résultat prouvé avec la semaine suivante, la semaine est calculée seule (2026-12-16)', () => {
+    // Mesuré sur une vraie semaine : 20 s seule, 4 à 10 minutes avec la
+    // suivante, parfois sans aboutir. Le résultat sûr de la semaine seule
+    // est alors rendu, jamais un planning à moitié cherché.
+    const p = probleme({
+      salaries: [
+        personne('A'),
+        personne('B', { indisponibilites: new Set([5, 6]) }),
+      ],
+      creneaux: places().filter((c) => c.id.startsWith('m')),
+      suivante: { personnes: new Map([['A', esquisse()]]), groupes: [] },
+    })
+    const seule = { ...p, suivante: undefined }
+    // Les modèles de la semaine seule, relevés une fois.
+    const connus = new Set<string>()
+    const attendu = generer(seule, {
+      solve: (lp, o) => {
+        connus.add(lp)
+        return highs.solve(lp, o)
+      },
+    })
+    expect(attendu.statut).toBe('optimal')
+    // Tout modèle qui regarde la semaine suivante atteint le temps limite.
+    let limites = 0
+    const lent: Highs = {
+      solve: (lp, o) => {
+        const r = highs.solve(lp, o)
+        if (connus.has(lp)) return r
+        limites++
+        return { ...r, Status: 'Time limit reached' }
+      },
+    }
+    const r = generer(p, lent)
+    expect(limites).toBeGreaterThan(0)
+    expect(r.statut).toBe('optimal')
+    expect(r.affectations).toEqual(attendu.affectations)
+    // Avec un résultat prouvé, la semaine suivante est bien regardée : un
+    // seul calcul, aucun de la semaine seule.
+    let seuls = 0
+    const rapide: Highs = {
+      solve: (lp, o) => {
+        if (connus.has(lp)) seuls++
+        return highs.solve(lp, o)
+      },
+    }
+    expect(generer(p, rapide).statut).toBe('optimal')
+    expect(seuls).toBe(0)
+  })
+
   it('les places de la semaine écrite passent avant l’esquisse', () => {
     // Seule A peut tenir le samedi et le dimanche : elle les tient, même si
     // l'esquisse y perd un week-end libre.

@@ -50,18 +50,64 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     ])
   })
 
-  it('la semaine en cours se remplit avec le temps, et repart à zéro', () => {
+  it('une ligne par semaine : ses jours, sa barre, son état (2026-12-16)', () => {
+    render(
+      <FenetreCalcul
+        calcul={{
+          ...mois,
+          lundis: [
+            '2026-11-02',
+            '2026-11-09',
+            '2026-11-16',
+            '2026-11-23',
+            '2026-11-30',
+          ],
+        }}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const lignes = [...screen.getByRole('progressbar').children]
+    expect(lignes.map((e) => e.firstElementChild?.textContent)).toEqual([
+      '2 – 8',
+      '9 – 15',
+      '16 – 22',
+      '23 – 29',
+      '30 – 6',
+    ])
+    // Faite : barre verte et coche. En cours : la bande et le temps. À
+    // venir : rien.
+    expect(lignes[0].querySelector('.bg-emerald-500')).not.toBeNull()
+    expect(lignes[0].querySelector('svg')).not.toBeNull()
+    expect(lignes[1].querySelector('.planning-calcul-bande')).not.toBeNull()
+    expect(lignes[1].querySelector('[data-avancee]')?.textContent).toBe('0:00')
+    expect(lignes[2].querySelector('.planning-calcul-bande')).toBeNull()
+    expect(lignes[2].querySelector('[data-avancee]')).toBeNull()
+    expect(document.querySelectorAll('.planning-calcul-bande')).toHaveLength(1)
+  })
+
+  it('sans la liste des lundis, des semaines qui se suivent', () => {
+    render(
+      <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
+    )
+    expect(
+      [...screen.getByRole('progressbar').children].map(
+        (e) => e.firstElementChild?.textContent,
+      ),
+    ).toEqual(['2 – 8', '9 – 15', '16 – 22', '23 – 29', '30 – 6'])
+  })
+
+  it('le temps de la semaine en cours avance, et repart à zéro', () => {
     const { rerender } = render(
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
-    const rempli = () =>
-      (document.querySelector('.planning-calcul-temps') as HTMLElement).style
-        .width
+    const temps = () => document.querySelector('[data-avancee]')?.textContent
+    expect(temps()).toBe('0:00')
     act(() => {
-      t = 30_000
+      t = 80_000
       vi.advanceTimersByTime(500)
     })
-    expect(rempli()).toBe('50%')
+    expect(temps()).toBe('1:20')
     rerender(
       <FenetreCalcul
         calcul={{ ...mois, i: 3, lundi: '2026-11-16' }}
@@ -69,54 +115,29 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
         maintenant={horloge}
       />,
     )
-    expect(rempli()).toBe('0%')
+    expect(temps()).toBe('0:00')
   })
 
-  it('dit la semaine en cours et son temps écoulé (2026-12-15)', () => {
-    const { rerender } = render(
-      <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
-    )
-    const ligne = () => document.querySelector('[data-avancee]')?.textContent
-    expect(ligne()).toBe('Semaine 2 sur 5 · 0:00')
-    act(() => {
-      t = 80_000
-      vi.advanceTimersByTime(500)
-    })
-    expect(ligne()).toBe('Semaine 2 sur 5 · 1:20')
-    // Une seule semaine (vue semaine) : le temps seul.
-    rerender(
-      <FenetreCalcul
-        calcul={{ ...mois, i: 1, n: 1 }}
-        onArreter={() => {}}
-        maintenant={horloge}
-      />,
-    )
-    expect(ligne()).toBe('0:00')
-  })
-
-  it('au-delà d’une minute, dit que le calcul continue', () => {
+  it('aucune phrase, même quand le calcul dure', () => {
     render(
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
-    expect(screen.queryByRole('status')).toBeNull()
     act(() => {
-      t = 75_000
+      t = 400_000
       vi.advanceTimersByTime(500)
     })
-    expect(screen.getByRole('status').textContent).toMatch(/continue/)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('alertdialog').querySelector('p')).toBeNull()
   })
 
-  it('avec l’horloge par défaut, la barre avance aussi', () => {
+  it('avec l’horloge par défaut, le temps avance aussi', () => {
     // Une horloge neuve à chaque rendu remettait le compte à zéro.
     vi.setSystemTime(0)
     render(<FenetreCalcul calcul={mois} onArreter={() => {}} />)
     act(() => {
       vi.advanceTimersByTime(6_000)
     })
-    expect(
-      (document.querySelector('.planning-calcul-temps') as HTMLElement).style
-        .width,
-    ).toBe('10%')
+    expect(document.querySelector('[data-avancee]')?.textContent).toBe('0:06')
   })
 
   it('Arrêter le calcul appelle l’arrêt une fois, puis attend', () => {

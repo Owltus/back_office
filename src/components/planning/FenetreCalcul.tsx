@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { Loader2, Square } from 'lucide-react'
+import { Check, Loader2, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
 import { useMoments } from '#/components/planning/hooks/useMoments.ts'
 import { momentsDuTableau } from '#/lib/planning/moment.ts'
+import { ajouterJours } from '#/lib/planning/temps.ts'
 
 /**
  * Fenêtre du calcul du planning (demande utilisateur du 2026-11-03 : « une
@@ -17,22 +18,15 @@ import { momentsDuTableau } from '#/lib/planning/moment.ts'
  * Statique : ni Échap ni un clic dehors ne la ferment. Elle disparaît à la
  * fin du calcul, ou après « Arrêter le calcul ».
  *
- * Le solveur ne dit pas où il en est : la barre compte les SEMAINES faites,
- * et la semaine en cours se remplit avec son temps écoulé face à la durée
- * habituelle d'une semaine (`DUREE_HABITUELLE`), jamais un faux
- * pourcentage. Au-delà (PC plus lent, 2026-11-12 : la limite est passée à
- * 10 minutes), une ligne dit que le calcul continue.
- *
- * SOBRE (demande utilisateur du 2026-11-03) : plus de titre « Compléter le
- * mois », ni date, ni « 1 min au plus », ni phrase sur les propositions. Il
- * reste le dessin, la barre, le bouton d'arrêt et, depuis le 2026-12-15
- * (décision utilisateur), une ligne « Semaine 2 sur 5 · 1:20 » : la semaine
- * en cours et son temps écoulé.
+ * UNE BARRE PAR SEMAINE (demande utilisateur du 2026-12-16 : « des barres
+ * de progression pour chaque semaine, juste des couleurs, pas de texte qui
+ * déborde ») : chaque semaine à calculer a sa ligne, ses jours (« 4 – 10 »),
+ * sa barre et son état. Grise : à venir. Bande qui glisse, avec son temps
+ * écoulé : en cours. Verte et cochée : faite. Le solveur ne dit pas où il en
+ * est : la barre en cours ne montre donc aucun pourcentage, seulement
+ * qu'elle travaille. Plus aucune phrase (« plus de temps que d'habitude »
+ * est retirée : le calcul est borné, voir `generer`).
  */
-
-/** Durée habituelle du calcul d'une semaine, en secondes (la limite réelle,
- * `LIMITE_CALCUL_SECONDES` de semaine.ts, n'est qu'un garde-fou). */
-export const DUREE_HABITUELLE = 60
 
 /** « 1:20 » : minutes et secondes écoulées. */
 export function duree(secondes: number): string {
@@ -41,6 +35,12 @@ export function duree(secondes: number): string {
 }
 
 const JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
+
+/** « 4 – 10 » : les jours d'une semaine, du lundi au dimanche. */
+export function joursDeLaSemaine(lundi: string): string {
+  const jour = (iso: string) => String(Number(iso.slice(8, 10)))
+  return `${jour(lundi)} – ${jour(ajouterJours(lundi, 6))}`
+}
 
 export interface CalculEnCours {
   /** Ce qui est demandé : « Compléter le mois », « Compléter la semaine »
@@ -51,6 +51,9 @@ export interface CalculEnCours {
   n: number
   /** Lundi de la semaine calculée (AAAA-MM-JJ). */
   lundi: string
+  /** Lundis de toutes les semaines à calculer, dans l'ordre (sans eux :
+   * des semaines qui se suivent autour de `lundi`). */
+  lundis?: readonly string[]
 }
 
 export function FenetreCalcul({
@@ -97,8 +100,14 @@ export function FenetreCalcul({
     onArreter()
   }
 
-  const part = Math.min(1, ecoule / DUREE_HABITUELLE)
-  const long = ecoule > DUREE_HABITUELLE
+  const semaines = calcul
+    ? Array.from(
+        { length: calcul.n },
+        (_, k) =>
+          calcul.lundis?.[k] ??
+          ajouterJours(calcul.lundi, 7 * (k - (calcul.i - 1))),
+      )
+    : []
 
   return (
     <DialogPrimitive.Root open={ouverte}>
@@ -125,7 +134,7 @@ export function FenetreCalcul({
               </DialogPrimitive.Title>
 
               <div
-                className="flex gap-1"
+                className="flex flex-col gap-2.5"
                 role="progressbar"
                 aria-label="Semaines calculées"
                 aria-valuemin={0}
@@ -133,55 +142,63 @@ export function FenetreCalcul({
                 aria-valuenow={calcul.i - 1}
                 aria-valuetext={`${calcul.i - 1} sur ${calcul.n} terminée${calcul.i - 1 > 1 ? 's' : ''}`}
               >
-                {Array.from({ length: calcul.n }, (_, k) => (
-                  <div
-                    key={k}
-                    data-etat={
-                      k < calcul.i - 1
-                        ? 'faite'
-                        : k === calcul.i - 1
-                          ? 'en-cours'
-                          : 'a-faire'
-                    }
-                    className={cn(
-                      'relative h-2 flex-1 overflow-hidden rounded-full',
-                      k < calcul.i - 1
-                        ? 'bg-primary'
-                        : k === calcul.i - 1
-                          ? 'bg-primary/15'
-                          : 'bg-muted',
-                    )}
-                  >
-                    {k === calcul.i - 1 && (
+                {semaines.map((l, k) => {
+                  const etat =
+                    k < calcul.i - 1
+                      ? 'faite'
+                      : k === calcul.i - 1
+                        ? 'en-cours'
+                        : 'a-faire'
+                  return (
+                    <div
+                      key={l}
+                      data-etat={etat}
+                      className="grid grid-cols-[3.25rem_1fr_2.25rem] items-center gap-3"
+                    >
+                      <span
+                        className={cn(
+                          'text-xs whitespace-nowrap tabular-nums',
+                          etat === 'en-cours'
+                            ? 'font-medium text-foreground'
+                            : 'text-muted-foreground',
+                          etat === 'a-faire' && 'opacity-60',
+                        )}
+                      >
+                        {joursDeLaSemaine(l)}
+                      </span>
                       <div
-                        className="planning-calcul-temps absolute inset-y-0 left-0 rounded-full bg-primary/60"
-                        style={{ width: `${part * 100}%` }}
-                      />
-                    )}
-                  </div>
-                ))}
+                        className={cn(
+                          'relative h-2 overflow-hidden rounded-full',
+                          etat === 'faite'
+                            ? 'bg-emerald-500'
+                            : etat === 'en-cours'
+                              ? 'bg-primary/15'
+                              : 'bg-muted',
+                        )}
+                      >
+                        {etat === 'en-cours' && (
+                          <div
+                            className={cn(
+                              'planning-calcul-bande',
+                              arret && 'planning-calcul-bande-arret',
+                            )}
+                          />
+                        )}
+                      </div>
+                      <span className="flex justify-end text-xs tabular-nums text-muted-foreground">
+                        {etat === 'faite' ? (
+                          <Check
+                            className="size-3.5 text-emerald-500"
+                            aria-hidden="true"
+                          />
+                        ) : etat === 'en-cours' ? (
+                          <span data-avancee>{duree(ecoule)}</span>
+                        ) : null}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
-
-              {/* Où en est le calcul (décision utilisateur du 2026-12-15 : une
-                  semaine difficile dure plusieurs minutes, on doit voir
-                  qu'elle avance). */}
-              <p
-                data-avancee
-                className="text-center text-sm tabular-nums text-muted-foreground"
-              >
-                {calcul.n > 1 ? `Semaine ${calcul.i} sur ${calcul.n} · ` : ''}
-                {duree(ecoule)}
-              </p>
-
-              {long && !arret && (
-                <p
-                  role="status"
-                  className="text-center text-sm text-muted-foreground"
-                >
-                  Ce calcul prend plus de temps que d'habitude. Il continue
-                  jusqu'au bout pour garder le même résultat.
-                </p>
-              )}
 
               <Button
                 ref={bouton}

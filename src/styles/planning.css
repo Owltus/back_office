@@ -438,9 +438,36 @@
   opacity: 0.5;
 }
 
-/* Temps écoulé de la semaine : avance d'un pas régulier. */
-.planning-calcul-temps {
-  transition: width 250ms linear;
+/* Semaine en cours de calcul : une bande qui glisse dans sa barre (le
+   solveur ne donne pas d'avancée : aucun pourcentage n'est montré). */
+.planning-calcul-bande {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--color-primary) 50%,
+    transparent
+  );
+  animation: planning-calcul-bande 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes planning-calcul-bande {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.planning-calcul-bande-arret {
+  animation-play-state: paused;
+  filter: grayscale(1);
+  opacity: 0.5;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -455,8 +482,10 @@
   .planning-calcul-lien {
     stroke-dashoffset: 0;
   }
-  .planning-calcul-temps {
-    transition: none;
+  .planning-calcul-bande {
+    animation: none;
+    width: 100%;
+    opacity: 0.6;
   }
 }
 

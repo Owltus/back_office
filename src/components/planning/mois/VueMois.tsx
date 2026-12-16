@@ -203,6 +203,7 @@ export function VueMois({
     i: number
     n: number
     lundi: string
+    lundis: readonly string[]
   } | null>(null)
   const [menu, setMenu] = useState<OuvertureMenu | null>(null)
   // Clic droit sur un nom (2026-11-18) : valider ou invalider son mois.
@@ -356,7 +357,13 @@ export function VueMois({
     try {
       for (let i = 0; i < visees.length; i++) {
         const l = visees[i]
-        setProgression({ libelle, i: i + 1, n: visees.length, lundi: l })
+        setProgression({
+          libelle,
+          i: i + 1,
+          n: visees.length,
+          lundi: l,
+          lundis: visees,
+        })
         try {
           await action(l)
         } catch (err) {
@@ -1608,6 +1615,7 @@ export function VueMois({
                 i: progression.i,
                 n: progression.n,
                 lundi: progression.lundi,
+                lundis: progression.lundis,
               }
             : null
         }

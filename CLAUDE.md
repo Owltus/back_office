@@ -3440,6 +3440,23 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   « Libre » voyait toute sa semaine calculée d'avance, et revenir après chaque
   effacement. `aJoursFixes` ne sert plus qu'à l'empreinte des fiches. Limite gardée :
   pour une personne retenue, la pose calcule toute sa semaine, jours « Libre » compris.
+- **SEMAINE SUIVANTE AU MIEUX + UNE BARRE PAR SEMAINE (2026-12-16, décision
+  utilisateur : « appliquer les meilleures pratiques sans être débile », après un calcul
+  vu à 8:57 sur la première semaine de janvier ; RÉVISE « ne pas plafonner » du 15/12)**.
+  Mesuré sur la copie locale : la semaine du 04/01/2027 (qui suit un décembre saisi à la
+  main) se calcule en 20 s SEULE et en 4 à 10 minutes avec la semaine suivante esquissée
+  (horizon glissant), parfois sans aboutir ; les autres semaines de janvier : ~16 s avec
+  l'esquisse. Sept réglages de HiGHS essayés (heuristiques, presolve, symétrie, restart,
+  presolve à la racine seule…) : aucun gain, deux bien pires ; ne pas y revenir.
+  `generer` (generateur.ts) : le calcul AVEC la semaine suivante a
+  `HORIZON_MAX_SECONDES` (150) ; s'il n'a pas PROUVÉ son résultat, la semaine est
+  calculée SEULE (`genererTelQuel` sans `suivante`) et ce résultat prouvé est rendu.
+  Semaine du 04/01 : 161 s au banc, optimal. Test `horizon.test.ts` (faux solveur au
+  temps limite, mutation attrapée). Fenêtre du calcul (`FenetreCalcul`) : UNE LIGNE PAR
+  SEMAINE (ses jours « 4 – 10 », sa barre, son état) : grise à venir, bande qui glisse
+  et temps écoulé en cours (`planning-calcul-bande`, aucun pourcentage), verte et
+  cochée faite ; plus AUCUNE phrase (« plus de temps que d'habitude » retirée,
+  `DUREE_HABITUELLE` aussi) ; `CalculEnCours.lundis` (VueMois passe les semaines visées).
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 
