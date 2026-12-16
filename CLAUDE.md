@@ -3481,21 +3481,32 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   paliers réels, semaine finie montrée aussitôt (5 jours verts, week-end orange).
   ⚠ Onglet Chrome non affiché : minuteries à 1 par seconde.
   Suite du même jour (demandes utilisateur, état FINAL) : fenêtre PLUS GRANDE (`w-fit`,
-  cases de 14 px, 22 px pour une semaine seule), TOUTES les cases de la même taille (le
-  repère du jour est une case ronde sous sa colonne), seules les semaines CALCULÉES sont
+  cases de 14 px, 22 px pour une semaine seule), TOUTES les cases de la même taille,
+  une semaine = un CARRÉ de 7 jours sur 7 cases, seules les semaines CALCULÉES sont
   montrées, tête de lecture BLANCHE. Au survol, une case dit ce que sa COULEUR
   représente, jamais une heure ni un jour (« Shift du matin, validé », « Place à
-  pourvoir », « Toutes les places sont tenues » ; `Piece.libelle`). Un shift en
-  proposition est à `OPACITE_PROPOSITION` (0,35), un validé plein. La fenêtre NE SE FERME
-  PLUS SEULE et c'est LA MÊME du calcul au résultat (l'état change pendant le rendu :
-  ni fermeture ni réouverture) : sous le schéma, DEUX chiffres seulement, là dès le début
-  et qui montent en direct, puis restent : « Temps » (total du calcul) et « Combinaisons
-  testées » (une par personne, jour, poste et horaire permis ; `Resultat.mesures`, somme
-  des semaines finies tenue par `solveur.ts`, `lireMesures`, `remettreMesures`). Le
-  bouton « Arrêter le calcul » devient « Fermer » ; après un arrêt demandé, elle se
-  ferme. `carte` est une prop de `FenetreCalcul`. Refusés, ne pas les remettre :
-  semaines faites, shifts posés, places à pourvoir, « Shifts possibles comparés »,
-  « Pistes explorées », « Scénarios essayés », heures dans les légendes.
+  pourvoir » ; `Piece.libelle`). Un shift en proposition est à `OPACITE_PROPOSITION`
+  (0,35), un validé plein.
+  TEMPS RÉEL (« je préfère le temps réel ») : après chaque niveau résolu, le moteur
+  envoie son planning PROVISOIRE de la semaine (`Esquisse`, modele.ts : par jour les
+  horaires posés à ce stade, les shifts gardés, les places vides, accueil compris ;
+  `apresNiveau` de `resoudreModele`, `esquisser` dans `resoudreUneFois`, 2e paramètre
+  d'`Avancee`, posté par le worker, `lireEsquisse` dans solveur.ts). La semaine en cours
+  le montre aussitôt (`jourEsquisse`) : ses cases changent d'un niveau à l'autre. Sous
+  chaque jour, un CARRÉ (plus un rond) : vert si tout est tenu, ROUGE s'il manque, gris
+  tant que rien n'est calculé. Dans une colonne, chaque sorte de shift a sa part des
+  cases et AU MOINS UNE : la NUIT est toujours montrée (`colonneDuJour`, `Piece.nuit`).
+  La fenêtre NE SE FERME PLUS SEULE et c'est LA MÊME du calcul au résultat (l'état
+  change pendant le rendu : ni fermeture ni réouverture). Sous le schéma, DEUX chiffres
+  seulement, là dès le début : « Temps » (total) et « Combinaisons testées » (personne,
+  jour, poste, horaire mis en balance, ajoutées à CHAQUE niveau : `lireCombinaisons` ; le compteur DÉFILE d'un chiffre au
+  suivant en `DEFILEMENT_MS`, `useCompteur`, sans jamais dépasser le vrai : le solveur
+  ne dit rien à l'intérieur d'un niveau ;
+  `remettreMesures` à l'ouverture). « Arrêter le calcul » devient « Fermer » ; après un
+  arrêt demandé, elle se ferme. `carte` est une prop de `FenetreCalcul`. Refusés, ne pas
+  les remettre : semaines faites, shifts posés, places à pourvoir, « Shifts possibles
+  comparés », « Pistes explorées », « Scénarios essayés », heures dans les légendes,
+  cases « déjà passées » sans couleur, repères ronds ou orange.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

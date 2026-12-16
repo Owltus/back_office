@@ -9,11 +9,7 @@
  * au calcul suivant.
  */
 
-import type {
-  MesuresCalcul,
-  Probleme,
-  Resultat,
-} from '#/lib/planning/modele.ts'
+import type { Esquisse, Probleme, Resultat } from '#/lib/planning/modele.ts'
 
 /** Calcul arrêté à la demande : rien n'est écrit pour la semaine en cours. */
 export class CalculArrete extends Error {
@@ -26,40 +22,38 @@ export class CalculArrete extends Error {
 /**
  * Avancée du calcul en cours, de 0 à 1 (`Avancee` de generateur.ts) : lue
  * par la fenêtre du calcul (`useSyncExternalStore`). Remise à 0 à chaque
- * calcul.
+ * calcul. Avec elle, en TEMPS RÉEL (2026-12-16) : l'ESQUISSE (le planning
+ * provisoire de la semaine après chaque niveau, null tant qu'aucun niveau
+ * n'est résolu) et les COMBINAISONS testées depuis `remettreMesures`
+ * (somme de celles de chaque niveau).
  */
 let avancee = 0
+let esquisse: Esquisse | null = null
+let combinaisons = 0
 const abonnes = new Set<() => void>()
-export function signalerAvancee(part: number) {
-  avancee = part
+const prevenir = () => {
   for (const a of abonnes) a()
 }
+export function signalerAvancee(part: number, e?: Esquisse) {
+  avancee = part
+  if (e) {
+    esquisse = e
+    combinaisons += e.combinaisons
+  }
+  prevenir()
+}
 export const lireAvancee = () => avancee
+export const lireEsquisse = () => esquisse
+export const lireCombinaisons = () => combinaisons
+export function remettreMesures() {
+  combinaisons = 0
+  prevenir()
+}
 export function suivreAvancee(a: () => void) {
   abonnes.add(a)
   return () => {
     abonnes.delete(a)
   }
-}
-
-/**
- * Ce que les calculs ont examiné depuis `remettreMesures` (bilan de la
- * fenêtre du calcul) : une somme sur les semaines calculées.
- */
-let mesures: MesuresCalcul = { possibilites: 0, pistes: 0 }
-export const lireMesures = () => mesures
-export function remettreMesures() {
-  mesures = { possibilites: 0, pistes: 0 }
-  for (const a of abonnes) a()
-}
-function compter(r: Resultat) {
-  if (!r.mesures) return
-  mesures = {
-    possibilites: mesures.possibilites + r.mesures.possibilites,
-    pistes: mesures.pistes + r.mesures.pistes,
-  }
-  // Les abonnés de l'avancée relisent aussi les mesures (même fenêtre).
-  for (const a of abonnes) a()
 }
 
 let worker: Worker | null = null
@@ -81,19 +75,18 @@ function lancer(): Worker | null {
       resultat?: Resultat
       erreur?: string
       avancee?: number
+      esquisse?: Esquisse
     }>,
   ) => {
     const attente = attentes.get(e.data.id)
     if (!attente) return
     if (e.data.avancee !== undefined) {
-      signalerAvancee(e.data.avancee)
+      signalerAvancee(e.data.avancee, e.data.esquisse)
       return
     }
     attentes.delete(e.data.id)
-    if (e.data.resultat) {
-      compter(e.data.resultat)
-      attente.ok(e.data.resultat)
-    } else attente.ko(new Error(e.data.erreur ?? 'le calcul a échoué'))
+    if (e.data.resultat) attente.ok(e.data.resultat)
+    else attente.ko(new Error(e.data.erreur ?? 'le calcul a échoué'))
   }
   worker.onerror = () => {
     for (const a of attentes.values())
@@ -115,6 +108,7 @@ export function arreterCalcul() {
 }
 
 export async function resoudre(probleme: Probleme): Promise<Resultat> {
+  esquisse = null
   signalerAvancee(0)
   const w = lancer()
   if (!w) {
@@ -123,13 +117,11 @@ export async function resoudre(probleme: Probleme): Promise<Resultat> {
       import('#/lib/planning/generateur.ts'),
     ])
     const highs = await highsLoader()
-    const r = generer(
+    return generer(
       probleme,
       highs as unknown as Parameters<typeof generer>[1],
       signalerAvancee,
     )
-    compter(r)
-    return r
   }
   const id = ++suivant
   return new Promise<Resultat>((ok, ko) => {

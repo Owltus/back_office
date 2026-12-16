@@ -11,6 +11,8 @@
  * Rien n'est inventé : tout vient du planning au moment du rendu.
  */
 
+import { estNuit, MOMENTS_HOTEL } from '#/lib/planning/moment.ts'
+import type { Esquisse } from '#/lib/planning/modele.ts'
 import type { SemaineOut } from '#/lib/planning/semaine.ts'
 import type { Referentiel } from '#/lib/planning/types.ts'
 
@@ -21,6 +23,8 @@ export interface Piece {
   proposition: boolean
   /** Ce que la couleur représente, sans heure ni jour : « Shift du matin ». */
   libelle: string
+  /** Shift de nuit : toujours montré dans sa colonne (`colonneDuJour`). */
+  nuit?: boolean
 }
 
 export interface JourCarte {
@@ -30,7 +34,12 @@ export interface JourCarte {
   manque: number
 }
 
+/** Ce qu'un horaire donne à dessiner (pour une `Esquisse` du calcul). */
+export type PieceHoraire = Omit<Piece, 'proposition'>
+
 export interface CarteCalcul {
+  /** Par id d'horaire (en texte). Absent : carte vide. */
+  horaires?: ReadonlyMap<string, PieceHoraire>
   /** Les semaines montrées, dans l'ordre. */
   lundis: readonly string[]
   /** 7 jours par semaine. */
@@ -44,6 +53,40 @@ const NOM_MOMENT: Record<string, string> = {
   nuit: 'de nuit',
 }
 
+const PIECE_LIBRE: PieceHoraire = {
+  couleur: null,
+  libelle: 'Horaire spécifique',
+}
+
+const pieceHoraire = (h: {
+  couleur: string | null
+  periode: string | null
+}): PieceHoraire => ({
+  couleur: h.couleur,
+  libelle: h.periode ? `Shift ${NOM_MOMENT[h.periode] ?? h.periode}` : 'Shift',
+  ...(estNuit(MOMENTS_HOTEL, h.periode) ? { nuit: true } : {}),
+})
+
+/**
+ * Un jour PENDANT le calcul (`Esquisse`) : les shifts déjà là que le calcul
+ * garde (les validés d'abord), puis ceux qu'il pose à ce stade, en
+ * proposition.
+ */
+export function jourEsquisse(
+  jour: JourCarte,
+  e: Esquisse['jours'][number],
+  horaires: CarteCalcul['horaires'],
+): JourCarte {
+  const gardes = [...jour.pieces]
+    .sort((a, b) => Number(a.proposition) - Number(b.proposition))
+    .slice(0, e.gardes)
+  const nouveaux = e.nouveaux.map((id) => ({
+    ...((id !== null && horaires?.get(id)) || PIECE_LIBRE),
+    proposition: true,
+  }))
+  return { pieces: [...gardes, ...nouveaux], manque: e.manque }
+}
+
 export function carteCalcul(
   semaines: ReadonlyMap<string, SemaineOut>,
   lundis: readonly string[],
@@ -51,6 +94,9 @@ export function carteCalcul(
 ): CarteCalcul {
   const horaires = new Map(referentiel.horaires.map((h) => [h.id, h]))
   return {
+    horaires: new Map(
+      referentiel.horaires.map((h) => [String(h.id), pieceHoraire(h)]),
+    ),
     lundis,
     jours: lundis.flatMap((l) => {
       const sem = semaines.get(l)
@@ -64,13 +110,8 @@ export function carteCalcul(
                 ? undefined
                 : horaires.get(a.type_shift_id)
             return {
-              couleur: h?.couleur ?? null,
+              ...(h ? pieceHoraire(h) : PIECE_LIBRE),
               proposition: !a.epinglee,
-              libelle: !h
-                ? 'Horaire spécifique'
-                : h.periode
-                  ? `Shift ${NOM_MOMENT[h.periode] ?? h.periode}`
-                  : 'Shift',
             }
           }),
         manque: (sem?.a_pourvoir ?? [])
@@ -108,7 +149,57 @@ export function colonneDuJour(
   let pleines = total === 0 ? 0 : Math.round((hauteur * n) / total)
   if (n > 0) pleines = Math.max(1, pleines)
   if (jour.manque > 0) pleines = Math.min(hauteur - 1, pleines)
-  return Array.from({ length: hauteur }, (_, k) =>
-    k < pleines ? jour.pieces[Math.floor((k * n) / pleines)] : null,
-  )
+  if (pleines === 0) return Array.from({ length: hauteur }, () => null)
+  // Une MOYENNE du jour : chaque sorte de shift (sa couleur) a sa part des
+  // cases, et au moins une. La nuit ne disparaît jamais derrière les équipes
+  // de jour, plus nombreuses (demande utilisateur du 2026-12-16).
+  const groupes: Piece[][] = []
+  for (const p of jour.pieces) {
+    const g = groupes.find(
+      (x) => x[0].couleur === p.couleur && !!x[0].nuit === !!p.nuit,
+    )
+    if (g) g.push(p)
+    else groupes.push([p])
+  }
+  // Moins de cases que de sortes : la nuit d'abord, puis les plus nombreuses.
+  const gardes =
+    groupes.length <= pleines
+      ? groupes
+      : [...groupes]
+          .sort(
+            (a, b) =>
+              Number(!!b[0].nuit) - Number(!!a[0].nuit) || b.length - a.length,
+          )
+          .slice(0, pleines)
+  const retenus = groupes.filter((g) => gardes.includes(g))
+  const compte = retenus.reduce((t, g) => t + g.length, 0)
+  // La part de chacune, au moins une case ; le reste aux plus grands restes.
+  const parts = retenus.map((g) => (pleines * g.length) / compte)
+  const cases = parts.map((p) => Math.max(1, Math.floor(p)))
+  const ordre = parts
+    .map((p, i) => [p - cases[i], i] as const)
+    .sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  let ecart = pleines - cases.reduce((t, c) => t + c, 0)
+  for (const [, i] of ordre) {
+    if (ecart <= 0) break
+    cases[i]++
+    ecart--
+  }
+  // Trop de cases (les « au moins une ») : reprises aux plus servies.
+  while (ecart < 0) {
+    cases[cases.indexOf(Math.max(...cases))]--
+    ecart++
+  }
+  const colonne: Array<Piece | null> = retenus.flatMap((g, i) => {
+    // Dans une sorte : les validés d'abord.
+    const tri = [...g].sort(
+      (a, b) => Number(a.proposition) - Number(b.proposition),
+    )
+    return Array.from(
+      { length: cases[i] },
+      (_, k) => tri[Math.floor((k * tri.length) / cases[i])],
+    )
+  })
+  while (colonne.length < hauteur) colonne.push(null)
+  return colonne
 }

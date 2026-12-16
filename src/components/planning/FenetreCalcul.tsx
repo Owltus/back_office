@@ -6,16 +6,22 @@ import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
 import {
   lireAvancee,
-  lireMesures,
+  lireCombinaisons,
+  lireEsquisse,
   remettreMesures,
   suivreAvancee,
 } from '#/lib/planning/solveur.ts'
 import { ajouterJours } from '#/lib/planning/temps.ts'
-import { carteVide, colonneDuJour } from '#/components/planning/carteCalcul.ts'
+import {
+  carteVide,
+  colonneDuJour,
+  jourEsquisse,
+} from '#/components/planning/carteCalcul.ts'
 import type {
   CarteCalcul,
   JourCarte,
 } from '#/components/planning/carteCalcul.ts'
+import type { Esquisse } from '#/lib/planning/modele.ts'
 
 /**
  * Fenêtre du calcul du planning (demande utilisateur du 2026-11-03 : « une
@@ -49,20 +55,31 @@ import type {
  * jours déjà lus de la semaine en cours ; éteint sinon. Aucune date, aucune
  * phrase ; seul le temps écoulé de la semaine en cours est écrit.
  *
- * Même jour, suite : fenêtre PLUS GRANDE, cases TOUTES de la même taille
- * (le repère d'un jour est une case ronde sous sa colonne), seules les
- * semaines CALCULÉES sont montrées, tête de lecture BLANCHE, et chaque case
- * dit au survol ce que sa COULEUR représente (« Shift du matin, validé »,
- * « Place à pourvoir » : jamais une heure ni un jour). La fenêtre NE SE
- * FERME PLUS SEULE et c'est LA MÊME du début à la fin (ni fermeture ni
- * réouverture) : sous le schéma, DEUX chiffres seulement (décision du
- * même jour : « trop de choses ») sont là dès le début et montent en
- * direct, puis restent : le temps, et les « Combinaisons testées » (une par
- * personne, jour, poste et horaire permis ; somme des semaines finies,
- * `lireMesures`). Le bouton « Arrêter le calcul » devient « Fermer ». Après
- * un arrêt demandé, elle se ferme. Refusés : semaines, shifts posés, places
- * à pourvoir, « Shifts possibles comparés », « Pistes explorées ». Un shift
- * en proposition est à `OPACITE_PROPOSITION`, un validé plein.
+ * Même jour, suite (état FINAL) : fenêtre PLUS GRANDE, cases TOUTES de la
+ * même taille, une semaine = un CARRÉ de 7 jours sur 7 cases, seules les
+ * semaines CALCULÉES sont montrées, tête de lecture BLANCHE. Au survol, une
+ * case dit ce que sa COULEUR représente (« Shift du matin, validé »,
+ * « Place à pourvoir » : jamais une heure ni un jour). Un shift en
+ * proposition est à `OPACITE_PROPOSITION`, un validé plein.
+ *
+ * TEMPS RÉEL (« je préfère le temps réel », « changer les couleurs pendant
+ * la génération ») : après chaque étape résolue, le moteur envoie son
+ * planning PROVISOIRE de la semaine (`Esquisse`, `lireEsquisse`) ; la
+ * semaine en cours le montre aussitôt et ses cases changent d'une étape à
+ * l'autre. Sous chaque jour, un CARRÉ : vert si toutes les places sont
+ * tenues, ROUGE s'il en manque (gris tant que rien n'est calculé). Dans une
+ * colonne, chaque sorte de shift a au moins une case : la NUIT est toujours
+ * montrée (`colonneDuJour`). Retiré : les cases « déjà passées » sans
+ * couleur (incomprises).
+ *
+ * La fenêtre NE SE FERME PLUS SEULE et c'est LA MÊME du calcul au résultat
+ * (ni fermeture ni réouverture). Sous le schéma, DEUX chiffres seulement,
+ * là dès le début : le temps, et les « Combinaisons testées » (personne,
+ * jour, poste, horaire mis en balance, comptées à CHAQUE étape :
+ * `lireCombinaisons` ; le compteur DÉFILE d'un chiffre au suivant,
+ * `useCompteur`, sans jamais dépasser le vrai). « Arrêter le calcul » devient « Fermer » ; après un
+ * arrêt demandé, elle se ferme. Refusés : semaines, shifts posés, places à
+ * pourvoir, « Shifts possibles comparés », « Pistes explorées ».
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
@@ -158,7 +175,18 @@ export function FenetreCalcul({
   const part = useSyncExternalStore(suivreAvancee, lireAvancee, lireAvancee)
   // Ce que le calcul a étudié depuis le début de la séance (somme des
   // semaines finies : monte à chaque semaine).
-  const mesures = useSyncExternalStore(suivreAvancee, lireMesures, lireMesures)
+  const combinaisons = useSyncExternalStore(
+    suivreAvancee,
+    lireCombinaisons,
+    lireCombinaisons,
+  )
+  const defile = useCompteur(combinaisons)
+  // Le planning provisoire de la semaine en cours, après chaque étape.
+  const esquisse = useSyncExternalStore(
+    suivreAvancee,
+    lireEsquisse,
+    lireEsquisse,
+  )
   useEffect(() => {
     if (debut !== null) remettreMesures()
   }, [debut])
@@ -206,6 +234,7 @@ export function FenetreCalcul({
                 part={part}
                 arret={arret}
                 fini={fini}
+                esquisse={fini ? null : esquisse}
               />
 
               {/* Les mêmes chiffres pendant le calcul et à la fin : ils
@@ -218,7 +247,7 @@ export function FenetreCalcul({
                 />
                 <Chiffre
                   cle="combinaisons"
-                  valeur={nombre(mesures.possibilites)}
+                  valeur={nombre(defile)}
                   libelle="Combinaisons testées"
                 />
               </dl>
@@ -259,6 +288,43 @@ export function FenetreCalcul({
 }
 
 const nombre = (n: number) => n.toLocaleString('fr-FR')
+
+/** Durée du défilement du compteur vers un nouveau chiffre, en ms. */
+export const DEFILEMENT_MS = 900
+
+/**
+ * Compteur qui DÉFILE (demande utilisateur du 2026-12-16 : « un compteur
+ * qui tourne à toute vitesse ») : le moteur ne donne son chiffre qu'à la fin
+ * de chaque niveau, donc le compteur court du chiffre affiché au vrai en
+ * `DEFILEMENT_MS`. Il ne dépasse JAMAIS le vrai chiffre et finit dessus ;
+ * une remise à zéro est immédiate.
+ */
+function useCompteur(cible: number): number {
+  const [vu, setVu] = useState(cible)
+  const depart = useRef(cible)
+  useEffect(() => {
+    const de = depart.current
+    if (cible <= de) {
+      depart.current = cible
+      setVu(cible)
+      return
+    }
+    const pas = 40
+    let fait = 0
+    const t = setInterval(() => {
+      fait += pas
+      const v =
+        fait >= DEFILEMENT_MS
+          ? cible
+          : Math.floor(de + ((cible - de) * fait) / DEFILEMENT_MS)
+      depart.current = v
+      setVu(v)
+      if (v === cible) clearInterval(t)
+    }, pas)
+    return () => clearInterval(t)
+  }, [cible])
+  return Math.min(vu, cible)
+}
 
 /** Un shift en proposition est nettement plus pâle qu'un shift validé
  * (demande utilisateur du 2026-12-16 : la différence doit se voir). */
@@ -311,6 +377,7 @@ function Miniature({
   part,
   arret,
   fini,
+  esquisse,
 }: {
   carte: CarteCalcul
   calcul: CalculEnCours
@@ -319,6 +386,8 @@ function Miniature({
   arret: boolean
   /** Calcul fini : toutes les semaines sont faites, plus de tête. */
   fini: boolean
+  /** Le planning provisoire de la semaine en cours (null : pas encore). */
+  esquisse: Esquisse | null
 }) {
   const n = HAUTEUR
   const total = n * 7
@@ -377,10 +446,16 @@ function Miniature({
         // Seules les semaines calculées sont montrées ; `s` : leur place
         // dans la carte (-1 : pas lue, des jours vides).
         const s = carte.lundis.indexOf(l)
-        const jourDe = (j: number): JourCarte =>
-          s === -1 ? JOUR_VIDE : carte.jours[s * 7 + j]
         const etat: EtatSemaineCalcul =
           k < rang ? 'faite' : k === rang ? 'en-cours' : 'a-faire'
+        // En direct : la semaine en cours montre ce que le calcul a posé à
+        // ce stade, dès sa première étape résolue.
+        const direct = etat === 'en-cours' ? esquisse : null
+        const jourDe = (j: number): JourCarte => {
+          const base = s === -1 ? JOUR_VIDE : carte.jours[s * 7 + j]
+          const e = direct?.jours.at(j)
+          return e ? jourEsquisse(base, e, carte.horaires) : base
+        }
         return (
           <div
             key={l}
@@ -399,34 +474,26 @@ function Miniature({
                     const rangCase = j * n + r
                     const lue =
                       etat === 'en-cours' && allumee && rangCase === position
-                    const vue =
-                      etat === 'en-cours' && rangCase < position && p === null
                     return (
                       <span
                         key={r}
-                        data-pixel={
-                          lue ? 'tete' : vue ? 'vue' : p ? 'shift' : 'vide'
-                        }
+                        data-pixel={lue ? 'tete' : p ? 'shift' : 'vide'}
                         title={
                           lue
                             ? 'Le calcul en est ici'
                             : p
                               ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
-                              : vue
-                                ? 'Déjà passé par le calcul'
-                                : jourDe(j).manque > 0
-                                  ? 'Place à pourvoir'
-                                  : 'Rien de prévu'
+                              : jourDe(j).manque > 0
+                                ? 'Place à pourvoir'
+                                : 'Rien de prévu'
                         }
                         className={cn(
                           'rounded-[2px]',
                           lue
                             ? 'bg-white shadow-[0_0_8px_2px] shadow-white/70'
-                            : vue
-                              ? 'bg-primary/25'
-                              : p
-                                ? p.couleur === null && 'bg-primary'
-                                : 'bg-muted',
+                            : p
+                              ? p.couleur === null && 'bg-primary'
+                              : 'bg-muted',
                         )}
                         style={
                           !lue && p
@@ -447,15 +514,14 @@ function Miniature({
             </div>
             <div aria-hidden="true" className="flex gap-[3px]">
               {Array.from({ length: 7 }, (_, j) => {
-                const manque = jourDe(j).manque > 0
+                // Vert ou rouge dès que le calcul a un résultat pour ce
+                // jour (fini, ou provisoire pour la semaine en cours).
                 const jour =
-                  etat === 'faite'
-                    ? manque
+                  etat === 'faite' || direct
+                    ? jourDe(j).manque > 0
                       ? 'manque'
                       : 'ok'
-                    : etat === 'en-cours' && (j + 1) * n <= position
-                      ? 'lu'
-                      : 'attente'
+                    : 'attente'
                 return (
                   <span
                     key={j}
@@ -465,20 +531,16 @@ function Miniature({
                         ? 'Toutes les places sont tenues'
                         : jour === 'manque'
                           ? 'Il reste des places à pourvoir'
-                          : jour === 'lu'
-                            ? 'Déjà passé par le calcul'
-                            : 'Pas encore calculé'
+                          : 'Pas encore calculé'
                     }
                     style={CASE}
                     className={cn(
-                      'rounded-full',
+                      'rounded-[2px]',
                       jour === 'ok'
                         ? 'bg-emerald-500'
                         : jour === 'manque'
-                          ? 'bg-amber-500'
-                          : jour === 'lu'
-                            ? 'bg-primary'
-                            : 'bg-muted',
+                          ? 'bg-red-500'
+                          : 'bg-muted',
                     )}
                   />
                 )

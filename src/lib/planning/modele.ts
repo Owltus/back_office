@@ -749,17 +749,27 @@ export interface Resultat {
   /** Jours fériés rattrapés placés (R-FERIE-RATTRAPE) : au plus un par
    * personne. Absent : aucun. */
   jfr?: Array<{ salarieId: string; jour: number; ferie?: boolean }>
-  /** Ce que le calcul a examiné (bilan de la fenêtre du calcul, 2026-12-16). */
-  mesures?: MesuresCalcul
 }
 
-export interface MesuresCalcul {
-  /** Shifts possibles comparés : un par personne, jour, poste et horaire
-   * permis. */
-  possibilites: number
-  /** Pistes explorées par le solveur (nœuds de sa recherche), toutes
-   * résolutions de la semaine réunies. 0 quand il ne le dit pas. */
-  pistes: number
+/**
+ * ESQUISSE (2026-12-16, demande utilisateur : « plus de temps réel ») : le
+ * planning PROVISOIRE de la semaine après un niveau du calcul, pour la
+ * fenêtre du calcul. Les niveaux suivants peuvent encore le changer.
+ */
+export interface Esquisse {
+  /** Un par jour de la semaine (7). */
+  jours: Array<{
+    /** Horaires (id en texte, null : horaire libre) des shifts que le
+     * calcul pose à ce stade. */
+    nouveaux: Array<string | null>
+    /** Shifts déjà là, gardés tels quels. */
+    gardes: number
+    /** Places restées vides à ce stade. */
+    manque: number
+  }>
+  /** Combinaisons (personne, jour, poste, horaire) que ce niveau a mises
+   * en balance. */
+  combinaisons: number
 }
 
 /** PREMIER JOUR DU CONTRAT (demande d'une responsable du 2026-11-04 : « mes

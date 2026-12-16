@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   casePour,
+  DEFILEMENT_MS,
   FenetreCalcul,
   HAUTEUR,
   OPACITE_PROPOSITION,
@@ -174,12 +175,12 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     const enCours = () => semainesVues()[1]
     const total = 7 * HAUTEUR
     // Rien de fait : la tête reste sur la première case, quel que soit le
-    // temps passé, et rien n'est marqué lu.
+    // temps passé, et aucun jour n'a encore de résultat.
     act(() => {
       vi.advanceTimersByTime(PAS_MS * 40)
     })
-    expect(pixels(enCours()).filter((p) => p === 'vue')).toHaveLength(0)
-    expect(enCours().querySelectorAll('[data-jour=lu]')).toHaveLength(0)
+    expect(pixels(enCours()).indexOf('tete')).toBeLessThanOrEqual(0)
+    expect(enCours().querySelectorAll('[data-jour=attente]')).toHaveLength(7)
     // La moitié : elle avance case par case jusqu'à la moitié, pas plus.
     act(() => signalerAvancee(0.5))
     act(() => {
@@ -193,18 +194,19 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     const tete = apres.indexOf('tete')
     const moitie = casePour(0.5, total)
     expect(tete === moitie || tete === -1).toBe(true)
-    // Les pièces en place restent ; les cases vides passées s'éclairent.
+    // Les pièces en place restent ; une case vide passée reste vide (plus
+    // de case « déjà passée » sans couleur : incomprise, 2026-12-16).
     expect(apres.slice(0, 4)).toEqual(['shift', 'shift', 'shift', 'shift'])
-    expect(apres[4]).toBe('vue')
-    expect(apres.slice(moitie + 1).includes('vue')).toBe(false)
-    // Trois jours entièrement lus sur sept.
-    expect(enCours().querySelectorAll('[data-jour=lu]')).toHaveLength(3)
+    expect(apres[4]).toBe('vide')
+    expect(apres.includes('vue')).toBe(false)
     // Une avancée qui reviendrait en arrière ne fait pas reculer la tête.
     act(() => signalerAvancee(0.2))
-    act(() => {
-      vi.advanceTimersByTime(PAS_MS * 20)
-    })
-    expect(pixels(enCours())[moitie - 1]).toBe('vue')
+    for (let k = 0; k < 20; k++) {
+      act(() => {
+        vi.advanceTimersByTime(PAS_MS)
+      })
+      expect([moitie, -1]).toContain(pixels(enCours()).indexOf('tete'))
+    }
     // Seule la semaine en cours a une tête.
     expect(pixels(semainesVues()[0]).includes('tete')).toBe(false)
     expect(pixels(semainesVues()[2]).includes('tete')).toBe(false)
@@ -235,6 +237,97 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       (semainesVues()[1].querySelector('[data-pixel=shift]') as HTMLElement)
         .style.opacity,
     ).toBe(String(OPACITE_PROPOSITION))
+  })
+
+  it('temps réel : la semaine en cours montre le planning provisoire du calcul', () => {
+    render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={{
+          ...carte,
+          horaires: new Map([
+            ['7', { couleur: '#0000ff', libelle: 'Shift de nuit', nuit: true }],
+          ]),
+        }}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const enCours = () => semainesVues()[1]
+    const jours = (e: Element) =>
+      [...e.querySelectorAll('[data-jour]')].map((x) =>
+        x.getAttribute('data-jour'),
+      )
+    expect(chiffres().combinaisons).toBe('0')
+    // Une étape résolue : le lundi garde son shift validé et reçoit une
+    // nuit ; il ne manque plus rien ce jour-là, une place le mardi.
+    const vide = { nouveaux: [], gardes: 0, manque: 0 }
+    act(() =>
+      signalerAvancee(0.2, {
+        jours: [
+          { nouveaux: ['7'], gardes: 1, manque: 0 },
+          { ...vide, manque: 1 },
+          vide,
+          vide,
+          vide,
+          vide,
+          vide,
+        ],
+        combinaisons: 1200,
+      }),
+    )
+    const lundi = [...enCours().querySelectorAll('[data-colonne]')][0]
+    // Colonne pleine (la tête de lecture peut couvrir une case).
+    expect(lundi.querySelectorAll('[data-pixel=vide]')).toHaveLength(0)
+    const cases = [...lundi.querySelectorAll<HTMLElement>('[data-pixel=shift]')]
+    expect(cases.map((c) => c.title)).toContain('Shift de nuit, en proposition')
+    expect(cases.map((c) => c.title)).toContain('Shift du matin, validé')
+    // Les repères : carrés, verts ou rouges dès qu'il y a un résultat.
+    expect(jours(enCours())).toEqual([
+      'ok',
+      'manque',
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+      'ok',
+    ])
+    const rouge = enCours().querySelector('[data-jour=manque]') as HTMLElement
+    expect(rouge.className).toContain('bg-red-500')
+    expect(rouge.className).not.toContain('rounded-full')
+    // Les semaines pas encore calculées n'ont pas de résultat.
+    expect(jours(semainesVues()[2])).toContain('attente')
+    // Les combinaisons montent à chaque étape : le compteur défile vers le
+    // vrai chiffre, sans jamais le dépasser, et finit dessus.
+    const lu = () => Number(chiffres().combinaisons?.replace(/\s/g, ''))
+    act(() => {
+      vi.advanceTimersByTime(DEFILEMENT_MS / 2)
+    })
+    expect(lu()).toBeGreaterThan(0)
+    expect(lu()).toBeLessThan(1200)
+    act(() => {
+      vi.advanceTimersByTime(DEFILEMENT_MS)
+    })
+    expect(lu()).toBe(1200)
+    act(() =>
+      signalerAvancee(0.4, {
+        jours: Array.from({ length: 7 }, () => vide),
+        combinaisons: 1200,
+      }),
+    )
+    act(() => {
+      vi.advanceTimersByTime(DEFILEMENT_MS / 2)
+    })
+    expect(lu()).toBeGreaterThan(1200)
+    expect(lu()).toBeLessThan(2400)
+    act(() => {
+      vi.advanceTimersByTime(DEFILEMENT_MS)
+    })
+    expect(lu()).toBe(2400)
+    // L'étape suivante peut changer le planning provisoire.
+    expect([...enCours().querySelectorAll('[data-pixel=shift]')]).toHaveLength(
+      0,
+    )
   })
 
   it('une semaine est un carré : 7 jours sur 7 cases (2026-12-16)', () => {
@@ -392,7 +485,6 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(tete.getAttribute('title')).toBe('Le calcul en est ici')
     expect(tete.className).toContain('bg-white')
     expect(tete.className).not.toContain('amber')
-    expect(titres(s[1], '[data-pixel=vue]')[0]).toBe('Déjà passé par le calcul')
   })
 
   it('la tête n’est jamais sur la dernière case avant la fin', () => {

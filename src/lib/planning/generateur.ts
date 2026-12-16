@@ -102,6 +102,7 @@ import {
 import type {
   AffectationSolveur,
   Creneau,
+  Esquisse,
   Manque,
   Probleme,
   Resultat,
@@ -4484,10 +4485,13 @@ function resoudreModele(
     tempsMax,
     graine,
     seulementDernier = false,
+    apresNiveau,
   }: {
     tempsMax: number
     graine: number
     seulementDernier?: boolean
+    /** Après chaque niveau résolu : la solution à ce stade. */
+    apresNiveau?: (valeur: (v: string) => number) => void
   },
 ): SolutionModele {
   const reglages = {
@@ -4557,10 +4561,12 @@ function resoudreModele(
         if (!valeursX) return inconnu
         prouve = false
       } else {
-        valeursX = new Map(
+        const lues = new Map(
           Object.entries(solution.Columns).map(([v, c]) => [v, c.Primal ?? 0]),
         )
+        valeursX = lues
         if (statut !== 'optimal') prouve = false
+        apresNiveau?.((v) => Math.round(lues.get(v) ?? 0))
       }
       bornes.push({ couts, haut: borneNiveau(valeurDe(couts), entiers(couts)) })
     }
@@ -4648,7 +4654,6 @@ function resoudreModele(
       h.changeColsCost(toutes, objectif)
       if (x) h.setSolution({ colValue: x.map(Math.round) })
       const s = h.run().modelStatus
-      pistes += Number(h.info.get('mip_node_count')) || 0
       const xk =
         s !== STATUT_IMPOSSIBLE &&
         Number(h.info.get('primal_solution_status')) === 2
@@ -4661,6 +4666,10 @@ function resoudreModele(
       } else {
         x = xk
         if (s !== STATUT_OPTIMAL) prouve = false
+        apresNiveau?.((v) => {
+          const i = index.get(v)
+          return i === undefined ? 0 : Math.round(xk[i])
+        })
       }
     } finally {
       h.dispose()
@@ -4762,10 +4771,43 @@ function resoudreUneFois(
   )
   // CALCUL PAR NIVEAUX (plus haut) ; l'affinage, lui, le confort seul :
   // ses priorités sont déjà bornées (`OptionsConstruction.affiner`).
+  // Le planning provisoire après chaque niveau, pour la fenêtre du calcul
+  // (`Esquisse`). Lu seulement quand quelqu'un suit l'avancée.
+  const parId = new Map(p.creneaux.map((c) => [c.id, c]))
+  const esquisser = (valeur: (v: string) => number) => {
+    const jours: Esquisse['jours'] = Array.from({ length: 7 }, () => ({
+      nouveaux: [],
+      gardes: 0,
+      manque: 0,
+    }))
+    const jour = (creneauId: string) => {
+      const c = parId.get(creneauId)
+      return c ? jours.at(jourDe(c)) : undefined
+    }
+    for (const [k, v] of x) {
+      if (valeur(v) !== 1) continue
+      const [, creneauId] = scinder(k)
+      const j = jour(creneauId)
+      if (!j) continue
+      if (p.imposees.has(k)) j.gardes++
+      else j.nouveaux.push(parId.get(creneauId)?.typeShift ?? null)
+    }
+    for (const [creneauId, v] of manque) {
+      const j = jour(creneauId)
+      if (j) j.manque += valeur(v)
+    }
+    // Les personnes qui manquent au tableau de l'accueil comptent aussi.
+    for (const { v, consigne } of minimums) {
+      const j = jours.at(p.consignes[consigne].jour)
+      if (j) j.manque += valeur(v)
+    }
+    suivi?.esquisse({ jours, combinaisons: x.size })
+  }
   const solution = resoudreModele(highs, modele, {
     tempsMax,
     graine: p.graine,
     seulementDernier: !!affiner,
+    apresNiveau: suivi ? esquisser : undefined,
   })
   const { statut, valeur } = solution
   if (statut === 'inconnu') return echec()
@@ -5016,14 +5058,14 @@ export const estRemplacant = (c: Creneau) => c.place !== null && !c.etoile
  * passe prend `PART_PASSE` de ce qui reste quand une autre peut suivre,
  * tout le reste sinon. À l'intérieur d'un niveau, le solveur ne dit rien.
  */
-export type Avancee = (part: number) => void
-/** Pistes explorées pendant le `generer` en cours (`MesuresCalcul`). */
-let pistes = 0
+export type Avancee = (part: number, esquisse?: Esquisse) => void
 const PART_PASSE = 0.6
 let suivi: {
   /** Une passe commence ; `apres` : combien peuvent encore la suivre. */
   passe: (apres: number) => void
   niveau: (k: number, n: number) => void
+  /** Le planning provisoire après un niveau résolu. */
+  esquisse: (e: Esquisse) => void
 } | null = null
 
 function suivre(avancee: Avancee | undefined, extra: () => number) {
@@ -5040,6 +5082,7 @@ function suivre(avancee: Avancee | undefined, extra: () => number) {
       vu = Math.max(vu, a + ((b - a) * k) / Math.max(1, n))
       avancee(vu)
     },
+    esquisse: (e) => avancee(vu, e),
   }
 }
 
@@ -5070,12 +5113,10 @@ export function generer(
   // peut encore venir.
   let repli = p.suivante ? 1 : 0
   suivre(avancee, () => repli)
-  pistes = 0
   try {
-    const r = genererBorne(p, highs, () => {
+    return genererBorne(p, highs, () => {
       repli = 0
     })
-    return { ...r, mesures: { possibilites: p.creneaux.length, pistes } }
   } finally {
     suivi = null
     avancee?.(1)

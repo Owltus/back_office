@@ -10,6 +10,7 @@ import {
   salarieSolveur,
 } from '#/lib/planning/modele.ts'
 import type {
+  Esquisse,
   Probleme,
   SalarieSolveur,
   Suivante,
@@ -263,7 +264,23 @@ describe('horizon glissant', () => {
       suivante: { personnes: new Map([['A', esquisse()]]), groupes: [] },
     })
     const parts: number[] = []
-    generer(p, highs, (x) => parts.push(x))
+    const esquisses: Esquisse[] = []
+    generer(p, highs, (x, e) => {
+      parts.push(x)
+      if (e) esquisses.push(e)
+    })
+    // Temps réel (2026-12-16) : après chaque étape résolue, le planning
+    // provisoire de la semaine, jour par jour, et les combinaisons mises
+    // en balance.
+    expect(esquisses.length).toBeGreaterThan(0)
+    for (const e of esquisses) {
+      expect(e.jours).toHaveLength(7)
+      expect(e.combinaisons).toBeGreaterThan(0)
+    }
+    const derniere = esquisses.at(-1)!
+    expect(
+      derniere.jours.reduce((t, j) => t + j.nouveaux.length + j.gardes, 0),
+    ).toBeGreaterThan(0)
     expect(parts.length).toBeGreaterThan(2)
     expect(parts[0]).toBe(0)
     expect(parts.at(-1)).toBe(1)
