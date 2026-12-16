@@ -418,9 +418,9 @@ function Chiffre({
 }
 
 /** Une retouche du schéma toutes les `PAS_CASE_MS` millisecondes. */
-export const PAS_CASE_MS = 40
+export const PAS_CASE_MS = 70
 /** Un changement, même gros, est fini en ce nombre de retouches au plus. */
-const RETOUCHES_MAX = 60
+const RETOUCHES_MAX = 45
 
 type Case = Piece | null
 const memeCase = (a: Case, b: Case) =>
@@ -436,13 +436,15 @@ const memeCase = (a: Case, b: Case) =>
  * des paquets de données qui arrivent d'un coup, mais les shifts au fur et à
  * mesure »). Le moteur rend son planning par étapes entières : d'une étape à
  * l'autre, l'écran passe donc de l'ancien au nouveau une case à la fois
- * (posée, retirée, changée de couleur), dans un ordre mêlé, sans jamais
+ * (posée, retirée, changée de couleur), comme un puzzle (du bas vers le
+ * haut de chaque jour), sans jamais
  * montrer autre chose que l'ancien ou le nouveau planning dans une case.
  * `cibles` : les cases voulues, par semaine. À l'ouverture, l'état est montré
  * tel quel ; `prefers-reduced-motion` : chaque changement d'un coup.
  */
 function useGrilleFluide(
   cibles: ReadonlyMap<string, readonly Case[]>,
+  hauteur: number,
 ): ReadonlyMap<string, readonly Case[]> {
   const [vues, setVues] = useState(cibles)
   const voulu = useRef(cibles)
@@ -482,16 +484,27 @@ function useGrilleFluide(
         )
         // Plus il y a de retouches, plus elles vont vite.
         const combien = Math.ceil(reste.length / RETOUCHES_MAX)
+        // COMME UN PUZZLE : une pièce se pose sur ce qui est déjà là, donc
+        // d'abord les cases du bas ; ce qui doit partir part ensuite, par
+        // le haut.
+        const rangDe = ([l, i]: [string, number]) => {
+          const ligne = i % hauteur
+          return voulu.current.get(l)![i] ? ligne : 2 * hauteur - ligne
+        }
         for (let k = 0; k < combien && reste.length; k++) {
           tic.current++
-          const [[l, i]] = reste.splice((tic.current * 13) % reste.length, 1)
+          const premier = Math.min(...reste.map(rangDe))
+          const choix = reste.filter((e) => rangDe(e) === premier)
+          const pris = choix[(tic.current * 13) % choix.length]
+          reste.splice(reste.indexOf(pris), 1)
+          const [l, i] = pris
           suite.get(l)![i] = voulu.current.get(l)![i]
         }
         return suite
       })
     }, PAS_CASE_MS)
     return () => clearInterval(t)
-  }, [enRetard, calme])
+  }, [enRetard, calme, hauteur])
   return vues
 }
 
@@ -502,24 +515,26 @@ export const HAUTEUR = 7
 export const OPACITE_ESSAI = 0.18
 /** Un battement des horaires à l'essai. */
 export const PAS_ESSAI_MS = 110
-const ESSAIS_PAR_PAS = 2
-const VIE_ESSAI = [3, 7] as const
+/** Jamais plus de pièces à l'essai à la fois. */
+export const ESSAIS_MAX = 3
+const VIE_ESSAI = [4, 8] as const
 
 /**
- * LE CALCUL VIT (demande utilisateur du 2026-12-16 : « si l'utilisateur voit
+ * LE CALCUL VIT (demandes utilisateur du 2026-12-16 : « si l'utilisateur voit
  * seulement les combinaisons s'incrémenter sans voir l'interface bouger, il
- * peut croire que ça bug… des shifts qui viendraient se poser, même s'ils
- * sont modifiés dans la foulée »). Le solveur ne dit rien pendant une étape,
- * qui peut durer : en attendant, des horaires que le calcul a RÉELLEMENT à
- * l'essai ce jour-là (`Esquisse.candidats` : ceux de ses combinaisons)
- * viennent se poser un instant dans les cases vides ou en proposition de la
- * semaine en cours (jamais sur un shift validé), très pâles, puis repartent. Ce n'est pas un planning : la case dit
- * « Horaire à l'essai », et ni les chiffres ni les repères n'en tiennent
- * compte. Rend case → horaire. Rien si `prefers-reduced-motion`.
+ * peut croire que ça bug », puis « comme un puzzle… un shift réellement
+ * choisi doit arrêter de clignoter… que les clignotements soient cohérents »).
+ * Le solveur ne dit rien pendant une étape. En attendant, la PROCHAINE PIÈCE
+ * d'un jour est à l'essai : dans la première case libre de ce jour (posée sur
+ * ce qui est déjà là, jamais en l'air), un horaire que le calcul peut
+ * RÉELLEMENT poser ce jour-là (`Esquisse.candidats`) apparaît, très pâle,
+ * puis repart. Jamais sur une case tenue (un shift choisi ne clignote pas),
+ * jamais un jour où il ne reste rien à pourvoir, peu à la fois. Ce n'est pas
+ * un planning : la case dit « Horaire à l'essai », chiffres et repères n'en
+ * tiennent pas compte. Rend jour → horaire. Rien si `prefers-reduced-motion`.
  */
 function useEssais(
   candidats: Esquisse['candidats'] | null,
-  hauteur: number,
 ): ReadonlyMap<number, string | null> {
   const [essais, setEssais] = useState<
     ReadonlyMap<number, { horaire: string | null; reste: number }>
@@ -540,25 +555,25 @@ function useEssais(
           number,
           { horaire: string | null; reste: number }
         >()
-        for (const [i, e] of avant)
-          if (e.reste > 1) suite.set(i, { ...e, reste: e.reste - 1 })
-        for (let k = 0; k < ESSAIS_PAR_PAS; k++) {
-          const i = Math.floor(Math.random() * 7 * hauteur)
-          const duJour = candidats[Math.floor(i / hauteur)] ?? []
-          if (duJour.length === 0 || suite.has(i)) continue
-          suite.set(i, {
-            horaire: duJour[Math.floor(Math.random() * duJour.length)],
-            reste:
-              VIE_ESSAI[0] +
-              Math.floor(Math.random() * (VIE_ESSAI[1] - VIE_ESSAI[0])),
-          })
+        for (const [j, e] of avant)
+          if (e.reste > 1) suite.set(j, { ...e, reste: e.reste - 1 })
+        if (suite.size < ESSAIS_MAX) {
+          const j = Math.floor(Math.random() * 7)
+          const duJour = candidats[j] ?? []
+          if (duJour.length > 0 && !suite.has(j))
+            suite.set(j, {
+              horaire: duJour[Math.floor(Math.random() * duJour.length)],
+              reste:
+                VIE_ESSAI[0] +
+                Math.floor(Math.random() * (VIE_ESSAI[1] - VIE_ESSAI[0])),
+            })
         }
         return suite
       })
     }, PAS_ESSAI_MS)
     return () => clearInterval(t)
-  }, [actif, candidats, hauteur])
-  return new Map([...essais].map(([i, e]) => [i, e.horaire]))
+  }, [actif, candidats])
+  return new Map([...essais].map(([j, e]) => [j, e.horaire]))
 }
 
 type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire'
@@ -593,7 +608,7 @@ function Miniature({
   horaires: CarteCalcul['horaires']
 }) {
   const n = HAUTEUR
-  const essais = useEssais(candidats, n)
+  const essais = useEssais(candidats)
   // Les cases voulues, par semaine, et celles montrées (case par case).
   const semainesVues = new Map(visees.map((l) => [l, joursVus(l)]))
   const montrees = useGrilleFluide(
@@ -603,6 +618,7 @@ function Miniature({
         jours.flatMap((j) => colonneDuJour(j, n)),
       ]),
     ),
+    n,
   )
   const rang = fini ? visees.length : visees.indexOf(calcul.lundi)
   // Toutes les cases ont la même taille ; une semaine seule est montrée
@@ -651,15 +667,16 @@ function Miniature({
                 >
                   {Array.from({ length: n }, (_, r) => {
                     const p = cases[j * n + r] ?? null
-                    // Dans une case vide ou en proposition de la semaine
-                    // en cours (jamais sur un shift validé) : un horaire
-                    // que le calcul a à l'essai ce jour-là.
+                    // La prochaine pièce du jour, à l'essai : dans la
+                    // première case libre, s'il reste à pourvoir ce jour.
                     const aLEssai =
-                      (!p || p.proposition) &&
+                      !p &&
                       etat === 'en-cours' &&
-                      essais.has(j * n + r)
+                      essais.has(j) &&
+                      (r === 0 || !!cases[j * n + r - 1]) &&
+                      (!direct || jourDe(j).manque > 0)
                     const essai = aLEssai
-                      ? (horaires?.get(essais.get(j * n + r) ?? '') ?? {
+                      ? (horaires?.get(essais.get(j) ?? '') ?? {
                           couleur: null,
                         })
                       : null
@@ -671,14 +688,22 @@ function Miniature({
                           ? 'Place à pourvoir'
                           : 'Rien de prévu'
                     return (
-                      <Tip key={r} label={legende} side="top">
+                      <Tip
+                        key={`${r}-${p ? `${p.couleur}-${p.proposition}` : ''}`}
+                        label={legende}
+                        side="top"
+                      >
                         <span
                           data-pixel={p ? 'shift' : essai ? 'essai' : 'vide'}
                           data-legende={legende}
                           className={cn(
                             'rounded-[2px] transition-[background-color,opacity] duration-200',
                             p
-                              ? p.couleur === null && 'bg-primary'
+                              ? [
+                                  // Clac : la pièce se pose.
+                                  'animate-in zoom-in-50 duration-150',
+                                  p.couleur === null && 'bg-primary',
+                                ]
                               : essai
                                 ? essai.couleur === null && 'bg-primary'
                                 : 'bg-muted',

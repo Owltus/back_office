@@ -7,6 +7,7 @@ import {
   FenetreCalcul,
   HAUTEUR,
   OPACITE_PROPOSITION,
+  ESSAIS_MAX,
   OPACITE_ESSAI,
   PAS_CASE_MS,
   PAS_ESSAI_MS,
@@ -274,7 +275,14 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       // Jamais dans une autre semaine, jamais beaucoup à la fois.
       expect(essais(semainesVues()[0])).toHaveLength(0)
       expect(essais(semainesVues()[2])).toHaveLength(0)
-      expect(essais(semainesVues()[1]).length).toBeLessThanOrEqual(14)
+      const ici = essais(semainesVues()[1])
+      expect(ici.length).toBeLessThanOrEqual(ESSAIS_MAX)
+      // Comme un puzzle : la pièce à l'essai est posée sur ce qui est déjà
+      // là (première case libre du jour), jamais en l'air.
+      for (const e of ici) {
+        const dessous = e.previousElementSibling
+        if (dessous) expect(dessous.getAttribute('data-pixel')).toBe('shift')
+      }
     }
     expect(vus).toBeGreaterThan(0)
     const un = essais(semainesVues()[1])[0] as HTMLElement | undefined

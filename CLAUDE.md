@@ -3511,13 +3511,16 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   l'ancien planning au nouveau une case à la fois (`useGrilleFluide`, `PAS_CASE_MS`, ordre
   mêlé, fini en 60 retouches au plus), et Heures, À pourvoir, Combinaisons défilent vers leur
   valeur (`useCompteur`, dans les deux sens). `lireAvancee` n'est plus lu par la fenêtre.
-  LE CALCUL VIT (même jour : « il peut croire que ça bug… des shifts qui viendraient se poser,
-  même s'ils sont modifiés dans la foulée ») : le solveur ne dit rien pendant une étape, donc
-  des HORAIRES À L'ESSAI clignotent dans les cases vides ou en proposition de la semaine en
-  cours (`useEssais`, `OPACITE_ESSAI`, légende « Horaire à l'essai ») ; ce sont ceux des
-  combinaisons du modèle, jour par jour (`Esquisse.candidats`, envoyé avant le premier niveau,
-  `lireCandidats`), jamais un planning : chiffres et repères n'en tiennent pas compte, rien
-  sur un shift validé, rien une fois fini ou arrêté.
+  COMME UN PUZZLE (même jour : « tu viens poser les pièces une par une… un shift réellement
+  choisi doit arrêter de clignoter… des clignotements cohérents ») : les pièces se posent du
+  BAS vers le haut de chaque jour, ce qui part s'en va par le haut (`rangDe`), avec un petit
+  « clac » à la pose. Pendant qu'une étape tourne (le solveur ne dit rien), la PROCHAINE
+  pièce d'un jour est À L'ESSAI : dans la première case libre du jour, jamais en l'air, un
+  horaire que le calcul peut réellement poser ce jour-là (`Esquisse.candidats`, envoyé avant
+  le premier niveau, `lireCandidats`, `useEssais`, `OPACITE_ESSAI`, légende « Horaire à
+  l'essai ») ; `ESSAIS_MAX` (3) à la fois, jamais sur une case tenue, jamais un jour où il
+  ne reste rien à pourvoir, rien une fois fini ou arrêté ; chiffres et repères n'en tiennent
+  pas compte. Refusé : des clignotements partout, y compris sur les shifts choisis.
   LE SCHÉMA NE RECULE PAS (décision utilisateur : « je vois tous les shifts qui
   disparaissent, puis tu reviens à les replacer ») : une semaine se calcule en plusieurs
   passages (sans remplaçants, avec, repli sur la semaine seule, affinage), chacun reparti du
