@@ -3531,6 +3531,10 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   nuit ; aucun moment connu : en haut, comme avant. Les pièces à l'essai occupent les
   premières cases libres du jour, du bas vers le haut (`rangsLibres`). Une demande d'inverser
   l'ordre (matin en haut) a été ANNULÉE par l'utilisateur le même jour : ne pas la faire.
+  TITRE ET NUMÉRO DE SEMAINE (même jour, demande utilisateur, révise « aucune date, aucune
+  phrase » pour ces deux seuls textes) : titre visible « Calcul du planning », puis « Planning
+  calculé » (« Arrêt en cours » après un arrêt), et « S14 » au-dessus de chaque carré
+  (`numeroSemaine`, `data-semaine`) ; toujours ni date ni jour.
   TOUTE LA SEMAINE TRAVAILLE (même jour : « quelques cases par-ci par-là, ça fait léger…
   deux cases qui clignotent, comme s'il n'y avait plus que ça à faire ») : avant le premier
   planning, CHAQUE jour a sa pile d'essais (jusqu'à `ESSAIS_MAX` pièces empilées, qui monte,

@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Button } from '#/components/ui/button.tsx'
 import { Tip } from '#/components/shared/Tip.tsx'
 import { TooltipProvider } from '#/components/ui/tooltip.tsx'
+import { numeroSemaine } from '#/lib/planning/affichage.ts'
 import { cn } from '#/lib/utils.ts'
 import {
   lireCandidats,
@@ -258,12 +259,17 @@ export function FenetreCalcul({
           {vue && (
             <TooltipProvider delayDuration={120}>
               <div className="flex flex-col gap-6">
-                <DialogPrimitive.Title className="sr-only">
+                {/* Un titre à la fenêtre (demande utilisateur du
+                  2026-12-16), le même mot du début à la fin. */}
+                <DialogPrimitive.Title
+                  data-titre
+                  className="text-center text-base font-semibold"
+                >
                   {fini
-                    ? 'Calcul terminé'
+                    ? 'Planning calculé'
                     : arret
                       ? 'Arrêt en cours'
-                      : vue.titre}
+                      : 'Calcul du planning'}
                 </DialogPrimitive.Title>
 
                 <Miniature
@@ -673,6 +679,14 @@ function Miniature({
             data-etat={etat}
             className="flex shrink-0 flex-col gap-[7px]"
           >
+            {/* Le numéro de la semaine, rien d'autre (demande utilisateur
+              du 2026-12-16) : ni date, ni jour. */}
+            <div
+              data-semaine
+              className="text-center text-xs font-medium text-muted-foreground tabular-nums"
+            >
+              S{numeroSemaine(l)}
+            </div>
             <div aria-hidden="true" className="flex gap-[3px]">
               {Array.from({ length: 7 }, (_, j) => (
                 <div

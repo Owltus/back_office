@@ -44,7 +44,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
     const fenetre = screen.getByRole('alertdialog', {
-      name: 'Compléter le mois',
+      name: 'Calcul du planning',
     })
     // Refusé (2026-11-03) : ni date, ni durée promise, ni consigne.
     for (const mot of ['novembre', 'min au plus', 'proposition'])
@@ -135,8 +135,21 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(
       (s[2].querySelector('[data-pixel=shift]') as HTMLElement).style.opacity,
     ).toBe(String(OPACITE_PROPOSITION))
-    // Aucune date, aucun texte dans le dessin.
-    expect(screen.getByRole('progressbar').textContent).toBe('')
+    // Dans le dessin : le numéro de chaque semaine, rien d'autre (ni date,
+    // ni jour).
+    expect(screen.getByRole('progressbar').textContent).toBe('S45S46S47')
+    expect(
+      [...document.querySelectorAll('[data-semaine]')].map(
+        (e) => e.textContent,
+      ),
+    ).toEqual(['S45', 'S46', 'S47'])
+    // Un titre visible à la fenêtre.
+    expect(document.querySelector('[data-titre]')?.textContent).toBe(
+      'Calcul du planning',
+    )
+    expect(document.querySelector('[data-titre]')?.className).not.toContain(
+      'sr-only',
+    )
   })
 
   it('un trait par jour : vert tenu, orange à pourvoir, une fois la semaine faite', () => {
@@ -510,7 +523,9 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
         maintenant={horloge}
       />,
     )
-    const fenetre = screen.getByRole('alertdialog', { name: 'Calcul terminé' })
+    const fenetre = screen.getByRole('alertdialog', {
+      name: 'Planning calculé',
+    })
     // La MÊME fenêtre : ni fermée ni rouverte entre le calcul et le résultat.
     expect(fenetre).toBe(avant)
     // Toutes les semaines sont faites, plus de tête de lecture.
