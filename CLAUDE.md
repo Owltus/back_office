@@ -3504,7 +3504,14 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   jour, poste, horaire essayés, ajoutées à CHAQUE niveau : `lireCombinaisons` ; le
   compteur DÉFILE en `DEFILEMENT_MS`, `useCompteur`, sans jamais dépasser le vrai : le
   solveur ne dit rien à l'intérieur d'un niveau). Heures et À pourvoir = ce que le schéma
-  montre à l'instant (`joursVus`). LE SCHÉMA NE RECULE PAS (décision utilisateur : « je vois tous les shifts qui
+  montre à l'instant (`joursVus`). PLUS DE TÊTE DE LECTURE (décision utilisateur du même jour, ne pas la remettre) : elle se
+  posait sur un jour alors que le moteur traite la semaine ENTIÈRE à chaque étape (passage,
+  puis niveau de priorité), jamais un jour à la fois. À la place le schéma BOUGE CASE PAR
+  CASE (« pas des paquets de données d'un coup ») : d'une étape à l'autre, l'écran passe de
+  l'ancien planning au nouveau une case à la fois (`useGrilleFluide`, `PAS_CASE_MS`, ordre
+  mêlé, fini en 60 retouches au plus), et Heures, À pourvoir, Combinaisons défilent vers leur
+  valeur (`useCompteur`, dans les deux sens). `lireAvancee` n'est plus lu par la fenêtre.
+  LE SCHÉMA NE RECULE PAS (décision utilisateur : « je vois tous les shifts qui
   disparaissent, puis tu reviens à les replacer ») : une semaine se calcule en plusieurs
   passages (sans remplaçants, avec, repli sur la semaine seule, affinage), chacun reparti du
   niveau du rythme, qui ne place pas encore les heures ; une esquisse n'est montrée que si

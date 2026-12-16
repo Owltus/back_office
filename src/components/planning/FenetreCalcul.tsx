@@ -7,7 +7,6 @@ import { Tip } from '#/components/shared/Tip.tsx'
 import { TooltipProvider } from '#/components/ui/tooltip.tsx'
 import { cn } from '#/lib/utils.ts'
 import {
-  lireAvancee,
   lireCombinaisons,
   lireEsquisse,
   remettreMesures,
@@ -22,6 +21,7 @@ import {
 import type {
   CarteCalcul,
   JourCarte,
+  Piece,
 } from '#/components/planning/carteCalcul.ts'
 import type { Esquisse } from '#/lib/planning/modele.ts'
 
@@ -47,19 +47,18 @@ import type { Esquisse } from '#/lib/planning/modele.ts'
  * shifts posés, à la couleur de leur horaire, plus pâles en proposition ;
  * le reste, vide, est à pourvoir). Tout vient du planning réel : les pièces
  * déjà là sont montrées dès l'ouverture, et le résultat d'une semaine
- * apparaît dès qu'elle est finie. Dans la semaine en cours, la TÊTE DE
- * LECTURE (case BLANCHE, aucune couleur d'horaire : décision du même jour) monte chaque jour puis passe au suivant, à la
- * vitesse réelle du calcul (`lireAvancee` : niveaux résolus, jamais en
- * arrière) ; les cases vides qu'elle a passées s'éclairent. Chaque case
- * dit ce qu'elle est au survol (`title`). Sous chaque
- * jour, un trait : vert quand toutes ses places sont tenues, orange quand
- * il en reste à pourvoir (semaine calculée) ; couleur de l'app pour les
- * jours déjà lus de la semaine en cours ; éteint sinon. Aucune date, aucune
- * phrase ; seul le temps écoulé de la semaine en cours est écrit.
+ * apparaît dès qu'elle est finie. Aucune date, aucune phrase.
+ *
+ * PLUS DE TÊTE DE LECTURE (décision utilisateur du 2026-12-16, ne pas la
+ * remettre) : elle se posait sur un jour alors que le moteur traite la
+ * semaine ENTIÈRE à chaque étape (passage, puis niveau de priorité), jamais
+ * un jour à la fois ; sa position ne voulait rien dire comme jour. À la
+ * place, la semaine en cours BOUGE : d'une étape à l'autre, ses cases
+ * changent une à une (`useGrilleFluide`), sans paquet qui arrive d'un coup.
  *
  * Même jour, suite (état FINAL) : fenêtre PLUS GRANDE, cases TOUTES de la
  * même taille, une semaine = un CARRÉ de 7 jours sur 7 cases, seules les
- * semaines CALCULÉES sont montrées, tête de lecture BLANCHE. Au survol, une
+ * semaines CALCULÉES sont montrées. Au survol, une
  * case dit ce que sa COULEUR représente (« Shift du matin, validé »,
  * « Place à pourvoir » : jamais une heure ni un jour). Un shift en
  * proposition est à `OPACITE_PROPOSITION`, un validé plein.
@@ -181,7 +180,6 @@ export function FenetreCalcul({
     onArreter()
   }
 
-  const part = useSyncExternalStore(suivreAvancee, lireAvancee, lireAvancee)
   // Ce que le calcul a étudié depuis le début de la séance (somme des
   // semaines finies : monte à chaque semaine).
   const combinaisons = useSyncExternalStore(
@@ -226,6 +224,10 @@ export function FenetreCalcul({
     0,
   )
   const places = tous.reduce((t, j) => t + j.manque, 0)
+  // Les chiffres défilent vers leur valeur, comme les cases changent une
+  // à une.
+  const heuresVues = useCompteur(Math.round(minutes / 60))
+  const placesVues = useCompteur(places, false)
   // Le bouton du moment prend le focus (Arrêter, puis Fermer).
   useEffect(() => {
     if (fini) bouton.current?.focus()
@@ -262,7 +264,6 @@ export function FenetreCalcul({
                   joursVus={joursVus}
                   calcul={vue}
                   visees={semaines}
-                  part={part}
                   arret={arret}
                   fini={fini}
                   esquisse={fini ? null : esquisse}
@@ -279,13 +280,13 @@ export function FenetreCalcul({
                   />
                   <Chiffre
                     cle="heures"
-                    valeur={`${nombre(Math.round(minutes / 60))} h`}
+                    valeur={`${nombre(heuresVues)} h`}
                     libelle="Heures"
                     aide="Les heures de travail posées dans le planning, pauses déduites. Elles montent pendant le calcul."
                   />
                   <Chiffre
                     cle="places"
-                    valeur={nombre(places)}
+                    valeur={nombre(placesVues)}
                     libelle="À pourvoir"
                     aide="Les places encore sans personne. Elles descendent pendant le calcul ; ce qui reste à la fin est à pourvoir à la main."
                   />
@@ -340,17 +341,19 @@ export const DEFILEMENT_MS = 900
 
 /**
  * Compteur qui DÉFILE (demande utilisateur du 2026-12-16 : « un compteur
- * qui tourne à toute vitesse ») : le moteur ne donne son chiffre qu'à la fin
- * de chaque niveau, donc le compteur court du chiffre affiché au vrai en
- * `DEFILEMENT_MS`. Il ne dépasse JAMAIS le vrai chiffre et finit dessus ;
- * une remise à zéro est immédiate.
+ * qui tourne à toute vitesse », puis « pas des paquets d'un coup ») : le
+ * moteur ne donne ses chiffres qu'à la fin de chaque étape, donc le compteur
+ * court du chiffre affiché au vrai en `DEFILEMENT_MS`, vers le haut comme
+ * vers le bas. Il reste toujours ENTRE l'ancien et le vrai chiffre et finit
+ * sur le vrai ; une remise à zéro est immédiate.
  */
-function useCompteur(cible: number): number {
+function useCompteur(cible: number, depuisZero = true): number {
   const [vu, setVu] = useState(cible)
   const depart = useRef(cible)
   useEffect(() => {
     const de = depart.current
-    if (cible <= de) {
+    // Les places à pourvoir ne « montent » pas de zéro à l'ouverture.
+    if (cible === de || cible === 0 || (de === 0 && !depuisZero)) {
       depart.current = cible
       setVu(cible)
       return
@@ -362,14 +365,14 @@ function useCompteur(cible: number): number {
       const v =
         fait >= DEFILEMENT_MS
           ? cible
-          : Math.floor(de + ((cible - de) * fait) / DEFILEMENT_MS)
+          : Math.trunc(de + ((cible - de) * fait) / DEFILEMENT_MS)
       depart.current = v
       setVu(v)
       if (v === cible) clearInterval(t)
     }, pas)
     return () => clearInterval(t)
-  }, [cible])
-  return Math.min(vu, cible)
+  }, [cible, depuisZero])
+  return cible === 0 ? 0 : vu
 }
 
 /** Un shift en proposition est nettement plus pâle qu'un shift validé
@@ -406,13 +409,82 @@ function Chiffre({
   )
 }
 
-/** Un pas de la tête de lecture toutes les `PAS_MS` millisecondes. */
-export const PAS_MS = 90
+/** Une retouche du schéma toutes les `PAS_CASE_MS` millisecondes. */
+export const PAS_CASE_MS = 40
+/** Un changement, même gros, est fini en ce nombre de retouches au plus. */
+const RETOUCHES_MAX = 60
 
-/** Case où doit être la tête pour une part faite (0 à 1), sur `total`
- * cases : jamais la dernière avant la fin. */
-export function casePour(part: number, total: number): number {
-  return Math.max(0, Math.min(total - 1, Math.floor(Math.max(0, part) * total)))
+type Case = Piece | null
+const memeCase = (a: Case, b: Case) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.couleur === b.couleur &&
+    a.proposition === b.proposition &&
+    a.libelle === b.libelle)
+
+/**
+ * LE SCHÉMA BOUGE CASE PAR CASE (demande utilisateur du 2026-12-16 : « pas
+ * des paquets de données qui arrivent d'un coup, mais les shifts au fur et à
+ * mesure »). Le moteur rend son planning par étapes entières : d'une étape à
+ * l'autre, l'écran passe donc de l'ancien au nouveau une case à la fois
+ * (posée, retirée, changée de couleur), dans un ordre mêlé, sans jamais
+ * montrer autre chose que l'ancien ou le nouveau planning dans une case.
+ * `cibles` : les cases voulues, par semaine. À l'ouverture, l'état est montré
+ * tel quel ; `prefers-reduced-motion` : chaque changement d'un coup.
+ */
+function useGrilleFluide(
+  cibles: ReadonlyMap<string, readonly Case[]>,
+): ReadonlyMap<string, readonly Case[]> {
+  const [vues, setVues] = useState(cibles)
+  const voulu = useRef(cibles)
+  voulu.current = cibles
+  const calme =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // Les écarts entre ce qui est montré et ce qui est voulu.
+  const ecarts = (montre: ReadonlyMap<string, readonly Case[]>) => {
+    const r: Array<[string, number]> = []
+    for (const [l, cases] of voulu.current) {
+      const m = montre.get(l)
+      cases.forEach((c, i) => {
+        if (!m || !memeCase(m[i] ?? null, c)) r.push([l, i])
+      })
+    }
+    return r
+  }
+  const enRetard = ecarts(vues).length > 0
+  const tic = useRef(0)
+  useEffect(() => {
+    if (!enRetard) return
+    if (calme) {
+      setVues(voulu.current)
+      return
+    }
+    const t = setInterval(() => {
+      setVues((montre) => {
+        const reste = ecarts(montre)
+        if (reste.length === 0) return montre
+        const suite = new Map(
+          [...voulu.current].map(([l, cases]) => [
+            l,
+            cases.map((_, i) => montre.get(l)?.[i] ?? null),
+          ]),
+        )
+        // Plus il y a de retouches, plus elles vont vite.
+        const combien = Math.ceil(reste.length / RETOUCHES_MAX)
+        for (let k = 0; k < combien && reste.length; k++) {
+          tic.current++
+          const [[l, i]] = reste.splice((tic.current * 13) % reste.length, 1)
+          suite.get(l)![i] = voulu.current.get(l)![i]
+        }
+        return suite
+      })
+    }, PAS_CASE_MS)
+    return () => clearInterval(t)
+  }, [enRetard, calme])
+  return vues
 }
 
 /** Cases d'un jour, de bas en haut. */
@@ -423,14 +495,12 @@ type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire'
 const JOUR_VIDE: JourCarte = { pieces: [], manque: 0 }
 
 /**
- * Le planning en petit. Les semaines sont côte à côte ; dans celle qui se
- * calcule, la tête de lecture descend chaque jour, personne après personne,
- * puis passe au jour suivant, jusqu'à la case que donne l'avancée réelle.
+ * Le planning en petit. Les semaines sont côte à côte ; celle qui se
+ * calcule montre le planning provisoire du moteur, case par case.
  */
 function Miniature({
   calcul,
   visees,
-  part,
   arret,
   fini,
   esquisse,
@@ -440,43 +510,23 @@ function Miniature({
   joursVus: (lundi: string) => JourCarte[]
   calcul: CalculEnCours
   visees: readonly string[]
-  part: number
   arret: boolean
-  /** Calcul fini : toutes les semaines sont faites, plus de tête. */
+  /** Calcul fini : toutes les semaines sont faites. */
   fini: boolean
   /** Le planning provisoire de la semaine en cours (null : pas encore). */
   esquisse: Esquisse | null
 }) {
   const n = HAUTEUR
-  const total = n * 7
-  const cible = casePour(part, total)
-  // La tête repart du début à chaque semaine.
-  const [tete, setTete] = useState({ lundi: calcul.lundi, case: 0, tic: 0 })
-  const ici = tete.lundi === calcul.lundi ? tete.case : 0
-  const calme =
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  useEffect(() => {
-    if (arret || calme || fini) return
-    const t = setInterval(
-      () =>
-        setTete((e) => {
-          const c = e.lundi === calcul.lundi ? e.case : 0
-          return {
-            lundi: calcul.lundi,
-            case: c < cible ? c + 1 : c,
-            tic: e.tic + 1,
-          }
-        }),
-      PAS_MS,
-    )
-    return () => clearInterval(t)
-  }, [arret, calme, fini, cible, calcul.lundi])
-  const position = calme ? cible : Math.min(ici, total - 1)
-  // En route vers son palier, la tête reste allumée ; arrivée, elle clignote.
-  const allumee =
-    !arret && (calme || ici < cible || Math.floor(tete.tic / 5) % 2 === 0)
+  // Les cases voulues, par semaine, et celles montrées (case par case).
+  const semainesVues = new Map(visees.map((l) => [l, joursVus(l)]))
+  const montrees = useGrilleFluide(
+    new Map(
+      [...semainesVues].map(([l, jours]) => [
+        l,
+        jours.flatMap((j) => colonneDuJour(j, n)),
+      ]),
+    ),
+  )
   const rang = fini ? visees.length : visees.indexOf(calcul.lundi)
   // Toutes les cases ont la même taille ; une semaine seule est montrée
   // plus grande.
@@ -506,13 +556,13 @@ function Miniature({
         // En direct : la semaine en cours montre ce que le calcul a posé à
         // ce stade, dès sa première étape résolue.
         const direct = etat === 'en-cours' ? esquisse : null
-        const vus = joursVus(l)
+        const vus = semainesVues.get(l)!
         const jourDe = (j: number): JourCarte => vus[j]
+        const cases = montrees.get(l) ?? []
         return (
           <div
             key={l}
             data-etat={etat}
-            data-part={etat === 'en-cours' ? part : undefined}
             className="flex shrink-0 flex-col gap-[7px]"
           >
             <div aria-hidden="true" className="flex gap-[3px]">
@@ -522,32 +572,24 @@ function Miniature({
                   data-colonne
                   className="flex flex-col-reverse gap-[3px]"
                 >
-                  {colonneDuJour(jourDe(j), n).map((p, r) => {
-                    const rangCase = j * n + r
-                    const lue =
-                      etat === 'en-cours' && allumee && rangCase === position
-                    const legende = lue
-                      ? 'Le calcul en est ici'
-                      : p
-                        ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
-                        : jourDe(j).manque > 0
-                          ? 'Place à pourvoir'
-                          : 'Rien de prévu'
+                  {Array.from({ length: n }, (_, r) => {
+                    const p = cases[j * n + r] ?? null
+                    const legende = p
+                      ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
+                      : jourDe(j).manque > 0
+                        ? 'Place à pourvoir'
+                        : 'Rien de prévu'
                     return (
                       <Tip key={r} label={legende} side="top">
                         <span
-                          data-pixel={lue ? 'tete' : p ? 'shift' : 'vide'}
+                          data-pixel={p ? 'shift' : 'vide'}
                           data-legende={legende}
                           className={cn(
-                            'rounded-[2px]',
-                            lue
-                              ? 'bg-white shadow-[0_0_8px_2px] shadow-white/70'
-                              : p
-                                ? p.couleur === null && 'bg-primary'
-                                : 'bg-muted',
+                            'rounded-[2px] transition-[background-color,opacity] duration-200',
+                            p ? p.couleur === null && 'bg-primary' : 'bg-muted',
                           )}
                           style={
-                            !lue && p
+                            p
                               ? {
                                   ...CASE,
                                   background: p.couleur ?? undefined,
