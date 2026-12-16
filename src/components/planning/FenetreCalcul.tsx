@@ -16,7 +16,6 @@ import type {
   CarteCalcul,
   JourCarte,
 } from '#/components/planning/carteCalcul.ts'
-import type { MesuresCalcul } from '#/lib/planning/modele.ts'
 
 /**
  * Fenêtre du calcul du planning (demande utilisateur du 2026-11-03 : « une
@@ -51,12 +50,19 @@ import type { MesuresCalcul } from '#/lib/planning/modele.ts'
  * phrase ; seul le temps écoulé de la semaine en cours est écrit.
  *
  * Même jour, suite : fenêtre PLUS GRANDE, cases TOUTES de la même taille
- * (le repère d'un jour est une case comme les autres, sous sa colonne),
- * seules les semaines CALCULÉES sont montrées (pas les verrouillées ni les
- * passées), et la fenêtre NE SE FERME PLUS SEULE : à la fin, elle montre le
- * résultat, le temps total et ce que le calcul a examiné (`lireMesures` :
- * shifts possibles comparés, pistes explorées par le solveur), avec un
- * bouton Fermer. Après « Arrêter le calcul », elle se ferme comme avant.
+ * (le repère d'un jour est une case ronde sous sa colonne), seules les
+ * semaines CALCULÉES sont montrées, tête de lecture BLANCHE, et chaque case
+ * dit au survol ce que sa COULEUR représente (« Shift du matin, validé »,
+ * « Place à pourvoir » : jamais une heure ni un jour). La fenêtre NE SE
+ * FERME PLUS SEULE et c'est LA MÊME du début à la fin (ni fermeture ni
+ * réouverture) : sous le schéma, DEUX chiffres seulement (décision du
+ * même jour : « trop de choses ») sont là dès le début et montent en
+ * direct, puis restent : le temps, et les « Combinaisons testées » (une par
+ * personne, jour, poste et horaire permis ; somme des semaines finies,
+ * `lireMesures`). Le bouton « Arrêter le calcul » devient « Fermer ». Après
+ * un arrêt demandé, elle se ferme. Refusés : semaines, shifts posés, places
+ * à pourvoir, « Shifts possibles comparés », « Pistes explorées ». Un shift
+ * en proposition est à `OPACITE_PROPOSITION`, un validé plein.
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
@@ -79,92 +85,85 @@ export interface CalculEnCours {
   lundis?: readonly string[]
 }
 
-interface Bilan {
-  dernier: CalculEnCours
-  secondes: number
-  mesures: MesuresCalcul
-}
-
-const nombre = (n: number) => n.toLocaleString('fr-FR')
-
 export function FenetreCalcul({
   calcul,
   carte = null,
   onArreter,
   maintenant = () => Date.now(),
 }: {
-  /** `null` : plus de calcul en cours (la fenêtre montre alors son bilan,
+  /** `null` : plus de calcul en cours (la fenêtre reste sur son résultat,
    * jusqu'à « Fermer »). */
   calcul: CalculEnCours | null
-  /** Le planning en schéma, À JOUR (pendant le calcul comme au bilan). Sans
+  /** Le planning en schéma, À JOUR (pendant le calcul comme à la fin). Sans
    * lui : des jours vides. */
   carte?: CarteCalcul | null
   onArreter: () => void
   /** Horloge, injectable pour les tests. */
   maintenant?: () => number
 }) {
+  // Une séance : du premier `calcul` reçu à « Fermer ». La MÊME fenêtre
+  // passe du calcul au résultat (décision utilisateur du 2026-12-16 : ni
+  // fermeture ni réouverture) : l'état change PENDANT le rendu où `calcul`
+  // devient null, donc aucun rendu sans fenêtre entre les deux.
+  const [seance, setSeance] = useState<{
+    debut: number
+    dernier: CalculEnCours
+    /** Durée totale, figée à la fin du calcul. */
+    fin: number | null
+  } | null>(null)
   const [arret, setArret] = useState(false)
   const [ecoule, setEcoule] = useState(0)
-  const [bilan, setBilan] = useState<Bilan | null>(null)
   const bouton = useRef<HTMLButtonElement>(null)
-  const cle = calcul ? `${calcul.lundi}:${calcul.i}` : ''
-
   // L'horloge passe par une référence : une fonction neuve à chaque rendu
   // relançait le compte à 0:00 à chaque rendu.
   const horloge = useRef(maintenant)
   horloge.current = maintenant
 
-  // Une séance de calcul : du premier `calcul` reçu au retour à `null`.
-  // Finie d'elle-même : le bilan. Arrêtée : la fenêtre se ferme.
-  const seance = useRef<{ debut: number; dernier: CalculEnCours } | null>(null)
-  const arretDemande = useRef(false)
-  useEffect(() => {
-    if (calcul) {
-      if (seance.current) seance.current.dernier = calcul
-      else {
-        remettreMesures()
-        seance.current = { debut: horloge.current(), dernier: calcul }
-        setBilan(null)
-      }
-      return
-    }
-    const s = seance.current
-    if (!s) return
-    seance.current = null
-    if (arretDemande.current) {
-      arretDemande.current = false
+  if (calcul && (!seance || seance.fin !== null))
+    setSeance({ debut: horloge.current(), dernier: calcul, fin: null })
+  else if (calcul && seance && seance.dernier !== calcul)
+    setSeance({ ...seance, dernier: calcul })
+  else if (!calcul && seance && seance.fin === null) {
+    // Arrêtée à la demande : la fenêtre se ferme. Finie d'elle-même : elle
+    // reste, sur son résultat.
+    if (arret) {
+      setSeance(null)
       setArret(false)
-      return
-    }
-    setBilan({
-      dernier: s.dernier,
-      secondes: (horloge.current() - s.debut) / 1000,
-      mesures: lireMesures(),
-    })
-  }, [calcul])
+    } else
+      setSeance({
+        ...seance,
+        fin: (horloge.current() - seance.debut) / 1000,
+      })
+  }
 
-  // Temps de la semaine en cours : remis à zéro à chaque semaine.
+  const enCours = calcul !== null
+  const debut = seance?.debut ?? null
+  // Temps du calcul, depuis le début de la séance.
   useEffect(() => {
-    if (!cle) return
-    const debut = horloge.current()
-    setEcoule(0)
+    if (!enCours || debut === null) return
+    setEcoule((horloge.current() - debut) / 1000)
     const t = setInterval(
       () => setEcoule((horloge.current() - debut) / 1000),
       250,
     )
     return () => clearInterval(t)
-  }, [cle])
+  }, [enCours, debut])
 
   // Un seul arrêt : le bouton se désactive aussitôt.
   const arreter = () => {
-    arretDemande.current = true
     setArret(true)
     onArreter()
   }
 
   const part = useSyncExternalStore(suivreAvancee, lireAvancee, lireAvancee)
-  const vue = calcul ?? bilan?.dernier ?? null
-  const fini = !calcul && !!bilan
+  // Ce que le calcul a étudié depuis le début de la séance (somme des
+  // semaines finies : monte à chaque semaine).
+  const mesures = useSyncExternalStore(suivreAvancee, lireMesures, lireMesures)
+  useEffect(() => {
+    if (debut !== null) remettreMesures()
+  }, [debut])
+  const vue = calcul ?? seance?.dernier ?? null
+  const fini = !calcul && seance !== null && seance.fin !== null
   const semaines = vue
     ? Array.from(
         { length: vue.n },
@@ -172,7 +171,7 @@ export function FenetreCalcul({
           vue.lundis?.[k] ?? ajouterJours(vue.lundi, 7 * (k - (vue.i - 1))),
       )
     : []
-
+  const laCarte = carte ?? carteVide(semaines)
   // Le bouton du moment prend le focus (Arrêter, puis Fermer).
   useEffect(() => {
     if (fini) bouton.current?.focus()
@@ -192,7 +191,7 @@ export function FenetreCalcul({
             e.preventDefault()
             bouton.current?.focus()
           }}
-          className="fixed top-1/2 left-1/2 z-50 w-fit max-w-[calc(100%-2rem)] min-w-[22rem] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-8 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 print:hidden"
+          className="fixed top-1/2 left-1/2 z-50 w-fit max-w-[calc(100%-2rem)] min-w-[24rem] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-8 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 print:hidden"
         >
           {vue && (
             <div className="flex flex-col gap-6">
@@ -201,7 +200,7 @@ export function FenetreCalcul({
               </DialogPrimitive.Title>
 
               <Miniature
-                carte={carte ?? carteVide(semaines)}
+                carte={laCarte}
                 calcul={vue}
                 visees={semaines}
                 part={part}
@@ -209,34 +208,20 @@ export function FenetreCalcul({
                 fini={fini}
               />
 
-              {fini && bilan ? (
-                <dl
-                  data-bilan
-                  className="flex justify-center gap-8 text-center"
-                >
-                  <Chiffre
-                    valeur={duree(bilan.secondes)}
-                    libelle="Temps de calcul"
-                  />
-                  <Chiffre
-                    valeur={nombre(bilan.mesures.possibilites)}
-                    libelle="Shifts possibles comparés"
-                  />
-                  {bilan.mesures.pistes > 0 && (
-                    <Chiffre
-                      valeur={nombre(bilan.mesures.pistes)}
-                      libelle="Pistes explorées"
-                    />
-                  )}
-                </dl>
-              ) : (
-                <p
-                  data-avancee
-                  className="text-center text-xs tabular-nums text-muted-foreground"
-                >
-                  {duree(ecoule)}
-                </p>
-              )}
+              {/* Les mêmes chiffres pendant le calcul et à la fin : ils
+                  montent en direct, semaine après semaine. */}
+              <dl data-bilan className="flex justify-center gap-12 text-center">
+                <Chiffre
+                  cle="temps"
+                  valeur={duree(seance?.fin ?? ecoule)}
+                  libelle="Temps"
+                />
+                <Chiffre
+                  cle="combinaisons"
+                  valeur={nombre(mesures.possibilites)}
+                  libelle="Combinaisons testées"
+                />
+              </dl>
 
               {fini ? (
                 <Button
@@ -244,7 +229,7 @@ export function FenetreCalcul({
                   type="button"
                   variant="outline"
                   className="w-full"
-                  onClick={() => setBilan(null)}
+                  onClick={() => setSeance(null)}
                 >
                   Fermer
                 </Button>
@@ -273,10 +258,26 @@ export function FenetreCalcul({
   )
 }
 
-function Chiffre({ valeur, libelle }: { valeur: string; libelle: string }) {
+const nombre = (n: number) => n.toLocaleString('fr-FR')
+
+/** Un shift en proposition est nettement plus pâle qu'un shift validé
+ * (demande utilisateur du 2026-12-16 : la différence doit se voir). */
+export const OPACITE_PROPOSITION = 0.35
+
+function Chiffre({
+  cle,
+  valeur,
+  libelle,
+}: {
+  cle: string
+  valeur: string
+  libelle: string
+}) {
   return (
-    <div className="flex flex-col-reverse gap-1">
-      <dt className="text-xs text-muted-foreground">{libelle}</dt>
+    <div data-chiffre={cle} className="flex flex-col-reverse gap-1">
+      <dt className="text-xs whitespace-nowrap text-muted-foreground">
+        {libelle}
+      </dt>
       <dd className="text-lg font-semibold tabular-nums">{valeur}</dd>
     </div>
   )
@@ -410,12 +411,12 @@ function Miniature({
                           lue
                             ? 'Le calcul en est ici'
                             : p
-                              ? `${p.libelle} · ${p.proposition ? 'proposition' : 'validé'}`
+                              ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
                               : vue
-                                ? 'Déjà lu par le calcul'
+                                ? 'Déjà passé par le calcul'
                                 : jourDe(j).manque > 0
-                                  ? 'À pourvoir'
-                                  : 'Libre'
+                                  ? 'Place à pourvoir'
+                                  : 'Rien de prévu'
                         }
                         className={cn(
                           'rounded-[2px]',
@@ -432,7 +433,9 @@ function Miniature({
                             ? {
                                 ...CASE,
                                 background: p.couleur ?? undefined,
-                                opacity: p.proposition ? 0.55 : 1,
+                                opacity: p.proposition
+                                  ? OPACITE_PROPOSITION
+                                  : 1,
                               }
                             : CASE
                         }
@@ -444,8 +447,7 @@ function Miniature({
             </div>
             <div aria-hidden="true" className="flex gap-[3px]">
               {Array.from({ length: 7 }, (_, j) => {
-                const places = jourDe(j).manque
-                const manque = places > 0
+                const manque = jourDe(j).manque > 0
                 const jour =
                   etat === 'faite'
                     ? manque
@@ -460,11 +462,11 @@ function Miniature({
                     data-jour={jour}
                     title={
                       jour === 'ok'
-                        ? 'Jour tenu : toutes les places sont pourvues'
+                        ? 'Toutes les places sont tenues'
                         : jour === 'manque'
-                          ? `${places} place${places > 1 ? 's' : ''} à pourvoir`
+                          ? 'Il reste des places à pourvoir'
                           : jour === 'lu'
-                            ? 'Jour lu par le calcul'
+                            ? 'Déjà passé par le calcul'
                             : 'Pas encore calculé'
                     }
                     style={CASE}

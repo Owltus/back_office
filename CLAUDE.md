@@ -3480,16 +3480,22 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   la bande de cases en boucle, une ligne par personne. Vérifié en local sur janvier :
   paliers réels, semaine finie montrée aussitôt (5 jours verts, week-end orange).
   ⚠ Onglet Chrome non affiché : minuteries à 1 par seconde.
-  Suite du même jour (demandes utilisateur) : fenêtre PLUS GRANDE (`w-fit`, cases de
-  14 px, 22 px pour une semaine seule), TOUTES les cases de la même taille (le repère du
-  jour est une case ronde sous sa colonne), seules les semaines CALCULÉES sont montrées
-  (ni verrouillées ni passées), et la fenêtre NE SE FERME PLUS SEULE : à la fin, le
-  résultat reste affiché avec « Temps de calcul », « Shifts possibles comparés »
-  (créneaux du problème) et « Pistes explorées » (`mip_node_count` de HiGHS, masqué à
-  0), puis « Fermer » ; après « Arrêter le calcul », elle se ferme comme avant.
-  `Resultat.mesures` (`MesuresCalcul`), somme tenue par `solveur.ts` (`lireMesures`,
-  `remettreMesures` à l'ouverture). `carte` est une prop de `FenetreCalcul` (à jour
-  pendant le calcul comme au bilan), plus un champ de `CalculEnCours`. Tête de lecture BLANCHE (aucune couleur d'horaire, plus d'orange) et légende au survol de chaque case (`title` : « Matin · 07:00–15:45 · validé », « À pourvoir », « 2 places à pourvoir », « Le calcul en est ici » ; `Piece.libelle`).
+  Suite du même jour (demandes utilisateur, état FINAL) : fenêtre PLUS GRANDE (`w-fit`,
+  cases de 14 px, 22 px pour une semaine seule), TOUTES les cases de la même taille (le
+  repère du jour est une case ronde sous sa colonne), seules les semaines CALCULÉES sont
+  montrées, tête de lecture BLANCHE. Au survol, une case dit ce que sa COULEUR
+  représente, jamais une heure ni un jour (« Shift du matin, validé », « Place à
+  pourvoir », « Toutes les places sont tenues » ; `Piece.libelle`). Un shift en
+  proposition est à `OPACITE_PROPOSITION` (0,35), un validé plein. La fenêtre NE SE FERME
+  PLUS SEULE et c'est LA MÊME du calcul au résultat (l'état change pendant le rendu :
+  ni fermeture ni réouverture) : sous le schéma, DEUX chiffres seulement, là dès le début
+  et qui montent en direct, puis restent : « Temps » (total du calcul) et « Combinaisons
+  testées » (une par personne, jour, poste et horaire permis ; `Resultat.mesures`, somme
+  des semaines finies tenue par `solveur.ts`, `lireMesures`, `remettreMesures`). Le
+  bouton « Arrêter le calcul » devient « Fermer » ; après un arrêt demandé, elle se
+  ferme. `carte` est une prop de `FenetreCalcul`. Refusés, ne pas les remettre :
+  semaines faites, shifts posés, places à pourvoir, « Shifts possibles comparés »,
+  « Pistes explorées », « Scénarios essayés », heures dans les légendes.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

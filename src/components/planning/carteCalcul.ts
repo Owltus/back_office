@@ -19,7 +19,7 @@ export interface Piece {
   couleur: string | null
   /** Encore en proposition (pas validé). */
   proposition: boolean
-  /** Légende au survol : « Matin · 07:00–15:45 ». */
+  /** Ce que la couleur représente, sans heure ni jour : « Shift du matin ». */
   libelle: string
 }
 
@@ -37,13 +37,19 @@ export interface CarteCalcul {
   jours: readonly JourCarte[]
 }
 
+const NOM_MOMENT: Record<string, string> = {
+  matin: 'du matin',
+  middle: 'du milieu de journée',
+  soir: 'du soir',
+  nuit: 'de nuit',
+}
+
 export function carteCalcul(
   semaines: ReadonlyMap<string, SemaineOut>,
   lundis: readonly string[],
   referentiel: Referentiel,
 ): CarteCalcul {
   const horaires = new Map(referentiel.horaires.map((h) => [h.id, h]))
-  const nom = (m: string) => m.charAt(0).toUpperCase() + m.slice(1)
   return {
     lundis,
     jours: lundis.flatMap((l) => {
@@ -57,15 +63,14 @@ export function carteCalcul(
               a.type_shift_id === null
                 ? undefined
                 : horaires.get(a.type_shift_id)
-            const heures = `${a.debut}–${a.fin}`
             return {
               couleur: h?.couleur ?? null,
               proposition: !a.epinglee,
-              libelle: h?.periode
-                ? `${nom(h.periode)} · ${heures}`
-                : h
-                  ? heures
-                  : `Horaire spécifique · ${heures}`,
+              libelle: !h
+                ? 'Horaire spécifique'
+                : h.periode
+                  ? `Shift ${NOM_MOMENT[h.periode] ?? h.periode}`
+                  : 'Shift',
             }
           }),
         manque: (sem?.a_pourvoir ?? [])

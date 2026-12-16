@@ -104,9 +104,9 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
         {
           couleur: '#111111',
           proposition: false,
-          libelle: 'Matin · 07:00–15:45',
+          libelle: 'Shift du matin',
         },
-        { couleur: '#222222', proposition: true, libelle: '15:00–23:45' },
+        { couleur: '#222222', proposition: true, libelle: 'Shift' },
       ],
       manque: 3,
     })
@@ -115,7 +115,7 @@ describe('carteCalcul : ce qu’il y a vraiment dans le planning', () => {
       {
         couleur: null,
         proposition: false,
-        libelle: 'Horaire spécifique · 09:00–12:00',
+        libelle: 'Horaire spécifique',
       },
     ])
     expect(c.jours[6]).toEqual({ pieces: [], manque: 1 })

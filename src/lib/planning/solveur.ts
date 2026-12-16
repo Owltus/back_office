@@ -50,6 +50,7 @@ let mesures: MesuresCalcul = { possibilites: 0, pistes: 0 }
 export const lireMesures = () => mesures
 export function remettreMesures() {
   mesures = { possibilites: 0, pistes: 0 }
+  for (const a of abonnes) a()
 }
 function compter(r: Resultat) {
   if (!r.mesures) return
@@ -57,6 +58,8 @@ function compter(r: Resultat) {
     possibilites: mesures.possibilites + r.mesures.possibilites,
     pistes: mesures.pistes + r.mesures.pistes,
   }
+  // Les abonnés de l'avancée relisent aussi les mesures (même fenêtre).
+  for (const a of abonnes) a()
 }
 
 let worker: Worker | null = null

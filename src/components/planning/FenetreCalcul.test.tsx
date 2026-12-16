@@ -6,6 +6,7 @@ import {
   casePour,
   FenetreCalcul,
   HAUTEUR,
+  OPACITE_PROPOSITION,
   PAS_MS,
 } from '#/components/planning/FenetreCalcul.tsx'
 import type { CarteCalcul } from '#/components/planning/carteCalcul.ts'
@@ -71,7 +72,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
               {
                 couleur: '#ff0000',
                 proposition: k === 14,
-                libelle: 'Matin · 07:00–15:45',
+                libelle: 'Shift du matin',
               },
             ],
             manque: 1,
@@ -81,6 +82,13 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
   }
   const avecCarte = { ...mois, n: 3, lundis }
   const semainesVues = () => [...screen.getByRole('progressbar').children]
+  const chiffres = () =>
+    Object.fromEntries(
+      [...document.querySelectorAll('[data-chiffre]')].map((e) => [
+        e.getAttribute('data-chiffre'),
+        e.querySelector('dd')?.textContent,
+      ]),
+    )
   const pixels = (l: Element) =>
     [...l.querySelectorAll('[data-pixel]')].map((e) =>
       e.getAttribute('data-pixel'),
@@ -120,7 +128,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(p0.style.opacity).toBe('1')
     expect(
       (s[2].querySelector('[data-pixel=shift]') as HTMLElement).style.opacity,
-    ).toBe('0.55')
+    ).toBe(String(OPACITE_PROPOSITION))
     // Aucune date, aucun texte dans le dessin.
     expect(screen.getByRole('progressbar').textContent).toBe('')
   })
@@ -223,7 +231,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(
       (semainesVues()[1].querySelector('[data-pixel=shift]') as HTMLElement)
         .style.opacity,
-    ).toBe('0.55')
+    ).toBe(String(OPACITE_PROPOSITION))
   })
 
   it('toutes les cases ont la même taille, repères des jours compris', () => {
@@ -254,6 +262,13 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
         maintenant={horloge}
       />,
     )
+    const avant = screen.getByRole('alertdialog')
+    // Pendant le calcul : les mêmes chiffres, déjà là (ce que le schéma
+    // montre à l'instant).
+    expect(chiffres()).toEqual({
+      temps: '0:00',
+      combinaisons: '0',
+    })
     t = 222_000
     rerender(
       <FenetreCalcul
@@ -264,6 +279,8 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       />,
     )
     const fenetre = screen.getByRole('alertdialog', { name: 'Calcul terminé' })
+    // La MÊME fenêtre : ni fermée ni rouverte entre le calcul et le résultat.
+    expect(fenetre).toBe(avant)
     // Toutes les semaines sont faites, plus de tête de lecture.
     expect(semainesVues().map((e) => e.getAttribute('data-etat'))).toEqual([
       'faite',
@@ -273,10 +290,13 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(fenetre.querySelector('[data-pixel=tete]')).toBeNull()
     const bilan = fenetre.querySelector('[data-bilan]')!
     expect(bilan.textContent).toContain('3:42')
-    expect(bilan.textContent).toContain('Temps de calcul')
-    expect(bilan.textContent).toContain('Shifts possibles comparés')
-    // Sans mesure du solveur, la ligne des pistes n'est pas inventée.
+    // Refusés (2026-12-16) : les deux libellés incompris.
+    expect(bilan.textContent).not.toContain('Shifts possibles comparés')
     expect(bilan.textContent).not.toContain('Pistes')
+    expect(chiffres()).toEqual({
+      temps: '3:42',
+      combinaisons: '0',
+    })
     expect(
       screen.queryByRole('button', { name: 'Arrêter le calcul' }),
     ).toBeNull()
@@ -336,22 +356,25 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     const s = semainesVues()
     // Semaine faite : shifts, places à pourvoir, jours tenus ou non.
     expect(titres(s[0], '[data-pixel]').slice(0, 4)).toEqual([
-      'Matin · 07:00–15:45 · validé',
-      'Matin · 07:00–15:45 · validé',
-      'Matin · 07:00–15:45 · validé',
-      'À pourvoir',
+      'Shift du matin, validé',
+      'Shift du matin, validé',
+      'Shift du matin, validé',
+      'Place à pourvoir',
     ])
-    expect(titres(s[0], '[data-pixel]')[HAUTEUR]).toBe('Libre')
+    expect(titres(s[0], '[data-pixel]')[HAUTEUR]).toBe('Rien de prévu')
     expect(titres(s[0], '[data-jour]').slice(0, 4)).toEqual([
-      '1 place à pourvoir',
-      'Jour tenu : toutes les places sont pourvues',
-      'Jour tenu : toutes les places sont pourvues',
-      '2 places à pourvoir',
+      'Il reste des places à pourvoir',
+      'Toutes les places sont tenues',
+      'Toutes les places sont tenues',
+      'Il reste des places à pourvoir',
     ])
     expect(titres(s[2], '[data-pixel=shift]')[0]).toBe(
-      'Matin · 07:00–15:45 · proposition',
+      'Shift du matin, en proposition',
     )
     expect(titres(s[2], '[data-jour]')[0]).toBe('Pas encore calculé')
+    // Ce que la couleur représente : jamais une heure ni un jour.
+    for (const x of titres(screen.getByRole('progressbar'), '[title]'))
+      expect(x).not.toMatch(/\d|lundi|mardi|jour /i)
     // La tête de lecture : blanche, aucune couleur d'horaire.
     act(() => signalerAvancee(0.5))
     act(() => {
@@ -361,7 +384,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(tete.getAttribute('title')).toBe('Le calcul en est ici')
     expect(tete.className).toContain('bg-white')
     expect(tete.className).not.toContain('amber')
-    expect(titres(s[1], '[data-pixel=vue]')[0]).toBe('Déjà lu par le calcul')
+    expect(titres(s[1], '[data-pixel=vue]')[0]).toBe('Déjà passé par le calcul')
   })
 
   it('la tête n’est jamais sur la dernière case avant la fin', () => {
@@ -370,11 +393,11 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(casePour(1, 42)).toBe(41)
   })
 
-  it('le temps de la semaine en cours avance, et repart à zéro', () => {
+  it('le temps du calcul avance, sans repartir à zéro à chaque semaine', () => {
     const { rerender } = render(
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
-    const temps = () => document.querySelector('[data-avancee]')?.textContent
+    const temps = () => chiffres().temps
     expect(temps()).toBe('0:00')
     act(() => {
       t = 80_000
@@ -388,7 +411,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
         maintenant={horloge}
       />,
     )
-    expect(temps()).toBe('0:00')
+    expect(temps()).toBe('1:20')
   })
 
   it('aucune phrase, même quand le calcul dure', () => {
@@ -400,9 +423,9 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       vi.advanceTimersByTime(500)
     })
     expect(screen.queryByRole('status')).toBeNull()
-    expect(
-      screen.getByRole('alertdialog').querySelectorAll('p:not([data-avancee])'),
-    ).toHaveLength(0)
+    expect(screen.getByRole('alertdialog').querySelectorAll('p')).toHaveLength(
+      0,
+    )
   })
 
   it('avec l’horloge par défaut, le temps avance aussi', () => {
@@ -412,7 +435,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     act(() => {
       vi.advanceTimersByTime(6_000)
     })
-    expect(document.querySelector('[data-avancee]')?.textContent).toBe('0:06')
+    expect(chiffres().temps).toBe('0:06')
   })
 
   it('Arrêter le calcul appelle l’arrêt une fois, puis attend', () => {
