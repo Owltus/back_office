@@ -3497,16 +3497,21 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   tant que rien n'est calculé. Dans une colonne, chaque sorte de shift a sa part des
   cases et AU MOINS UNE : la NUIT est toujours montrée (`colonneDuJour`, `Piece.nuit`).
   La fenêtre NE SE FERME PLUS SEULE et c'est LA MÊME du calcul au résultat (l'état
-  change pendant le rendu : ni fermeture ni réouverture). Sous le schéma, DEUX chiffres
-  seulement, là dès le début : « Temps » (total) et « Combinaisons testées » (personne,
-  jour, poste, horaire mis en balance, ajoutées à CHAQUE niveau : `lireCombinaisons` ; le compteur DÉFILE d'un chiffre au
-  suivant en `DEFILEMENT_MS`, `useCompteur`, sans jamais dépasser le vrai : le solveur
-  ne dit rien à l'intérieur d'un niveau ;
-  `remettreMesures` à l'ouverture). « Arrêter le calcul » devient « Fermer » ; après un
-  arrêt demandé, elle se ferme. `carte` est une prop de `FenetreCalcul`. Refusés, ne pas
-  les remettre : semaines faites, shifts posés, places à pourvoir, « Shifts possibles
-  comparés », « Pistes explorées », « Scénarios essayés », heures dans les légendes,
-  cases « déjà passées » sans couleur, repères ronds ou orange.
+  change pendant le rendu : ni fermeture ni réouverture). Sous le schéma, QUATRE chiffres
+  choisis par l'utilisateur, là dès le début et en direct, titre d'un mot ou deux et
+  explication au survol : « Temps » (total), « Heures » (travail posé, pauses déduites,
+  `Piece.minutes`), « À pourvoir » (places sans personne), « Combinaisons » (personne,
+  jour, poste, horaire essayés, ajoutées à CHAQUE niveau : `lireCombinaisons` ; le
+  compteur DÉFILE en `DEFILEMENT_MS`, `useCompteur`, sans jamais dépasser le vrai : le
+  solveur ne dit rien à l'intérieur d'un niveau). Heures et À pourvoir = ce que le schéma
+  montre à l'instant (`joursVus`). « Arrêter le calcul » devient « Fermer » ; après un
+  arrêt demandé, elle se ferme. INFOBULLES : le composant `Tip` de l'app sur les chiffres
+  et sur CHAQUE case (jamais l'attribut `title` du navigateur ; texte aussi dans
+  `data-legende`, `TooltipProvider` propre à la fenêtre). `carte` est une prop de
+  `FenetreCalcul`. Refusés, ne pas les remettre : pourcentage d'avancée, shifts posés,
+  semaines faites, « Shifts possibles comparés », « Pistes explorées », « Scénarios
+  essayés », heures dans les légendes des cases, cases « déjà passées » sans couleur,
+  repères ronds ou orange.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

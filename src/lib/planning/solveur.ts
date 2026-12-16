@@ -47,6 +47,7 @@ export const lireEsquisse = () => esquisse
 export const lireCombinaisons = () => combinaisons
 export function remettreMesures() {
   combinaisons = 0
+  esquisse = null
   prevenir()
 }
 export function suivreAvancee(a: () => void) {

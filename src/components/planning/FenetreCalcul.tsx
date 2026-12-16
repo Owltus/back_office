@@ -3,6 +3,8 @@ import { Loader2, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '#/components/ui/button.tsx'
+import { Tip } from '#/components/shared/Tip.tsx'
+import { TooltipProvider } from '#/components/ui/tooltip.tsx'
 import { cn } from '#/lib/utils.ts'
 import {
   lireAvancee,
@@ -73,13 +75,20 @@ import type { Esquisse } from '#/lib/planning/modele.ts'
  * couleur (incomprises).
  *
  * La fenêtre NE SE FERME PLUS SEULE et c'est LA MÊME du calcul au résultat
- * (ni fermeture ni réouverture). Sous le schéma, DEUX chiffres seulement,
- * là dès le début : le temps, et les « Combinaisons testées » (personne,
- * jour, poste, horaire mis en balance, comptées à CHAQUE étape :
- * `lireCombinaisons` ; le compteur DÉFILE d'un chiffre au suivant,
- * `useCompteur`, sans jamais dépasser le vrai). « Arrêter le calcul » devient « Fermer » ; après un
- * arrêt demandé, elle se ferme. Refusés : semaines, shifts posés, places à
- * pourvoir, « Shifts possibles comparés », « Pistes explorées ».
+ * (ni fermeture ni réouverture). Sous le schéma, QUATRE chiffres (choisis
+ * par l'utilisateur le 2026-12-16), là dès le début et en direct, titre d'un
+ * mot et explication au survol : « Temps », « Heures » (travail posé, pauses
+ * déduites), « À pourvoir » (places sans personne), « Combinaisons »
+ * (personne, jour, poste, horaire essayés, comptées à chaque étape,
+ * `lireCombinaisons` ; le compteur DÉFILE, `useCompteur`, sans jamais
+ * dépasser le vrai). Heures et À pourvoir = ce que le schéma montre à
+ * l'instant (`joursVus`). « Arrêter le calcul » devient « Fermer » ; après
+ * un arrêt demandé, elle se ferme. Refusés : pourcentage d'avancée, shifts
+ * posés, semaines, « Shifts possibles comparés », « Pistes explorées ».
+ *
+ * INFOBULLES : le composant `Tip` de l'app (jamais l'attribut `title` du
+ * navigateur), sur les chiffres comme sur chaque case ; le texte est aussi
+ * dans `data-legende`.
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
@@ -200,6 +209,23 @@ export function FenetreCalcul({
       )
     : []
   const laCarte = carte ?? carteVide(semaines)
+  // Ce que le schéma montre à l'instant, jour par jour : la semaine en
+  // cours avec le planning provisoire du calcul dès qu'il existe.
+  const enCoursLundi = fini ? null : (vue?.lundi ?? null)
+  const joursVus = (l: string): JourCarte[] => {
+    const s = laCarte.lundis.indexOf(l)
+    return Array.from({ length: 7 }, (_, j) => {
+      const base = s === -1 ? JOUR_VIDE : laCarte.jours[s * 7 + j]
+      const e = l === enCoursLundi ? esquisse?.jours.at(j) : undefined
+      return e ? jourEsquisse(base, e, laCarte.horaires) : base
+    })
+  }
+  const tous = semaines.flatMap(joursVus)
+  const minutes = tous.reduce(
+    (t, j) => t + j.pieces.reduce((u, p) => u + (p.minutes ?? 0), 0),
+    0,
+  )
+  const places = tous.reduce((t, j) => t + j.manque, 0)
   // Le bouton du moment prend le focus (Arrêter, puis Fermer).
   useEffect(() => {
     if (fini) bouton.current?.focus()
@@ -222,64 +248,84 @@ export function FenetreCalcul({
           className="fixed top-1/2 left-1/2 z-50 w-fit max-w-[calc(100%-2rem)] min-w-[24rem] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-8 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 print:hidden"
         >
           {vue && (
-            <div className="flex flex-col gap-6">
-              <DialogPrimitive.Title className="sr-only">
-                {fini ? 'Calcul terminé' : arret ? 'Arrêt en cours' : vue.titre}
-              </DialogPrimitive.Title>
+            <TooltipProvider delayDuration={120}>
+              <div className="flex flex-col gap-6">
+                <DialogPrimitive.Title className="sr-only">
+                  {fini
+                    ? 'Calcul terminé'
+                    : arret
+                      ? 'Arrêt en cours'
+                      : vue.titre}
+                </DialogPrimitive.Title>
 
-              <Miniature
-                carte={laCarte}
-                calcul={vue}
-                visees={semaines}
-                part={part}
-                arret={arret}
-                fini={fini}
-                esquisse={fini ? null : esquisse}
-              />
+                <Miniature
+                  joursVus={joursVus}
+                  calcul={vue}
+                  visees={semaines}
+                  part={part}
+                  arret={arret}
+                  fini={fini}
+                  esquisse={fini ? null : esquisse}
+                />
 
-              {/* Les mêmes chiffres pendant le calcul et à la fin : ils
+                {/* Les mêmes chiffres pendant le calcul et à la fin : ils
                   montent en direct, semaine après semaine. */}
-              <dl data-bilan className="flex justify-center gap-12 text-center">
-                <Chiffre
-                  cle="temps"
-                  valeur={duree(seance?.fin ?? ecoule)}
-                  libelle="Temps"
-                />
-                <Chiffre
-                  cle="combinaisons"
-                  valeur={nombre(defile)}
-                  libelle="Combinaisons testées"
-                />
-              </dl>
+                <dl data-bilan className="grid grid-cols-4 gap-x-8 text-center">
+                  <Chiffre
+                    cle="temps"
+                    valeur={duree(seance?.fin ?? ecoule)}
+                    libelle="Temps"
+                    aide="Le temps passé à calculer depuis le lancement."
+                  />
+                  <Chiffre
+                    cle="heures"
+                    valeur={`${nombre(Math.round(minutes / 60))} h`}
+                    libelle="Heures"
+                    aide="Les heures de travail posées dans le planning, pauses déduites. Elles montent pendant le calcul."
+                  />
+                  <Chiffre
+                    cle="places"
+                    valeur={nombre(places)}
+                    libelle="À pourvoir"
+                    aide="Les places encore sans personne. Elles descendent pendant le calcul ; ce qui reste à la fin est à pourvoir à la main."
+                  />
+                  <Chiffre
+                    cle="combinaisons"
+                    valeur={nombre(defile)}
+                    libelle="Combinaisons"
+                    aide="Les combinaisons essayées par le calcul : une personne, un jour, un poste, un horaire. Le chiffre monte à chaque étape."
+                  />
+                </dl>
 
-              {fini ? (
-                <Button
-                  ref={bouton}
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => setSeance(null)}
-                >
-                  Fermer
-                </Button>
-              ) : (
-                <Button
-                  ref={bouton}
-                  type="button"
-                  variant="outline"
-                  className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/40"
-                  disabled={arret}
-                  onClick={arreter}
-                >
-                  {arret ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Square className="size-3.5 fill-current" />
-                  )}
-                  {arret ? 'Arrêt en cours…' : 'Arrêter le calcul'}
-                </Button>
-              )}
-            </div>
+                {fini ? (
+                  <Button
+                    ref={bouton}
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setSeance(null)}
+                  >
+                    Fermer
+                  </Button>
+                ) : (
+                  <Button
+                    ref={bouton}
+                    type="button"
+                    variant="outline"
+                    className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/40"
+                    disabled={arret}
+                    onClick={arreter}
+                  >
+                    {arret ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Square className="size-3.5 fill-current" />
+                    )}
+                    {arret ? 'Arrêt en cours…' : 'Arrêter le calcul'}
+                  </Button>
+                )}
+              </div>
+            </TooltipProvider>
           )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
@@ -334,18 +380,29 @@ function Chiffre({
   cle,
   valeur,
   libelle,
+  aide,
 }: {
   cle: string
   valeur: string
+  /** Un mot ou deux. */
   libelle: string
+  /** L'explication complète, au survol. */
+  aide: string
 }) {
   return (
-    <div data-chiffre={cle} className="flex flex-col-reverse gap-1">
-      <dt className="text-xs whitespace-nowrap text-muted-foreground">
-        {libelle}
-      </dt>
-      <dd className="text-lg font-semibold tabular-nums">{valeur}</dd>
-    </div>
+    <Tip label={<span className="block max-w-56 text-pretty">{aide}</span>}>
+      <div
+        data-chiffre={cle}
+        data-legende={aide}
+        tabIndex={0}
+        className="flex cursor-help flex-col-reverse gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <dt className="text-xs whitespace-nowrap text-muted-foreground">
+          {libelle}
+        </dt>
+        <dd className="text-lg font-semibold tabular-nums">{valeur}</dd>
+      </div>
+    </Tip>
   )
 }
 
@@ -371,15 +428,16 @@ const JOUR_VIDE: JourCarte = { pieces: [], manque: 0 }
  * puis passe au jour suivant, jusqu'à la case que donne l'avancée réelle.
  */
 function Miniature({
-  carte,
   calcul,
   visees,
   part,
   arret,
   fini,
   esquisse,
+  joursVus,
 }: {
-  carte: CarteCalcul
+  /** Les 7 jours d'une semaine, tels que montrés à l'instant. */
+  joursVus: (lundi: string) => JourCarte[]
   calcul: CalculEnCours
   visees: readonly string[]
   part: number
@@ -443,19 +501,13 @@ function Miniature({
       }
     >
       {visees.map((l, k) => {
-        // Seules les semaines calculées sont montrées ; `s` : leur place
-        // dans la carte (-1 : pas lue, des jours vides).
-        const s = carte.lundis.indexOf(l)
         const etat: EtatSemaineCalcul =
           k < rang ? 'faite' : k === rang ? 'en-cours' : 'a-faire'
         // En direct : la semaine en cours montre ce que le calcul a posé à
         // ce stade, dès sa première étape résolue.
         const direct = etat === 'en-cours' ? esquisse : null
-        const jourDe = (j: number): JourCarte => {
-          const base = s === -1 ? JOUR_VIDE : carte.jours[s * 7 + j]
-          const e = direct?.jours.at(j)
-          return e ? jourEsquisse(base, e, carte.horaires) : base
-        }
+        const vus = joursVus(l)
+        const jourDe = (j: number): JourCarte => vus[j]
         return (
           <div
             key={l}
@@ -474,39 +526,39 @@ function Miniature({
                     const rangCase = j * n + r
                     const lue =
                       etat === 'en-cours' && allumee && rangCase === position
+                    const legende = lue
+                      ? 'Le calcul en est ici'
+                      : p
+                        ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
+                        : jourDe(j).manque > 0
+                          ? 'Place à pourvoir'
+                          : 'Rien de prévu'
                     return (
-                      <span
-                        key={r}
-                        data-pixel={lue ? 'tete' : p ? 'shift' : 'vide'}
-                        title={
-                          lue
-                            ? 'Le calcul en est ici'
-                            : p
-                              ? `${p.libelle}, ${p.proposition ? 'en proposition' : 'validé'}`
-                              : jourDe(j).manque > 0
-                                ? 'Place à pourvoir'
-                                : 'Rien de prévu'
-                        }
-                        className={cn(
-                          'rounded-[2px]',
-                          lue
-                            ? 'bg-white shadow-[0_0_8px_2px] shadow-white/70'
-                            : p
-                              ? p.couleur === null && 'bg-primary'
-                              : 'bg-muted',
-                        )}
-                        style={
-                          !lue && p
-                            ? {
-                                ...CASE,
-                                background: p.couleur ?? undefined,
-                                opacity: p.proposition
-                                  ? OPACITE_PROPOSITION
-                                  : 1,
-                              }
-                            : CASE
-                        }
-                      />
+                      <Tip key={r} label={legende} side="top">
+                        <span
+                          data-pixel={lue ? 'tete' : p ? 'shift' : 'vide'}
+                          data-legende={legende}
+                          className={cn(
+                            'rounded-[2px]',
+                            lue
+                              ? 'bg-white shadow-[0_0_8px_2px] shadow-white/70'
+                              : p
+                                ? p.couleur === null && 'bg-primary'
+                                : 'bg-muted',
+                          )}
+                          style={
+                            !lue && p
+                              ? {
+                                  ...CASE,
+                                  background: p.couleur ?? undefined,
+                                  opacity: p.proposition
+                                    ? OPACITE_PROPOSITION
+                                    : 1,
+                                }
+                              : CASE
+                          }
+                        />
+                      </Tip>
                     )
                   })}
                 </div>
@@ -522,27 +574,28 @@ function Miniature({
                       ? 'manque'
                       : 'ok'
                     : 'attente'
+                const legende =
+                  jour === 'ok'
+                    ? 'Toutes les places sont tenues'
+                    : jour === 'manque'
+                      ? 'Il reste des places à pourvoir'
+                      : 'Pas encore calculé'
                 return (
-                  <span
-                    key={j}
-                    data-jour={jour}
-                    title={
-                      jour === 'ok'
-                        ? 'Toutes les places sont tenues'
-                        : jour === 'manque'
-                          ? 'Il reste des places à pourvoir'
-                          : 'Pas encore calculé'
-                    }
-                    style={CASE}
-                    className={cn(
-                      'rounded-[2px]',
-                      jour === 'ok'
-                        ? 'bg-emerald-500'
-                        : jour === 'manque'
-                          ? 'bg-red-500'
-                          : 'bg-muted',
-                    )}
-                  />
+                  <Tip key={j} label={legende} side="bottom">
+                    <span
+                      data-jour={jour}
+                      data-legende={legende}
+                      style={CASE}
+                      className={cn(
+                        'rounded-[2px]',
+                        jour === 'ok'
+                          ? 'bg-emerald-500'
+                          : jour === 'manque'
+                            ? 'bg-red-500'
+                            : 'bg-muted',
+                      )}
+                    />
+                  </Tip>
                 )
               })}
             </div>

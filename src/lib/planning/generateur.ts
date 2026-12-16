@@ -4790,7 +4790,13 @@ function resoudreUneFois(
       const j = jour(creneauId)
       if (!j) continue
       if (p.imposees.has(k)) j.gardes++
-      else j.nouveaux.push(parId.get(creneauId)?.typeShift ?? null)
+      else {
+        const c = parId.get(creneauId)
+        j.nouveaux.push({
+          horaire: c?.typeShift ?? null,
+          minutes: c ? c.fin - c.debut - c.pause : 0,
+        })
+      }
     }
     for (const [creneauId, v] of manque) {
       const j = jour(creneauId)

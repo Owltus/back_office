@@ -98,15 +98,39 @@ describe('jourEsquisse : un jour pendant le calcul', () => {
   it('garde les shifts déjà là, validés d’abord, et ajoute ceux du calcul', () => {
     const j = jourEsquisse(
       { pieces: [piece('p', true), piece('v')], manque: 4 },
-      { nouveaux: ['7', null, '9'], gardes: 1, manque: 2 },
+      {
+        nouveaux: [
+          { horaire: '7', minutes: 420 },
+          { horaire: null, minutes: 300 },
+          { horaire: '9', minutes: 480 },
+        ],
+        gardes: 1,
+        manque: 2,
+      },
       new Map([['7', { couleur: 'x', libelle: 'Shift de nuit', nuit: true }]]),
     )
     expect(j.manque).toBe(2)
     expect(j.pieces).toEqual([
       piece('v'),
-      { couleur: 'x', libelle: 'Shift de nuit', nuit: true, proposition: true },
-      { couleur: null, libelle: 'Horaire spécifique', proposition: true },
-      { couleur: null, libelle: 'Horaire spécifique', proposition: true },
+      {
+        couleur: 'x',
+        libelle: 'Shift de nuit',
+        nuit: true,
+        proposition: true,
+        minutes: 420,
+      },
+      {
+        couleur: null,
+        libelle: 'Horaire spécifique',
+        proposition: true,
+        minutes: 300,
+      },
+      {
+        couleur: null,
+        libelle: 'Horaire spécifique',
+        proposition: true,
+        minutes: 480,
+      },
     ])
   })
 })

@@ -25,6 +25,8 @@ export interface Piece {
   libelle: string
   /** Shift de nuit : toujours montré dans sa colonne (`colonneDuJour`). */
   nuit?: boolean
+  /** Minutes de travail, pause déduite (absent : inconnu). */
+  minutes?: number
 }
 
 export interface JourCarte {
@@ -35,7 +37,7 @@ export interface JourCarte {
 }
 
 /** Ce qu'un horaire donne à dessiner (pour une `Esquisse` du calcul). */
-export type PieceHoraire = Omit<Piece, 'proposition'>
+export type PieceHoraire = Omit<Piece, 'proposition' | 'minutes'>
 
 export interface CarteCalcul {
   /** Par id d'horaire (en texte). Absent : carte vide. */
@@ -80,9 +82,10 @@ export function jourEsquisse(
   const gardes = [...jour.pieces]
     .sort((a, b) => Number(a.proposition) - Number(b.proposition))
     .slice(0, e.gardes)
-  const nouveaux = e.nouveaux.map((id) => ({
-    ...((id !== null && horaires?.get(id)) || PIECE_LIBRE),
+  const nouveaux = e.nouveaux.map((n) => ({
+    ...((n.horaire !== null && horaires?.get(n.horaire)) || PIECE_LIBRE),
     proposition: true,
+    minutes: n.minutes,
   }))
   return { pieces: [...gardes, ...nouveaux], manque: e.manque }
 }
@@ -112,6 +115,7 @@ export function carteCalcul(
             return {
               ...(h ? pieceHoraire(h) : PIECE_LIBRE),
               proposition: !a.epinglee,
+              minutes: a.duree,
             }
           }),
         manque: (sem?.a_pourvoir ?? [])

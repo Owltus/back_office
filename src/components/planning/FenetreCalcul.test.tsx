@@ -74,6 +74,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
                 couleur: '#ff0000',
                 proposition: k === 14,
                 libelle: 'Shift du matin',
+                minutes: 480,
               },
             ],
             manque: 1,
@@ -265,7 +266,11 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     act(() =>
       signalerAvancee(0.2, {
         jours: [
-          { nouveaux: ['7'], gardes: 1, manque: 0 },
+          {
+            nouveaux: [{ horaire: '7', minutes: 420 }],
+            gardes: 1,
+            manque: 0,
+          },
           { ...vide, manque: 1 },
           vide,
           vide,
@@ -280,8 +285,13 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     // Colonne pleine (la tête de lecture peut couvrir une case).
     expect(lundi.querySelectorAll('[data-pixel=vide]')).toHaveLength(0)
     const cases = [...lundi.querySelectorAll<HTMLElement>('[data-pixel=shift]')]
-    expect(cases.map((c) => c.title)).toContain('Shift de nuit, en proposition')
-    expect(cases.map((c) => c.title)).toContain('Shift du matin, validé')
+    const legendes = cases.map((c) => c.getAttribute('data-legende'))
+    expect(legendes).toContain('Shift de nuit, en proposition')
+    expect(legendes).toContain('Shift du matin, validé')
+    // Les chiffres suivent le schéma : la semaine en cours a 8 h gardées et
+    // 7 h posées, les deux autres 8 h chacune ; 1 + 3 + 1 places.
+    expect(chiffres().heures).toBe('31 h')
+    expect(chiffres().places).toBe('5')
     // Les repères : carrés, verts ou rouges dès qu'il y a un résultat.
     expect(jours(enCours())).toEqual([
       'ok',
@@ -330,6 +340,30 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     )
   })
 
+  it('quatre chiffres : un titre court, l’explication au survol', () => {
+    render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const cartes = [...document.querySelectorAll('[data-chiffre]')]
+    expect(cartes.map((e) => e.querySelector('dt')?.textContent)).toEqual([
+      'Temps',
+      'Heures',
+      'À pourvoir',
+      'Combinaisons',
+    ])
+    for (const e of cartes) {
+      expect(
+        e.querySelector('dt')!.textContent!.split(' ').length,
+      ).toBeLessThan(3)
+      expect(e.getAttribute('data-legende')!.length).toBeGreaterThan(30)
+    }
+  })
+
   it('une semaine est un carré : 7 jours sur 7 cases (2026-12-16)', () => {
     expect(HAUTEUR).toBe(7)
   })
@@ -367,6 +401,8 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     // montre à l'instant).
     expect(chiffres()).toEqual({
       temps: '0:00',
+      heures: '24 h',
+      places: '5',
       combinaisons: '0',
     })
     t = 222_000
@@ -395,6 +431,8 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     expect(bilan.textContent).not.toContain('Pistes')
     expect(chiffres()).toEqual({
       temps: '3:42',
+      heures: '24 h',
+      places: '5',
       combinaisons: '0',
     })
     expect(
@@ -452,7 +490,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       />,
     )
     const titres = (e: Element, s: string) =>
-      [...e.querySelectorAll(s)].map((x) => x.getAttribute('title'))
+      [...e.querySelectorAll(s)].map((x) => x.getAttribute('data-legende'))
     const s = semainesVues()
     // Semaine faite : shifts, places à pourvoir, jours tenus ou non.
     expect(titres(s[0], '[data-pixel]').slice(0, 5)).toEqual([
@@ -474,7 +512,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     )
     expect(titres(s[2], '[data-jour]')[0]).toBe('Pas encore calculé')
     // Ce que la couleur représente : jamais une heure ni un jour.
-    for (const x of titres(screen.getByRole('progressbar'), '[title]'))
+    for (const x of titres(screen.getByRole('progressbar'), '[data-legende]'))
       expect(x).not.toMatch(/\d|lundi|mardi|jour /i)
     // La tête de lecture : blanche, aucune couleur d'horaire.
     act(() => signalerAvancee(0.5))
@@ -482,7 +520,11 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       vi.advanceTimersByTime(PAS_MS * 6)
     })
     const tete = s[1].querySelector('[data-pixel=tete]') as HTMLElement
-    expect(tete.getAttribute('title')).toBe('Le calcul en est ici')
+    expect(tete.getAttribute('data-legende')).toBe('Le calcul en est ici')
+    // L'infobulle de l'app, jamais celle du navigateur.
+    expect(
+      screen.getByRole('alertdialog').querySelectorAll('[title]'),
+    ).toHaveLength(0)
     expect(tete.className).toContain('bg-white')
     expect(tete.className).not.toContain('amber')
   })

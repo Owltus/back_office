@@ -759,9 +759,9 @@ export interface Resultat {
 export interface Esquisse {
   /** Un par jour de la semaine (7). */
   jours: Array<{
-    /** Horaires (id en texte, null : horaire libre) des shifts que le
-     * calcul pose à ce stade. */
-    nouveaux: Array<string | null>
+    /** Shifts que le calcul pose à ce stade : leur horaire (id en texte,
+     * null : horaire libre) et leurs minutes de travail, pause déduite. */
+    nouveaux: Array<{ horaire: string | null; minutes: number }>
     /** Shifts déjà là, gardés tels quels. */
     gardes: number
     /** Places restées vides à ce stade. */
