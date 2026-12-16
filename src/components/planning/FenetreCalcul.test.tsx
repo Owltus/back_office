@@ -113,8 +113,10 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       expect(e.querySelectorAll('[data-colonne]')).toHaveLength(7)
       expect(pixels(e)).toHaveLength(7 * HAUTEUR)
     }
-    // Lundi : un shift pour une place à pourvoir = la moitié de la colonne.
+    // Lundi : un shift pour une place à pourvoir = la moitié de la colonne
+    // (7 cases : 4 pleines).
     expect(pixels(s[0]).slice(0, HAUTEUR)).toEqual([
+      'shift',
       'shift',
       'shift',
       'shift',
@@ -189,11 +191,12 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     })
     const apres = pixels(enCours())
     const tete = apres.indexOf('tete')
-    expect(tete === total / 2 || tete === -1).toBe(true)
+    const moitie = casePour(0.5, total)
+    expect(tete === moitie || tete === -1).toBe(true)
     // Les pièces en place restent ; les cases vides passées s'éclairent.
-    expect(apres.slice(0, 3)).toEqual(['shift', 'shift', 'shift'])
-    expect(apres[3]).toBe('vue')
-    expect(apres.slice(total / 2 + 1).includes('vue')).toBe(false)
+    expect(apres.slice(0, 4)).toEqual(['shift', 'shift', 'shift', 'shift'])
+    expect(apres[4]).toBe('vue')
+    expect(apres.slice(moitie + 1).includes('vue')).toBe(false)
     // Trois jours entièrement lus sur sept.
     expect(enCours().querySelectorAll('[data-jour=lu]')).toHaveLength(3)
     // Une avancée qui reviendrait en arrière ne fait pas reculer la tête.
@@ -201,7 +204,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     act(() => {
       vi.advanceTimersByTime(PAS_MS * 20)
     })
-    expect(pixels(enCours())[total / 2 - 1]).toBe('vue')
+    expect(pixels(enCours())[moitie - 1]).toBe('vue')
     // Seule la semaine en cours a une tête.
     expect(pixels(semainesVues()[0]).includes('tete')).toBe(false)
     expect(pixels(semainesVues()[2]).includes('tete')).toBe(false)
@@ -232,6 +235,10 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       (semainesVues()[1].querySelector('[data-pixel=shift]') as HTMLElement)
         .style.opacity,
     ).toBe(String(OPACITE_PROPOSITION))
+  })
+
+  it('une semaine est un carré : 7 jours sur 7 cases (2026-12-16)', () => {
+    expect(HAUTEUR).toBe(7)
   })
 
   it('toutes les cases ont la même taille, repères des jours compris', () => {
@@ -355,7 +362,8 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       [...e.querySelectorAll(s)].map((x) => x.getAttribute('title'))
     const s = semainesVues()
     // Semaine faite : shifts, places à pourvoir, jours tenus ou non.
-    expect(titres(s[0], '[data-pixel]').slice(0, 4)).toEqual([
+    expect(titres(s[0], '[data-pixel]').slice(0, 5)).toEqual([
+      'Shift du matin, validé',
       'Shift du matin, validé',
       'Shift du matin, validé',
       'Shift du matin, validé',
@@ -378,7 +386,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     // La tête de lecture : blanche, aucune couleur d'horaire.
     act(() => signalerAvancee(0.5))
     act(() => {
-      vi.advanceTimersByTime(PAS_MS * 4)
+      vi.advanceTimersByTime(PAS_MS * 6)
     })
     const tete = s[1].querySelector('[data-pixel=tete]') as HTMLElement
     expect(tete.getAttribute('title')).toBe('Le calcul en est ici')
@@ -388,9 +396,9 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
   })
 
   it('la tête n’est jamais sur la dernière case avant la fin', () => {
-    expect(casePour(0, 42)).toBe(0)
-    expect(casePour(0.5, 42)).toBe(21)
-    expect(casePour(1, 42)).toBe(41)
+    expect(casePour(0, 49)).toBe(0)
+    expect(casePour(0.5, 49)).toBe(24)
+    expect(casePour(1, 49)).toBe(48)
   })
 
   it('le temps du calcul avance, sans repartir à zéro à chaque semaine', () => {

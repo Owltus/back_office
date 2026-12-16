@@ -293,7 +293,7 @@ export function casePour(part: number, total: number): number {
 }
 
 /** Cases d'un jour, de bas en haut. */
-export const HAUTEUR = 6
+export const HAUTEUR = 7
 
 type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire'
 

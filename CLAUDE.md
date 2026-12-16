@@ -3460,7 +3460,7 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   monte, les pièces déjà là sont montrées » ; « des paquets pour les semaines, des
   césures pour les jours, une couleur si c'est ok ou pas ok » ; « pas tout le personnel :
   juste mais schématique, sinon trop de pixels ». `FenetreCalcul` + `carteCalcul.ts` :
-  les semaines affichées en paquets, chacune en 7 colonnes ; un jour = `HAUTEUR` (6)
+  les semaines affichées en paquets, chacune en 7 colonnes ; un jour = `HAUTEUR` (7 : une semaine est un CARRÉ de 7 sur 7, demande du même jour)
   cases remplies de bas en haut selon la part TENUE (`colonneDuJour` : shifts posés sur
   shifts posés + places à pourvoir ; couleur de l'horaire, 55 % d'opacité en
   proposition ; jamais pleine s'il reste une place, jamais vide s'il y a un shift). Tout
