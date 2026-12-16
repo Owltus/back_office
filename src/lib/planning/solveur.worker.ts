@@ -25,7 +25,9 @@ self.onmessage = async (
 ) => {
   const { id, probleme } = e.data
   try {
-    const resultat = generer(probleme, await charger())
+    const resultat = generer(probleme, await charger(), (avancee) =>
+      self.postMessage({ id, avancee }),
+    )
     self.postMessage({ id, resultat })
   } catch (err) {
     self.postMessage({

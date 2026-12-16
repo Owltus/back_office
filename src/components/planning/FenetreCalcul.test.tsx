@@ -7,8 +7,10 @@ import {
   eparpiller,
   FenetreCalcul,
   PAS_MS,
-  ranger,
+  casesPour,
+  dessiner,
 } from '#/components/planning/FenetreCalcul.tsx'
+import { signalerAvancee } from '#/lib/planning/solveur.ts'
 
 afterEach(cleanup)
 
@@ -17,6 +19,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
   const horloge = () => t
   beforeEach(() => {
     t = 0
+    signalerAvancee(0)
     vi.useFakeTimers()
   })
   afterEach(() => vi.useRealTimers())
@@ -69,51 +72,70 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     // Faite : tout en vert. À venir : tout éteint. En cours : en désordre.
     expect(new Set(cases(lignes[0]))).toEqual(new Set(['faite']))
     expect(new Set(cases(lignes[2]))).toEqual(new Set(['vide']))
-    expect(new Set(cases(lignes[1]))).toEqual(new Set(['vide', 'eparse']))
+    expect(new Set(cases(lignes[1]))).toEqual(
+      new Set(['vide', 'eparse', 'lue']),
+    )
     // Aucune date : le seul texte est le temps écoulé.
     expect(screen.getByRole('progressbar').textContent).toBe('')
     expect(screen.getByRole('alertdialog').textContent).not.toMatch(/\d – \d/)
   })
 
-  it('les cases de la semaine en cours se rangent, puis une passe repart', () => {
+  it('les cases rangées suivent l’avancée réelle du calcul', () => {
     render(
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
     const cases = () =>
-      [...screen.getByRole('progressbar').children][1].querySelectorAll(
-        '[data-case]',
-      )
-    const compte = (c: string) =>
-      [...cases()].filter((e) => e.getAttribute('data-case') === c).length
-    const eparses = compte('eparse')
+      [
+        ...[...screen.getByRole('progressbar').children][1].querySelectorAll(
+          '[data-case]',
+        ),
+      ].map((e) => e.getAttribute('data-case'))
+    const rangees = () =>
+      cases().filter((c) => c === 'rangee' || c === 'posee').length
+    // Rien de fait : rien de rangé, quel que soit le temps passé.
+    act(() => {
+      vi.advanceTimersByTime(PAS_MS * 50)
+    })
+    expect(rangees()).toBe(0)
+    // La moitié : les cases se rangent une à une jusqu'à la moitié, pas plus.
+    act(() => signalerAvancee(0.5))
     act(() => {
       vi.advanceTimersByTime(PAS_MS * 10)
     })
-    expect(compte('rangee')).toBeGreaterThan(5)
-    expect(compte('posee')).toBe(1)
-    // Rien ne se perd : une case rangée est une case qui était éparse.
-    expect(compte('eparse') + compte('rangee') + compte('posee')).toBe(eparses)
-    // Les cases rangées sont à la suite, au début.
-    const etats = [...cases()].map((e) => e.getAttribute('data-case'))
-    const n = compte('rangee')
-    expect(etats.slice(0, n).every((c) => c === 'rangee')).toBe(true)
+    expect(rangees()).toBe(10)
+    act(() => {
+      vi.advanceTimersByTime(PAS_MS * 200)
+    })
+    expect(rangees()).toBe(CASES / 2)
+    // À la suite, au début de la bande.
+    expect(
+      cases()
+        .slice(0, CASES / 2)
+        .every((c) => c === 'rangee'),
+    ).toBe(true)
+    // Une avancée qui reviendrait en arrière ne retire rien.
+    act(() => signalerAvancee(0.2))
+    act(() => {
+      vi.advanceTimersByTime(PAS_MS * 20)
+    })
+    expect(rangees()).toBe(CASES / 2)
   })
 
-  it('ranger : fin de passe quand tout est à sa place', () => {
-    let c: ReturnType<typeof eparpiller> | null = eparpiller(() => 0.3)
-    expect(c.every((x) => x === 'eparse')).toBe(true)
-    let gestes = 0
-    while (c && gestes < CASES * 3) {
-      const suite = ranger(c)
-      if (!suite) break
-      c = suite
-      gestes++
-    }
-    expect(ranger(c!)).toBeNull()
-    expect(gestes).toBeLessThanOrEqual(CASES + 1)
-    expect(c!.filter((x) => x === 'rangee' || x === 'posee')).toHaveLength(
-      CASES,
-    )
+  it('la bande n’est jamais pleine avant la fin de la semaine', () => {
+    expect(casesPour(0)).toBe(0)
+    expect(casesPour(0.5)).toBe(CASES / 2)
+    expect(casesPour(1)).toBe(CASES - 1)
+    const fond = eparpiller(() => 0.3)
+    expect(dessiner(fond, 3, true, 7).slice(0, 8)).toEqual([
+      'rangee',
+      'rangee',
+      'posee',
+      'eparse',
+      'eparse',
+      'eparse',
+      'eparse',
+      'lue',
+    ])
   })
 
   it('le temps de la semaine en cours avance, et repart à zéro', () => {

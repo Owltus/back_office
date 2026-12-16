@@ -19,6 +19,25 @@ export class CalculArrete extends Error {
   }
 }
 
+/**
+ * Avancée du calcul en cours, de 0 à 1 (`Avancee` de generateur.ts) : lue
+ * par la fenêtre du calcul (`useSyncExternalStore`). Remise à 0 à chaque
+ * calcul.
+ */
+let avancee = 0
+const abonnes = new Set<() => void>()
+export function signalerAvancee(part: number) {
+  avancee = part
+  for (const a of abonnes) a()
+}
+export const lireAvancee = () => avancee
+export function suivreAvancee(a: () => void) {
+  abonnes.add(a)
+  return () => {
+    abonnes.delete(a)
+  }
+}
+
 let worker: Worker | null = null
 let suivant = 0
 const attentes = new Map<
@@ -33,10 +52,19 @@ function lancer(): Worker | null {
     type: 'module',
   })
   worker.onmessage = (
-    e: MessageEvent<{ id: number; resultat?: Resultat; erreur?: string }>,
+    e: MessageEvent<{
+      id: number
+      resultat?: Resultat
+      erreur?: string
+      avancee?: number
+    }>,
   ) => {
     const attente = attentes.get(e.data.id)
     if (!attente) return
+    if (e.data.avancee !== undefined) {
+      signalerAvancee(e.data.avancee)
+      return
+    }
     attentes.delete(e.data.id)
     if (e.data.resultat) attente.ok(e.data.resultat)
     else attente.ko(new Error(e.data.erreur ?? 'le calcul a échoué'))
@@ -61,6 +89,7 @@ export function arreterCalcul() {
 }
 
 export async function resoudre(probleme: Probleme): Promise<Resultat> {
+  signalerAvancee(0)
   const w = lancer()
   if (!w) {
     const [{ default: highsLoader }, { generer }] = await Promise.all([
@@ -68,7 +97,11 @@ export async function resoudre(probleme: Probleme): Promise<Resultat> {
       import('#/lib/planning/generateur.ts'),
     ])
     const highs = await highsLoader()
-    return generer(probleme, highs as unknown as Parameters<typeof generer>[1])
+    return generer(
+      probleme,
+      highs as unknown as Parameters<typeof generer>[1],
+      signalerAvancee,
+    )
   }
   const id = ++suivant
   return new Promise<Resultat>((ok, ko) => {

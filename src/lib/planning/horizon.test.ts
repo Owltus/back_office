@@ -253,6 +253,25 @@ describe('horizon glissant', () => {
     expect(seuls).toBe(0)
   })
 
+  it('le calcul dit où il en est : une part qui ne recule jamais, 1 à la fin', () => {
+    const p = probleme({
+      salaries: [
+        personne('A'),
+        personne('B', { indisponibilites: new Set([5, 6]) }),
+      ],
+      creneaux: places().filter((c) => c.id.startsWith('m')),
+      suivante: { personnes: new Map([['A', esquisse()]]), groupes: [] },
+    })
+    const parts: number[] = []
+    generer(p, highs, (x) => parts.push(x))
+    expect(parts.length).toBeGreaterThan(2)
+    expect(parts[0]).toBe(0)
+    expect(parts.at(-1)).toBe(1)
+    expect(parts.every((x, i) => i === 0 || x >= parts[i - 1])).toBe(true)
+    // Plusieurs paliers avant la fin : une vraie avancée, pas 0 puis 1.
+    expect(new Set(parts.filter((x) => x > 0 && x < 1)).size).toBeGreaterThan(1)
+  })
+
   it('les places de la semaine écrite passent avant l’esquisse', () => {
     // Seule A peut tenir le samedi et le dimanche : elle les tient, même si
     // l'esquisse y perd un week-end libre.

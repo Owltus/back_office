@@ -3455,15 +3455,19 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   temps limite, mutation attrapée). Fenêtre du calcul (`FenetreCalcul`), refaite deux
   fois le même jour ; état final (demande utilisateur : « comme une défragmentation de
   disque dur, tu places les pixels, tu les déplaces ; retire le côté date ») : UNE BANDE
-  DE CASES PAR SEMAINE (32 × 3), éteinte à venir, verte faite ; en cours, des cases
-  éparpillées sont lues (orange) et rangées une à une vers le début (`ranger`,
-  `eparpiller`, un geste toutes les `PAS_MS`), passe après passe tant que le calcul
-  dure. AUCUNE date, AUCUNE phrase, aucun pourcentage ; seul le temps écoulé de la
-  semaine en cours. RETIRÉS, ne pas les remettre : le dessin de la semaine qui se tisse
-  (`SemaineQuiSeTisse` et ses styles), les barres avec « 4 – 10 », « Semaine 2 sur 5 »,
-  « plus de temps que d'habitude », `DUREE_HABITUELLE`. Immobile si le système demande
-  moins d'animation. ⚠ Onglet Chrome non affiché : minuteries à 1 par seconde, le
-  rangement paraît lent au contrôle par script.
+  DE CASES PAR SEMAINE (32 × 3), éteinte à venir, verte faite. En cours, les cases
+  rangées au début sont la VRAIE part faite (« ce n'est pas une simple animation », même
+  jour) : `generer(p, highs, avancee)` rend une part de 0 à 1 qui ne recule jamais
+  (`suivre` : une passe prend `PART_PASSE` de ce qui reste quand une autre peut suivre,
+  chaque niveau entamé avance dans sa passe ; rien à l'intérieur d'un niveau), le worker
+  la poste, `solveur.ts` la garde (`signalerAvancee`, `lireAvancee`, `suivreAvancee`), la
+  fenêtre la lit (`useSyncExternalStore`, `casesPour`, `dessiner`). Les cases se rangent
+  une à une jusqu'au palier ; entre deux paliers, seule la case lue (orange) clignote.
+  AUCUNE date, AUCUNE phrase ; seul le temps écoulé de la semaine en cours. RETIRÉS, ne
+  pas les remettre : le dessin de la semaine qui se tisse (`SemaineQuiSeTisse`), les
+  barres avec « 4 – 10 », « Semaine 2 sur 5 », « plus de temps que d'habitude »,
+  `DUREE_HABITUELLE`, une animation en boucle sans lien avec le calcul. Vérifié en
+  local : paliers 0,10 / 0,20 / 0,30 / 0,40 à 4, 11, 19 et 34 s.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

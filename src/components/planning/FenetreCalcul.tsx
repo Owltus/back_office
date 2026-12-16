@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Loader2, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
+import { lireAvancee, suivreAvancee } from '#/lib/planning/solveur.ts'
 import { ajouterJours } from '#/lib/planning/temps.ts'
 
 /**
@@ -20,12 +21,14 @@ import { ajouterJours } from '#/lib/planning/temps.ts'
  * couleurs », puis « comme une défragmentation de disque dur : tu places
  * les pixels, tu les déplaces, tu avances ; retire le côté date »). Chaque
  * semaine à calculer est une bande de petites cases. À venir : cases
- * éteintes. En cours : des cases éparpillées sont lues une à une (orange)
- * et rangées à la suite (clair, puis couleur de l'app), passe après passe
- * tant que le calcul dure (`Defragmentation`). Faite : toute la bande en
- * vert. Aucune date, aucune phrase ; seul le temps écoulé de la semaine en
- * cours est écrit. Le solveur ne dit pas où il en est : le mouvement montre
- * qu'il travaille, il ne mesure rien.
+ * éteintes. Faite : toute la bande en vert. En cours : la bande montre OÙ
+ * EN EST LE CALCUL (« ce n'est pas une simple animation », même jour) : les
+ * cases rangées au début sont la part faite, donnée par le moteur
+ * (`lireAvancee`, niveaux résolus) ; elle ne recule jamais et avance par
+ * paliers, les cases se rangeant une à une jusqu'au palier. Entre deux
+ * paliers, seule la case en cours de lecture clignote (orange). Aucune
+ * date, aucune phrase ; seul le temps écoulé de la semaine en cours est
+ * écrit.
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
@@ -92,6 +95,7 @@ export function FenetreCalcul({
     onArreter()
   }
 
+  const part = useSyncExternalStore(suivreAvancee, lireAvancee, lireAvancee)
   const semaines = calcul
     ? Array.from(
         { length: calcul.n },
@@ -142,7 +146,7 @@ export function FenetreCalcul({
                   return (
                     <div key={l} data-etat={etat}>
                       {etat === 'en-cours' ? (
-                        <Defragmentation graine={l} arret={arret} />
+                        <Defragmentation graine={l} arret={arret} part={part} />
                       ) : (
                         <Bande
                           cases={Array.from({ length: CASES }, () =>
@@ -234,65 +238,83 @@ function tirage(graine: string) {
   }
 }
 
-/** Une bande en désordre : un peu plus de la moitié des cases, éparpillées. */
+/** Le fond d'une bande pas encore rangée : des cases éparpillées. */
 export function eparpiller(hasard: () => number): Case[] {
   return Array.from({ length: CASES }, () =>
     hasard() < 0.55 ? 'eparse' : 'vide',
   )
 }
 
-/**
- * Un geste : la case posée au geste d'avant devient rangée, puis la
- * dernière case éparse est lue et posée à la première place libre du
- * début. Quand tout est rangé, `null` : la passe est finie.
- */
-export function ranger(cases: readonly Case[]): Case[] | null {
-  const suite: Case[] = cases.map((c) =>
-    c === 'posee' ? 'rangee' : c === 'lue' ? 'vide' : c,
-  )
-  const libre = suite.findIndex((c) => c !== 'rangee')
-  const depuis = suite.lastIndexOf('eparse')
-  if (depuis === -1) return null
-  if (libre === depuis) {
-    suite[depuis] = 'posee'
-    return suite
-  }
-  // La place libre porte peut-être une case éparse : elles s'échangent.
-  suite[depuis] = suite[libre] === 'eparse' ? 'eparse' : 'lue'
-  suite[libre] = 'posee'
-  return suite
+/** Cases à ranger pour une part faite (0 à 1) : jamais toutes avant la fin. */
+export function casesPour(part: number): number {
+  return Math.min(CASES - 1, Math.floor(Math.max(0, part) * CASES))
 }
 
 /**
- * La semaine en cours de calcul : des cases éparpillées, rangées une à une
- * vers le début, puis une nouvelle passe tant que le calcul dure. Immobile
- * à l'arrêt et quand le système demande moins d'animation.
+ * La bande à dessiner : `rangees` cases rangées au début (la dernière
+ * vient d'être posée si `pose`), la case lue en orange, le reste en fond.
+ */
+export function dessiner(
+  fond: readonly Case[],
+  rangees: number,
+  pose: boolean,
+  lue: number | null,
+): Case[] {
+  return fond.map((c, k) =>
+    k < rangees
+      ? pose && k === rangees - 1
+        ? 'posee'
+        : 'rangee'
+      : k === lue
+        ? 'lue'
+        : c,
+  )
+}
+
+/**
+ * La semaine en cours de calcul. Les cases rangées suivent la part faite
+ * donnée par le moteur, une case par geste jusqu'au palier ; à l'arrêt du
+ * palier, la case en lecture clignote. Immobile à l'arrêt du calcul ; sans
+ * animation quand le système en demande moins (la part reste montrée).
  */
 function Defragmentation({
   graine,
   arret,
+  part,
 }: {
   graine: string
   arret: boolean
+  part: number
 }) {
-  const hasard = useRef(tirage(graine))
-  const [cases, setCases] = useState<Case[]>(() => eparpiller(hasard.current))
+  const [fond] = useState(() => eparpiller(tirage(graine)))
+  const cible = casesPour(part)
+  const [etat, setEtat] = useState({ rangees: 0, pose: false, tic: 0 })
+  const calme =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
   useEffect(() => {
-    if (arret) return
-    if (
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return
+    if (arret || calme) return
     const t = setInterval(
-      () => setCases((c) => ranger(c) ?? eparpiller(hasard.current)),
+      () =>
+        setEtat((e) =>
+          e.rangees < cible
+            ? { rangees: e.rangees + 1, pose: true, tic: e.tic + 1 }
+            : { rangees: e.rangees, pose: false, tic: e.tic + 1 },
+        ),
       PAS_MS,
     )
     return () => clearInterval(t)
-  }, [arret])
+  }, [arret, calme, cible])
+  const rangees = calme ? cible : etat.rangees
+  // La case lue : la prochaine case éparse à ranger ; elle clignote quand
+  // le palier est atteint, reste allumée pendant le rangement.
+  const prochaine = fond.findIndex((c, k) => k >= rangees && c === 'eparse')
+  const allumee = etat.rangees < cible || Math.floor(etat.tic / 5) % 2 === 0
+  const lue = !calme && !arret && prochaine !== -1 && allumee ? prochaine : null
   return (
-    <div className={cn(arret && 'opacity-50 grayscale')}>
-      <Bande cases={cases} />
+    <div data-part={part} className={cn(arret && 'opacity-50 grayscale')}>
+      <Bande cases={dessiner(fond, rangees, etat.pose, lue)} />
     </div>
   )
 }

@@ -4524,6 +4524,7 @@ function resoudreModele(
       return t
     }
     for (let k = 0; k < niveaux.length; k++) {
+      if (!seulementDernier) suivi?.niveau(k, niveaux.length)
       const [, couts] = niveaux[k]
       const dernier = k === niveaux.length - 1
       if (valeursX && !dernier && positifs(couts) && valeurDe(couts) <= 1e-6) {
@@ -4611,6 +4612,7 @@ function resoudreModele(
     else lignes.push({ c, haut: borneNiveau(v, ent) })
   }
   for (let k = 0; k < niveaux.length; k++) {
+    if (!seulementDernier) suivi?.niveau(k, niveaux.length)
     const [, couts] = niveaux[k]
     const c = vecteur(couts)
     const dernier = k === niveaux.length - 1
@@ -5004,6 +5006,40 @@ export const PART_TEMPS_1 = 0.5
  * version étoile (celle-ci est au premier temps). */
 export const estRemplacant = (c: Creneau) => c.place !== null && !c.etoile
 
+/**
+ * AVANCÉE DU CALCUL (demande utilisateur du 2026-12-16 : la fenêtre doit
+ * montrer où en est vraiment le calcul). Une semaine se résout en PASSES
+ * (sans remplaçants, avec, puis seule si la semaine suivante n'aboutit pas),
+ * chaque passe en NIVEAUX résolus l'un après l'autre. `generer` rend, à
+ * chaque niveau entamé, la part faite, de 0 à 1, toujours croissante : une
+ * passe prend `PART_PASSE` de ce qui reste quand une autre peut suivre,
+ * tout le reste sinon. À l'intérieur d'un niveau, le solveur ne dit rien.
+ */
+export type Avancee = (part: number) => void
+const PART_PASSE = 0.6
+let suivi: {
+  /** Une passe commence ; `apres` : combien peuvent encore la suivre. */
+  passe: (apres: number) => void
+  niveau: (k: number, n: number) => void
+} | null = null
+
+function suivre(avancee: Avancee | undefined, extra: () => number) {
+  if (!avancee) return
+  let a = 0
+  let b = 0
+  let vu = 0
+  suivi = {
+    passe: (apres) => {
+      a = b
+      b = apres + extra() > 0 ? a + (1 - a) * PART_PASSE : 1
+    },
+    niveau: (k, n) => {
+      vu = Math.max(vu, a + ((b - a) * k) / Math.max(1, n))
+      avancee(vu)
+    },
+  }
+}
+
 /** Temps laissé au calcul qui regarde aussi la semaine suivante, en
  * secondes (`generer`). */
 export const HORIZON_MAX_SECONDES = 150
@@ -5022,7 +5058,30 @@ export const HORIZON_MAX_SECONDES = 150
  * c'est ce résultat qui est rendu s'il est prouvé. Jamais un planning à
  * moitié cherché quand un planning sûr existe.
  */
-export function generer(p: Probleme, highs: Highs): ResultatGeneration {
+export function generer(
+  p: Probleme,
+  highs: Highs,
+  avancee?: Avancee,
+): ResultatGeneration {
+  // Après le calcul avec la semaine suivante, celui de la semaine seule
+  // peut encore venir.
+  let repli = p.suivante ? 1 : 0
+  suivre(avancee, () => repli)
+  try {
+    return genererBorne(p, highs, () => {
+      repli = 0
+    })
+  } finally {
+    suivi = null
+    avancee?.(1)
+  }
+}
+
+function genererBorne(
+  p: Probleme,
+  highs: Highs,
+  auRepli: () => void,
+): ResultatGeneration {
   if (!p.suivante) return genererTelQuel(p, highs)
   const debut = Date.now()
   const avec = genererTelQuel(
@@ -5035,6 +5094,7 @@ export function generer(p: Probleme, highs: Highs): ResultatGeneration {
   if (avec.statut === 'optimal') return avec
   const reste = p.tempsMaxSecondes - (Date.now() - debut) / 1000
   if (reste <= TEMPS_MIN) return avec
+  auRepli()
   const seule = genererTelQuel(
     { ...p, suivante: undefined, tempsMaxSecondes: reste },
     highs,
@@ -5058,8 +5118,10 @@ function genererTelQuel(p: Probleme, highs: Highs): ResultatGeneration {
     )
   const creneaux1 = garde(new Set(), new Set())
   if (creneaux1.length === p.creneaux.length) {
+    suivi?.passe(0)
     return fini(resoudreUneFois(p, highs, echeance), p, 1)
   }
+  suivi?.passe(1)
   const r1 = resoudreUneFois(
     { ...p, creneaux: creneaux1 },
     highs,
@@ -5080,6 +5142,7 @@ function genererTelQuel(p: Probleme, highs: Highs): ResultatGeneration {
   }
   if ((echeance - Date.now()) / 1000 <= TEMPS_MIN)
     return fini(r1, { ...p, creneaux: creneaux1 }, 1)
+  suivi?.passe(0)
   const r2 = resoudreUneFois(
     { ...p, creneaux: creneaux2 },
     highs,
