@@ -3452,11 +3452,18 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   `HORIZON_MAX_SECONDES` (150) ; s'il n'a pas PROUVÉ son résultat, la semaine est
   calculée SEULE (`genererTelQuel` sans `suivante`) et ce résultat prouvé est rendu.
   Semaine du 04/01 : 161 s au banc, optimal. Test `horizon.test.ts` (faux solveur au
-  temps limite, mutation attrapée). Fenêtre du calcul (`FenetreCalcul`) : UNE LIGNE PAR
-  SEMAINE (ses jours « 4 – 10 », sa barre, son état) : grise à venir, bande qui glisse
-  et temps écoulé en cours (`planning-calcul-bande`, aucun pourcentage), verte et
-  cochée faite ; plus AUCUNE phrase (« plus de temps que d'habitude » retirée,
-  `DUREE_HABITUELLE` aussi) ; `CalculEnCours.lundis` (VueMois passe les semaines visées).
+  temps limite, mutation attrapée). Fenêtre du calcul (`FenetreCalcul`), refaite deux
+  fois le même jour ; état final (demande utilisateur : « comme une défragmentation de
+  disque dur, tu places les pixels, tu les déplaces ; retire le côté date ») : UNE BANDE
+  DE CASES PAR SEMAINE (32 × 3), éteinte à venir, verte faite ; en cours, des cases
+  éparpillées sont lues (orange) et rangées une à une vers le début (`ranger`,
+  `eparpiller`, un geste toutes les `PAS_MS`), passe après passe tant que le calcul
+  dure. AUCUNE date, AUCUNE phrase, aucun pourcentage ; seul le temps écoulé de la
+  semaine en cours. RETIRÉS, ne pas les remettre : le dessin de la semaine qui se tisse
+  (`SemaineQuiSeTisse` et ses styles), les barres avec « 4 – 10 », « Semaine 2 sur 5 »,
+  « plus de temps que d'habitude », `DUREE_HABITUELLE`. Immobile si le système demande
+  moins d'animation. ⚠ Onglet Chrome non affiché : minuteries à 1 par seconde, le
+  rangement paraît lent au contrôle par script.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

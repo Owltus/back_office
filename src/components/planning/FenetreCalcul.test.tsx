@@ -2,7 +2,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { FenetreCalcul } from '#/components/planning/FenetreCalcul.tsx'
+import {
+  CASES,
+  eparpiller,
+  FenetreCalcul,
+  PAS_MS,
+  ranger,
+} from '#/components/planning/FenetreCalcul.tsx'
 
 afterEach(cleanup)
 
@@ -50,51 +56,64 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     ])
   })
 
-  it('une ligne par semaine : ses jours, sa barre, son état (2026-12-16)', () => {
-    render(
-      <FenetreCalcul
-        calcul={{
-          ...mois,
-          lundis: [
-            '2026-11-02',
-            '2026-11-09',
-            '2026-11-16',
-            '2026-11-23',
-            '2026-11-30',
-          ],
-        }}
-        onArreter={() => {}}
-        maintenant={horloge}
-      />,
-    )
-    const lignes = [...screen.getByRole('progressbar').children]
-    expect(lignes.map((e) => e.firstElementChild?.textContent)).toEqual([
-      '2 – 8',
-      '9 – 15',
-      '16 – 22',
-      '23 – 29',
-      '30 – 6',
-    ])
-    // Faite : barre verte et coche. En cours : la bande et le temps. À
-    // venir : rien.
-    expect(lignes[0].querySelector('.bg-emerald-500')).not.toBeNull()
-    expect(lignes[0].querySelector('svg')).not.toBeNull()
-    expect(lignes[1].querySelector('.planning-calcul-bande')).not.toBeNull()
-    expect(lignes[1].querySelector('[data-avancee]')?.textContent).toBe('0:00')
-    expect(lignes[2].querySelector('.planning-calcul-bande')).toBeNull()
-    expect(lignes[2].querySelector('[data-avancee]')).toBeNull()
-    expect(document.querySelectorAll('.planning-calcul-bande')).toHaveLength(1)
-  })
-
-  it('sans la liste des lundis, des semaines qui se suivent', () => {
+  it('une bande de cases par semaine, sans date (2026-12-16)', () => {
     render(
       <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
     )
-    expect(
-      [...screen.getByRole('progressbar').children].map(
-        (e) => e.firstElementChild?.textContent,
-      ),
-    ).toEqual(['2 – 8', '9 – 15', '16 – 22', '23 – 29', '30 – 6'])
+    const lignes = [...screen.getByRole('progressbar').children]
+    const cases = (l: Element) =>
+      [...l.querySelectorAll('[data-case]')].map((e) =>
+        e.getAttribute('data-case'),
+      )
+    for (const l of lignes) expect(cases(l)).toHaveLength(CASES)
+    // Faite : tout en vert. À venir : tout éteint. En cours : en désordre.
+    expect(new Set(cases(lignes[0]))).toEqual(new Set(['faite']))
+    expect(new Set(cases(lignes[2]))).toEqual(new Set(['vide']))
+    expect(new Set(cases(lignes[1]))).toEqual(new Set(['vide', 'eparse']))
+    // Aucune date : le seul texte est le temps écoulé.
+    expect(screen.getByRole('progressbar').textContent).toBe('')
+    expect(screen.getByRole('alertdialog').textContent).not.toMatch(/\d – \d/)
+  })
+
+  it('les cases de la semaine en cours se rangent, puis une passe repart', () => {
+    render(
+      <FenetreCalcul calcul={mois} onArreter={() => {}} maintenant={horloge} />,
+    )
+    const cases = () =>
+      [...screen.getByRole('progressbar').children][1].querySelectorAll(
+        '[data-case]',
+      )
+    const compte = (c: string) =>
+      [...cases()].filter((e) => e.getAttribute('data-case') === c).length
+    const eparses = compte('eparse')
+    act(() => {
+      vi.advanceTimersByTime(PAS_MS * 10)
+    })
+    expect(compte('rangee')).toBeGreaterThan(5)
+    expect(compte('posee')).toBe(1)
+    // Rien ne se perd : une case rangée est une case qui était éparse.
+    expect(compte('eparse') + compte('rangee') + compte('posee')).toBe(eparses)
+    // Les cases rangées sont à la suite, au début.
+    const etats = [...cases()].map((e) => e.getAttribute('data-case'))
+    const n = compte('rangee')
+    expect(etats.slice(0, n).every((c) => c === 'rangee')).toBe(true)
+  })
+
+  it('ranger : fin de passe quand tout est à sa place', () => {
+    let c: ReturnType<typeof eparpiller> | null = eparpiller(() => 0.3)
+    expect(c.every((x) => x === 'eparse')).toBe(true)
+    let gestes = 0
+    while (c && gestes < CASES * 3) {
+      const suite = ranger(c)
+      if (!suite) break
+      c = suite
+      gestes++
+    }
+    expect(ranger(c!)).toBeNull()
+    expect(gestes).toBeLessThanOrEqual(CASES + 1)
+    expect(c!.filter((x) => x === 'rangee' || x === 'posee')).toHaveLength(
+      CASES,
+    )
   })
 
   it('le temps de la semaine en cours avance, et repart à zéro', () => {
@@ -127,7 +146,9 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
       vi.advanceTimersByTime(500)
     })
     expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.getByRole('alertdialog').querySelector('p')).toBeNull()
+    expect(
+      screen.getByRole('alertdialog').querySelectorAll('p:not([data-avancee])'),
+    ).toHaveLength(0)
   })
 
   it('avec l’horloge par défaut, le temps avance aussi', () => {

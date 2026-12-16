@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
-import { Check, Loader2, Square } from 'lucide-react'
+import { Loader2, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
-import { useMoments } from '#/components/planning/hooks/useMoments.ts'
-import { momentsDuTableau } from '#/lib/planning/moment.ts'
 import { ajouterJours } from '#/lib/planning/temps.ts'
 
 /**
@@ -18,28 +15,23 @@ import { ajouterJours } from '#/lib/planning/temps.ts'
  * Statique : ni Échap ni un clic dehors ne la ferment. Elle disparaît à la
  * fin du calcul, ou après « Arrêter le calcul ».
  *
- * UNE BARRE PAR SEMAINE (demande utilisateur du 2026-12-16 : « des barres
- * de progression pour chaque semaine, juste des couleurs, pas de texte qui
- * déborde ») : chaque semaine à calculer a sa ligne, ses jours (« 4 – 10 »),
- * sa barre et son état. Grise : à venir. Bande qui glisse, avec son temps
- * écoulé : en cours. Verte et cochée : faite. Le solveur ne dit pas où il en
- * est : la barre en cours ne montre donc aucun pourcentage, seulement
- * qu'elle travaille. Plus aucune phrase (« plus de temps que d'habitude »
- * est retirée : le calcul est borné, voir `generer`).
+ * UNE GRILLE DE CASES PAR SEMAINE, FAÇON DÉFRAGMENTATION (demandes
+ * utilisateur du 2026-12-16 : « des barres pour chaque semaine, juste des
+ * couleurs », puis « comme une défragmentation de disque dur : tu places
+ * les pixels, tu les déplaces, tu avances ; retire le côté date »). Chaque
+ * semaine à calculer est une bande de petites cases. À venir : cases
+ * éteintes. En cours : des cases éparpillées sont lues une à une (orange)
+ * et rangées à la suite (clair, puis couleur de l'app), passe après passe
+ * tant que le calcul dure (`Defragmentation`). Faite : toute la bande en
+ * vert. Aucune date, aucune phrase ; seul le temps écoulé de la semaine en
+ * cours est écrit. Le solveur ne dit pas où il en est : le mouvement montre
+ * qu'il travaille, il ne mesure rien.
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
 export function duree(secondes: number): string {
   const s = Math.max(0, Math.floor(secondes))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-}
-
-const JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
-
-/** « 4 – 10 » : les jours d'une semaine, du lundi au dimanche. */
-export function joursDeLaSemaine(lundi: string): string {
-  const jour = (iso: string) => String(Number(iso.slice(8, 10)))
-  return `${jour(lundi)} – ${jour(ajouterJours(lundi, 6))}`
 }
 
 export interface CalculEnCours {
@@ -127,14 +119,12 @@ export function FenetreCalcul({
         >
           {calcul && (
             <div className="flex flex-col gap-5">
-              <SemaineQuiSeTisse arret={arret} />
-
               <DialogPrimitive.Title className="sr-only">
                 {arret ? 'Arrêt en cours' : calcul.titre}
               </DialogPrimitive.Title>
 
               <div
-                className="flex flex-col gap-2.5"
+                className="flex flex-col gap-2"
                 role="progressbar"
                 aria-label="Semaines calculées"
                 aria-valuemin={0}
@@ -150,55 +140,27 @@ export function FenetreCalcul({
                         ? 'en-cours'
                         : 'a-faire'
                   return (
-                    <div
-                      key={l}
-                      data-etat={etat}
-                      className="grid grid-cols-[3.25rem_1fr_2.25rem] items-center gap-3"
-                    >
-                      <span
-                        className={cn(
-                          'text-xs whitespace-nowrap tabular-nums',
-                          etat === 'en-cours'
-                            ? 'font-medium text-foreground'
-                            : 'text-muted-foreground',
-                          etat === 'a-faire' && 'opacity-60',
-                        )}
-                      >
-                        {joursDeLaSemaine(l)}
-                      </span>
-                      <div
-                        className={cn(
-                          'relative h-2 overflow-hidden rounded-full',
-                          etat === 'faite'
-                            ? 'bg-emerald-500'
-                            : etat === 'en-cours'
-                              ? 'bg-primary/15'
-                              : 'bg-muted',
-                        )}
-                      >
-                        {etat === 'en-cours' && (
-                          <div
-                            className={cn(
-                              'planning-calcul-bande',
-                              arret && 'planning-calcul-bande-arret',
-                            )}
-                          />
-                        )}
-                      </div>
-                      <span className="flex justify-end text-xs tabular-nums text-muted-foreground">
-                        {etat === 'faite' ? (
-                          <Check
-                            className="size-3.5 text-emerald-500"
-                            aria-hidden="true"
-                          />
-                        ) : etat === 'en-cours' ? (
-                          <span data-avancee>{duree(ecoule)}</span>
-                        ) : null}
-                      </span>
+                    <div key={l} data-etat={etat}>
+                      {etat === 'en-cours' ? (
+                        <Defragmentation graine={l} arret={arret} />
+                      ) : (
+                        <Bande
+                          cases={Array.from({ length: CASES }, () =>
+                            etat === 'faite' ? 'faite' : 'vide',
+                          )}
+                        />
+                      )}
                     </div>
                   )
                 })}
               </div>
+
+              <p
+                data-avancee
+                className="text-center text-xs tabular-nums text-muted-foreground"
+              >
+                {duree(ecoule)}
+              </p>
 
               <Button
                 ref={bouton}
@@ -223,60 +185,114 @@ export function FenetreCalcul({
   )
 }
 
-/**
- * Une semaine dessinée : 7 jours × matin, soir, nuit. Les points s'allument
- * de jour en jour et se relient (comme les points de transmission de la vue
- * mois), puis s'éteignent : une vague qui tourne tant que le calcul dure.
- * Immobile quand le système demande moins d'animation.
- */
-function SemaineQuiSeTisse({ arret }: { arret: boolean }) {
-  // Les moments du tableau de l'établissement (à l'hôtel : 3).
-  const MOMENTS = momentsDuTableau(useMoments())
-  const n = Math.max(1, MOMENTS.length)
-  const x = (j: number) => 20 + j * 40
-  const y = (m: number) => 14 + (m * 44) / Math.max(1, n - 1)
+const COLONNES = 32
+const LIGNES = 3
+export const CASES = COLONNES * LIGNES
+/** Un geste de rangement toutes les `PAS_MS` millisecondes. */
+export const PAS_MS = 90
+
+type Case = 'vide' | 'eparse' | 'lue' | 'posee' | 'rangee' | 'faite'
+
+const COULEUR: Record<Case, string> = {
+  vide: 'bg-muted',
+  eparse: 'bg-primary/35',
+  lue: 'bg-amber-400',
+  posee: 'bg-foreground',
+  rangee: 'bg-primary',
+  faite: 'bg-emerald-500',
+}
+
+function Bande({ cases }: { cases: readonly Case[] }) {
   return (
-    <svg
-      viewBox="0 0 280 86"
-      className={cn(
-        'planning-calcul-semaine h-auto w-full',
-        arret && 'planning-calcul-semaine-arret',
-      )}
+    <div
       aria-hidden="true"
+      className="grid gap-[2px]"
+      style={{
+        gridTemplateColumns: `repeat(${COLONNES}, minmax(0, 1fr))`,
+      }}
     >
-      {JOURS.map((lettre, j) => (
-        <g key={j} style={{ '--j': j } as CSSProperties}>
-          {MOMENTS.slice(0, -1).map((_, m) => (
-            <line
-              key={m}
-              className="planning-calcul-lien"
-              x1={x(j)}
-              x2={x(j)}
-              y1={y(m) + 4}
-              y2={y(m + 1) - 4}
-              style={{ '--k': j * n + m } as CSSProperties}
-            />
-          ))}
-          {MOMENTS.map((moment, m) => (
-            <circle
-              key={moment}
-              className="planning-calcul-point"
-              cx={x(j)}
-              cy={y(m)}
-              r={4}
-              style={{ '--k': j * n + m } as CSSProperties}
-            />
-          ))}
-          <text
-            x={x(j)}
-            y={82}
-            textAnchor="middle"
-            className="planning-calcul-jour"
-          >
-            {lettre}
-          </text>
-        </g>
+      {cases.map((c, k) => (
+        <span
+          key={k}
+          data-case={c}
+          className={cn('aspect-square rounded-[1px]', COULEUR[c])}
+        />
       ))}
-    </svg>
+    </div>
+  )
+}
+
+/** Tirage reproductible (une semaine donne toujours le même dessin). */
+function tirage(graine: string) {
+  let x = 2166136261
+  for (const c of graine) x = Math.imul(x ^ c.charCodeAt(0), 16777619)
+  return () => {
+    x ^= x << 13
+    x ^= x >>> 17
+    x ^= x << 5
+    return (x >>> 0) / 4294967296
+  }
+}
+
+/** Une bande en désordre : un peu plus de la moitié des cases, éparpillées. */
+export function eparpiller(hasard: () => number): Case[] {
+  return Array.from({ length: CASES }, () =>
+    hasard() < 0.55 ? 'eparse' : 'vide',
+  )
+}
+
+/**
+ * Un geste : la case posée au geste d'avant devient rangée, puis la
+ * dernière case éparse est lue et posée à la première place libre du
+ * début. Quand tout est rangé, `null` : la passe est finie.
+ */
+export function ranger(cases: readonly Case[]): Case[] | null {
+  const suite: Case[] = cases.map((c) =>
+    c === 'posee' ? 'rangee' : c === 'lue' ? 'vide' : c,
+  )
+  const libre = suite.findIndex((c) => c !== 'rangee')
+  const depuis = suite.lastIndexOf('eparse')
+  if (depuis === -1) return null
+  if (libre === depuis) {
+    suite[depuis] = 'posee'
+    return suite
+  }
+  // La place libre porte peut-être une case éparse : elles s'échangent.
+  suite[depuis] = suite[libre] === 'eparse' ? 'eparse' : 'lue'
+  suite[libre] = 'posee'
+  return suite
+}
+
+/**
+ * La semaine en cours de calcul : des cases éparpillées, rangées une à une
+ * vers le début, puis une nouvelle passe tant que le calcul dure. Immobile
+ * à l'arrêt et quand le système demande moins d'animation.
+ */
+function Defragmentation({
+  graine,
+  arret,
+}: {
+  graine: string
+  arret: boolean
+}) {
+  const hasard = useRef(tirage(graine))
+  const [cases, setCases] = useState<Case[]>(() => eparpiller(hasard.current))
+  useEffect(() => {
+    if (arret) return
+    if (
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    const t = setInterval(
+      () => setCases((c) => ranger(c) ?? eparpiller(hasard.current)),
+      PAS_MS,
+    )
+    return () => clearInterval(t)
+  }, [arret])
+  return (
+    <div className={cn(arret && 'opacity-50 grayscale')}>
+      <Bande cases={cases} />
+    </div>
   )
 }
