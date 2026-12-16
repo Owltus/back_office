@@ -3480,6 +3480,16 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   la bande de cases en boucle, une ligne par personne. Vérifié en local sur janvier :
   paliers réels, semaine finie montrée aussitôt (5 jours verts, week-end orange).
   ⚠ Onglet Chrome non affiché : minuteries à 1 par seconde.
+  Suite du même jour (demandes utilisateur) : fenêtre PLUS GRANDE (`w-fit`, cases de
+  14 px, 22 px pour une semaine seule), TOUTES les cases de la même taille (le repère du
+  jour est une case ronde sous sa colonne), seules les semaines CALCULÉES sont montrées
+  (ni verrouillées ni passées), et la fenêtre NE SE FERME PLUS SEULE : à la fin, le
+  résultat reste affiché avec « Temps de calcul », « Shifts possibles comparés »
+  (créneaux du problème) et « Pistes explorées » (`mip_node_count` de HiGHS, masqué à
+  0), puis « Fermer » ; après « Arrêter le calcul », elle se ferme comme avant.
+  `Resultat.mesures` (`MesuresCalcul`), somme tenue par `solveur.ts` (`lireMesures`,
+  `remettreMesures` à l'ouverture). `carte` est une prop de `FenetreCalcul` (à jour
+  pendant le calcul comme au bilan), plus un champ de `CalculEnCours`.
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

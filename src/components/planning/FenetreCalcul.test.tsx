@@ -73,7 +73,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
         : { pieces: [], manque: k === 3 ? 2 : 0 },
     ),
   }
-  const avecCarte = { ...mois, n: 3, lundis, carte }
+  const avecCarte = { ...mois, n: 3, lundis }
   const semainesVues = () => [...screen.getByRole('progressbar').children]
   const pixels = (l: Element) =>
     [...l.querySelectorAll('[data-pixel]')].map((e) =>
@@ -84,6 +84,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     render(
       <FenetreCalcul
         calcul={avecCarte}
+        carte={carte}
         onArreter={() => {}}
         maintenant={horloge}
       />,
@@ -122,6 +123,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     render(
       <FenetreCalcul
         calcul={avecCarte}
+        carte={carte}
         onArreter={() => {}}
         maintenant={horloge}
       />,
@@ -148,6 +150,7 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     render(
       <FenetreCalcul
         calcul={avecCarte}
+        carte={carte}
         onArreter={() => {}}
         maintenant={horloge}
       />,
@@ -188,6 +191,129 @@ describe('FenetreCalcul (demande utilisateur du 2026-11-03)', () => {
     // Seule la semaine en cours a une tête.
     expect(pixels(semainesVues()[0]).includes('tete')).toBe(false)
     expect(pixels(semainesVues()[2]).includes('tete')).toBe(false)
+  })
+
+  it('seules les semaines calculées sont montrées (2026-12-16)', () => {
+    // La carte du mois a trois semaines ; le calcul n'en vise que deux.
+    render(
+      <FenetreCalcul
+        calcul={{
+          ...mois,
+          i: 1,
+          n: 2,
+          lundi: lundis[1],
+          lundis: lundis.slice(1),
+        }}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    expect(semainesVues().map((e) => e.getAttribute('data-etat'))).toEqual([
+      'en-cours',
+      'a-faire',
+    ])
+    // La 3e semaine de la carte : son shift du lundi est en proposition.
+    expect(
+      (semainesVues()[1].querySelector('[data-pixel=shift]') as HTMLElement)
+        .style.opacity,
+    ).toBe('0.55')
+  })
+
+  it('toutes les cases ont la même taille, repères des jours compris', () => {
+    render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const tailles = new Set(
+      [
+        ...screen
+          .getByRole('progressbar')
+          .querySelectorAll<HTMLElement>('[data-pixel], [data-jour]'),
+      ].map((e) => `${e.style.width}×${e.style.height}`),
+    )
+    expect([...tailles]).toEqual(['14px×14px'])
+  })
+
+  it('à la fin, la fenêtre reste : résultat, temps, ce qui a été examiné', () => {
+    const { rerender } = render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    t = 222_000
+    rerender(
+      <FenetreCalcul
+        calcul={null}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    const fenetre = screen.getByRole('alertdialog', { name: 'Calcul terminé' })
+    // Toutes les semaines sont faites, plus de tête de lecture.
+    expect(semainesVues().map((e) => e.getAttribute('data-etat'))).toEqual([
+      'faite',
+      'faite',
+      'faite',
+    ])
+    expect(fenetre.querySelector('[data-pixel=tete]')).toBeNull()
+    const bilan = fenetre.querySelector('[data-bilan]')!
+    expect(bilan.textContent).toContain('3:42')
+    expect(bilan.textContent).toContain('Temps de calcul')
+    expect(bilan.textContent).toContain('Shifts possibles comparés')
+    // Sans mesure du solveur, la ligne des pistes n'est pas inventée.
+    expect(bilan.textContent).not.toContain('Pistes')
+    expect(
+      screen.queryByRole('button', { name: 'Arrêter le calcul' }),
+    ).toBeNull()
+    // Elle ne se ferme que sur « Fermer ».
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(screen.queryByRole('alertdialog')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('après « Arrêter le calcul », elle se ferme sans bilan', () => {
+    const { rerender } = render(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Arrêter le calcul' }))
+    rerender(
+      <FenetreCalcul
+        calcul={null}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    // Un nouveau calcul repart d'un bouton actif.
+    rerender(
+      <FenetreCalcul
+        calcul={avecCarte}
+        carte={carte}
+        onArreter={() => {}}
+        maintenant={horloge}
+      />,
+    )
+    expect(
+      screen.getByRole('button', { name: 'Arrêter le calcul' }),
+    ).toHaveProperty('disabled', false)
   })
 
   it('la tête n’est jamais sur la dernière case avant la fin', () => {

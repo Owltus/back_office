@@ -9,7 +9,11 @@
  * au calcul suivant.
  */
 
-import type { Probleme, Resultat } from '#/lib/planning/modele.ts'
+import type {
+  MesuresCalcul,
+  Probleme,
+  Resultat,
+} from '#/lib/planning/modele.ts'
 
 /** Calcul arrêté à la demande : rien n'est écrit pour la semaine en cours. */
 export class CalculArrete extends Error {
@@ -35,6 +39,23 @@ export function suivreAvancee(a: () => void) {
   abonnes.add(a)
   return () => {
     abonnes.delete(a)
+  }
+}
+
+/**
+ * Ce que les calculs ont examiné depuis `remettreMesures` (bilan de la
+ * fenêtre du calcul) : une somme sur les semaines calculées.
+ */
+let mesures: MesuresCalcul = { possibilites: 0, pistes: 0 }
+export const lireMesures = () => mesures
+export function remettreMesures() {
+  mesures = { possibilites: 0, pistes: 0 }
+}
+function compter(r: Resultat) {
+  if (!r.mesures) return
+  mesures = {
+    possibilites: mesures.possibilites + r.mesures.possibilites,
+    pistes: mesures.pistes + r.mesures.pistes,
   }
 }
 
@@ -66,8 +87,10 @@ function lancer(): Worker | null {
       return
     }
     attentes.delete(e.data.id)
-    if (e.data.resultat) attente.ok(e.data.resultat)
-    else attente.ko(new Error(e.data.erreur ?? 'le calcul a échoué'))
+    if (e.data.resultat) {
+      compter(e.data.resultat)
+      attente.ok(e.data.resultat)
+    } else attente.ko(new Error(e.data.erreur ?? 'le calcul a échoué'))
   }
   worker.onerror = () => {
     for (const a of attentes.values())
@@ -97,11 +120,13 @@ export async function resoudre(probleme: Probleme): Promise<Resultat> {
       import('#/lib/planning/generateur.ts'),
     ])
     const highs = await highsLoader()
-    return generer(
+    const r = generer(
       probleme,
       highs as unknown as Parameters<typeof generer>[1],
       signalerAvancee,
     )
+    compter(r)
+    return r
   }
   const id = ++suivant
   return new Promise<Resultat>((ok, ko) => {

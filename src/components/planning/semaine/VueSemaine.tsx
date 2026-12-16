@@ -1458,21 +1458,11 @@ export function VueSemaine({
       />
       <FenetreCalcul
         calcul={
-          enGeneration
-            ? {
-                titre: enGeneration,
-                i: 1,
-                n: 1,
-                lundi,
-                carte:
-                  semaine && referentiel && semaine.lundi === lundi
-                    ? carteCalcul(
-                        new Map([[lundi, semaine]]),
-                        [lundi],
-                        referentiel,
-                      )
-                    : null,
-              }
+          enGeneration ? { titre: enGeneration, i: 1, n: 1, lundi } : null
+        }
+        carte={
+          semaine && referentiel && semaine.lundi === lundi
+            ? carteCalcul(new Map([[lundi, semaine]]), [lundi], referentiel)
             : null
         }
         onArreter={arreterGeneration}

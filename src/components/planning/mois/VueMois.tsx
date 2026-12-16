@@ -1616,6 +1616,15 @@ export function VueMois({
         onConfirm={basculerMois}
       />
       <FenetreCalcul
+        carte={
+          referentiel
+            ? carteCalcul(
+                new Map([...semaines, ...calculees]),
+                lundis,
+                referentiel,
+              )
+            : null
+        }
         calcul={
           enCompletion && progression
             ? {
@@ -1624,13 +1633,6 @@ export function VueMois({
                 n: progression.n,
                 lundi: progression.lundi,
                 lundis: progression.lundis,
-                carte: referentiel
-                  ? carteCalcul(
-                      new Map([...semaines, ...calculees]),
-                      lundis,
-                      referentiel,
-                    )
-                  : null,
               }
             : null
         }

@@ -749,6 +749,17 @@ export interface Resultat {
   /** Jours fériés rattrapés placés (R-FERIE-RATTRAPE) : au plus un par
    * personne. Absent : aucun. */
   jfr?: Array<{ salarieId: string; jour: number; ferie?: boolean }>
+  /** Ce que le calcul a examiné (bilan de la fenêtre du calcul, 2026-12-16). */
+  mesures?: MesuresCalcul
+}
+
+export interface MesuresCalcul {
+  /** Shifts possibles comparés : un par personne, jour, poste et horaire
+   * permis. */
+  possibilites: number
+  /** Pistes explorées par le solveur (nœuds de sa recherche), toutes
+   * résolutions de la semaine réunies. 0 quand il ne le dit pas. */
+  pistes: number
 }
 
 /** PREMIER JOUR DU CONTRAT (demande d'une responsable du 2026-11-04 : « mes

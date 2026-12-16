@@ -4648,6 +4648,7 @@ function resoudreModele(
       h.changeColsCost(toutes, objectif)
       if (x) h.setSolution({ colValue: x.map(Math.round) })
       const s = h.run().modelStatus
+      pistes += Number(h.info.get('mip_node_count')) || 0
       const xk =
         s !== STATUT_IMPOSSIBLE &&
         Number(h.info.get('primal_solution_status')) === 2
@@ -5016,6 +5017,8 @@ export const estRemplacant = (c: Creneau) => c.place !== null && !c.etoile
  * tout le reste sinon. À l'intérieur d'un niveau, le solveur ne dit rien.
  */
 export type Avancee = (part: number) => void
+/** Pistes explorées pendant le `generer` en cours (`MesuresCalcul`). */
+let pistes = 0
 const PART_PASSE = 0.6
 let suivi: {
   /** Une passe commence ; `apres` : combien peuvent encore la suivre. */
@@ -5067,10 +5070,12 @@ export function generer(
   // peut encore venir.
   let repli = p.suivante ? 1 : 0
   suivre(avancee, () => repli)
+  pistes = 0
   try {
-    return genererBorne(p, highs, () => {
+    const r = genererBorne(p, highs, () => {
       repli = 0
     })
+    return { ...r, mesures: { possibilites: p.creneaux.length, pistes } }
   } finally {
     suivi = null
     avancee?.(1)

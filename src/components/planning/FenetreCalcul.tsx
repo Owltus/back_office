@@ -4,10 +4,19 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 
 import { Button } from '#/components/ui/button.tsx'
 import { cn } from '#/lib/utils.ts'
-import { lireAvancee, suivreAvancee } from '#/lib/planning/solveur.ts'
+import {
+  lireAvancee,
+  lireMesures,
+  remettreMesures,
+  suivreAvancee,
+} from '#/lib/planning/solveur.ts'
 import { ajouterJours } from '#/lib/planning/temps.ts'
 import { carteVide, colonneDuJour } from '#/components/planning/carteCalcul.ts'
-import type { CarteCalcul } from '#/components/planning/carteCalcul.ts'
+import type {
+  CarteCalcul,
+  JourCarte,
+} from '#/components/planning/carteCalcul.ts'
+import type { MesuresCalcul } from '#/lib/planning/modele.ts'
 
 /**
  * Fenêtre du calcul du planning (demande utilisateur du 2026-11-03 : « une
@@ -39,6 +48,14 @@ import type { CarteCalcul } from '#/components/planning/carteCalcul.ts'
  * il en reste à pourvoir (semaine calculée) ; couleur de l'app pour les
  * jours déjà lus de la semaine en cours ; éteint sinon. Aucune date, aucune
  * phrase ; seul le temps écoulé de la semaine en cours est écrit.
+ *
+ * Même jour, suite : fenêtre PLUS GRANDE, cases TOUTES de la même taille
+ * (le repère d'un jour est une case comme les autres, sous sa colonne),
+ * seules les semaines CALCULÉES sont montrées (pas les verrouillées ni les
+ * passées), et la fenêtre NE SE FERME PLUS SEULE : à la fin, elle montre le
+ * résultat, le temps total et ce que le calcul a examiné (`lireMesures` :
+ * shifts possibles comparés, pistes explorées par le solveur), avec un
+ * bouton Fermer. Après « Arrêter le calcul », elle se ferme comme avant.
  */
 
 /** « 1:20 » : minutes et secondes écoulées. */
@@ -59,37 +76,73 @@ export interface CalculEnCours {
   /** Lundis de toutes les semaines à calculer, dans l'ordre (sans eux :
    * des semaines qui se suivent autour de `lundi`). */
   lundis?: readonly string[]
-  /** Le planning en miniature (sans lui : des lignes vides). */
-  carte?: CarteCalcul | null
 }
+
+interface Bilan {
+  dernier: CalculEnCours
+  secondes: number
+  mesures: MesuresCalcul
+}
+
+const nombre = (n: number) => n.toLocaleString('fr-FR')
 
 export function FenetreCalcul({
   calcul,
+  carte = null,
   onArreter,
   maintenant = () => Date.now(),
 }: {
-  /** `null` : fenêtre fermée. */
+  /** `null` : plus de calcul en cours (la fenêtre montre alors son bilan,
+   * jusqu'à « Fermer »). */
   calcul: CalculEnCours | null
+  /** Le planning en schéma, À JOUR (pendant le calcul comme au bilan). Sans
+   * lui : des jours vides. */
+  carte?: CarteCalcul | null
   onArreter: () => void
   /** Horloge, injectable pour les tests. */
   maintenant?: () => number
 }) {
   const [arret, setArret] = useState(false)
   const [ecoule, setEcoule] = useState(0)
+  const [bilan, setBilan] = useState<Bilan | null>(null)
   const bouton = useRef<HTMLButtonElement>(null)
-  const ouverte = calcul !== null
   const cle = calcul ? `${calcul.lundi}:${calcul.i}` : ''
 
-  // Un nouveau calcul repart d'un bouton actif.
-  useEffect(() => {
-    if (!ouverte) setArret(false)
-  }, [ouverte])
-
-  // Temps de la semaine en cours : remis à zéro à chaque semaine, et
-  // seulement alors (l'horloge passe par une référence : une fonction neuve à
-  // chaque rendu relançait le compte à 0:00 à chaque rendu).
+  // L'horloge passe par une référence : une fonction neuve à chaque rendu
+  // relançait le compte à 0:00 à chaque rendu.
   const horloge = useRef(maintenant)
   horloge.current = maintenant
+
+  // Une séance de calcul : du premier `calcul` reçu au retour à `null`.
+  // Finie d'elle-même : le bilan. Arrêtée : la fenêtre se ferme.
+  const seance = useRef<{ debut: number; dernier: CalculEnCours } | null>(null)
+  const arretDemande = useRef(false)
+  useEffect(() => {
+    if (calcul) {
+      if (seance.current) seance.current.dernier = calcul
+      else {
+        remettreMesures()
+        seance.current = { debut: horloge.current(), dernier: calcul }
+        setBilan(null)
+      }
+      return
+    }
+    const s = seance.current
+    if (!s) return
+    seance.current = null
+    if (arretDemande.current) {
+      arretDemande.current = false
+      setArret(false)
+      return
+    }
+    setBilan({
+      dernier: s.dernier,
+      secondes: (horloge.current() - s.debut) / 1000,
+      mesures: lireMesures(),
+    })
+  }, [calcul])
+
+  // Temps de la semaine en cours : remis à zéro à chaque semaine.
   useEffect(() => {
     if (!cle) return
     const debut = horloge.current()
@@ -103,22 +156,29 @@ export function FenetreCalcul({
 
   // Un seul arrêt : le bouton se désactive aussitôt.
   const arreter = () => {
+    arretDemande.current = true
     setArret(true)
     onArreter()
   }
 
   const part = useSyncExternalStore(suivreAvancee, lireAvancee, lireAvancee)
-  const semaines = calcul
+  const vue = calcul ?? bilan?.dernier ?? null
+  const fini = !calcul && !!bilan
+  const semaines = vue
     ? Array.from(
-        { length: calcul.n },
+        { length: vue.n },
         (_, k) =>
-          calcul.lundis?.[k] ??
-          ajouterJours(calcul.lundi, 7 * (k - (calcul.i - 1))),
+          vue.lundis?.[k] ?? ajouterJours(vue.lundi, 7 * (k - (vue.i - 1))),
       )
     : []
 
+  // Le bouton du moment prend le focus (Arrêter, puis Fermer).
+  useEffect(() => {
+    if (fini) bouton.current?.focus()
+  }, [fini])
+
   return (
-    <DialogPrimitive.Root open={ouverte}>
+    <DialogPrimitive.Root open={vue !== null}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="planning-calcul-voile fixed inset-0 z-50 bg-background/70 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 print:hidden" />
         <DialogPrimitive.Content
@@ -131,49 +191,93 @@ export function FenetreCalcul({
             e.preventDefault()
             bouton.current?.focus()
           }}
-          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-6 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 print:hidden"
+          className="fixed top-1/2 left-1/2 z-50 w-fit max-w-[calc(100%-2rem)] min-w-[22rem] -translate-x-1/2 -translate-y-1/2 rounded-xl border bg-card p-8 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.45)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 print:hidden"
         >
-          {calcul && (
-            <div className="flex flex-col gap-5">
+          {vue && (
+            <div className="flex flex-col gap-6">
               <DialogPrimitive.Title className="sr-only">
-                {arret ? 'Arrêt en cours' : calcul.titre}
+                {fini ? 'Calcul terminé' : arret ? 'Arrêt en cours' : vue.titre}
               </DialogPrimitive.Title>
 
               <Miniature
-                carte={calcul.carte ?? carteVide(semaines)}
-                calcul={calcul}
+                carte={carte ?? carteVide(semaines)}
+                calcul={vue}
                 visees={semaines}
                 part={part}
                 arret={arret}
+                fini={fini}
               />
 
-              <p
-                data-avancee
-                className="text-center text-xs tabular-nums text-muted-foreground"
-              >
-                {duree(ecoule)}
-              </p>
+              {fini && bilan ? (
+                <dl
+                  data-bilan
+                  className="flex justify-center gap-8 text-center"
+                >
+                  <Chiffre
+                    valeur={duree(bilan.secondes)}
+                    libelle="Temps de calcul"
+                  />
+                  <Chiffre
+                    valeur={nombre(bilan.mesures.possibilites)}
+                    libelle="Shifts possibles comparés"
+                  />
+                  {bilan.mesures.pistes > 0 && (
+                    <Chiffre
+                      valeur={nombre(bilan.mesures.pistes)}
+                      libelle="Pistes explorées"
+                    />
+                  )}
+                </dl>
+              ) : (
+                <p
+                  data-avancee
+                  className="text-center text-xs tabular-nums text-muted-foreground"
+                >
+                  {duree(ecoule)}
+                </p>
+              )}
 
-              <Button
-                ref={bouton}
-                type="button"
-                variant="outline"
-                className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/40"
-                disabled={arret}
-                onClick={arreter}
-              >
-                {arret ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Square className="size-3.5 fill-current" />
-                )}
-                {arret ? 'Arrêt en cours…' : 'Arrêter le calcul'}
-              </Button>
+              {fini ? (
+                <Button
+                  ref={bouton}
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => setBilan(null)}
+                >
+                  Fermer
+                </Button>
+              ) : (
+                <Button
+                  ref={bouton}
+                  type="button"
+                  variant="outline"
+                  className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/40"
+                  disabled={arret}
+                  onClick={arreter}
+                >
+                  {arret ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Square className="size-3.5 fill-current" />
+                  )}
+                  {arret ? 'Arrêt en cours…' : 'Arrêter le calcul'}
+                </Button>
+              )}
             </div>
           )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
+  )
+}
+
+function Chiffre({ valeur, libelle }: { valeur: string; libelle: string }) {
+  return (
+    <div className="flex flex-col-reverse gap-1">
+      <dt className="text-xs text-muted-foreground">{libelle}</dt>
+      <dd className="text-lg font-semibold tabular-nums">{valeur}</dd>
+    </div>
   )
 }
 
@@ -189,7 +293,9 @@ export function casePour(part: number, total: number): number {
 /** Cases d'un jour, de bas en haut. */
 export const HAUTEUR = 6
 
-type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire' | 'hors'
+type EtatSemaineCalcul = 'faite' | 'en-cours' | 'a-faire'
+
+const JOUR_VIDE: JourCarte = { pieces: [], manque: 0 }
 
 /**
  * Le planning en petit. Les semaines sont côte à côte ; dans celle qui se
@@ -202,12 +308,15 @@ function Miniature({
   visees,
   part,
   arret,
+  fini,
 }: {
   carte: CarteCalcul
   calcul: CalculEnCours
   visees: readonly string[]
   part: number
   arret: boolean
+  /** Calcul fini : toutes les semaines sont faites, plus de tête. */
+  fini: boolean
 }) {
   const n = HAUTEUR
   const total = n * 7
@@ -220,7 +329,7 @@ function Miniature({
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   useEffect(() => {
-    if (arret || calme) return
+    if (arret || calme || fini) return
     const t = setInterval(
       () =>
         setTete((e) => {
@@ -234,51 +343,57 @@ function Miniature({
       PAS_MS,
     )
     return () => clearInterval(t)
-  }, [arret, calme, cible, calcul.lundi])
+  }, [arret, calme, fini, cible, calcul.lundi])
   const position = calme ? cible : Math.min(ici, total - 1)
   // En route vers son palier, la tête reste allumée ; arrivée, elle clignote.
   const allumee =
     !arret && (calme || ici < cible || Math.floor(tete.tic / 5) % 2 === 0)
-  const rang = visees.indexOf(calcul.lundi)
+  const rang = fini ? visees.length : visees.indexOf(calcul.lundi)
+  // Toutes les cases ont la même taille ; une semaine seule est montrée
+  // plus grande.
+  const cote = visees.length === 1 ? 22 : 14
+  const CASE = { width: cote, height: cote }
 
   return (
     <div
-      className={cn('flex gap-3', arret && 'opacity-50 grayscale')}
+      className={cn(
+        'flex justify-center gap-5 overflow-x-auto',
+        arret && 'opacity-50 grayscale',
+      )}
       role="progressbar"
       aria-label="Semaines calculées"
       aria-valuemin={0}
       aria-valuemax={calcul.n}
-      aria-valuenow={calcul.i - 1}
-      aria-valuetext={`${calcul.i - 1} sur ${calcul.n} terminée${calcul.i - 1 > 1 ? 's' : ''}`}
+      aria-valuenow={fini ? calcul.n : calcul.i - 1}
+      aria-valuetext={
+        fini
+          ? 'terminé'
+          : `${calcul.i - 1} sur ${calcul.n} terminée${calcul.i - 1 > 1 ? 's' : ''}`
+      }
     >
-      {carte.lundis.map((l, s) => {
-        const k = visees.indexOf(l)
+      {visees.map((l, k) => {
+        // Seules les semaines calculées sont montrées ; `s` : leur place
+        // dans la carte (-1 : pas lue, des jours vides).
+        const s = carte.lundis.indexOf(l)
+        const jourDe = (j: number): JourCarte =>
+          s === -1 ? JOUR_VIDE : carte.jours[s * 7 + j]
         const etat: EtatSemaineCalcul =
-          k === -1
-            ? 'hors'
-            : k < rang
-              ? 'faite'
-              : k === rang
-                ? 'en-cours'
-                : 'a-faire'
+          k < rang ? 'faite' : k === rang ? 'en-cours' : 'a-faire'
         return (
           <div
             key={l}
             data-etat={etat}
             data-part={etat === 'en-cours' ? part : undefined}
-            className={cn(
-              'flex min-w-0 flex-1 flex-col gap-1.5',
-              etat === 'hors' && 'opacity-40',
-            )}
+            className="flex shrink-0 flex-col gap-[7px]"
           >
             <div aria-hidden="true" className="flex gap-[3px]">
               {Array.from({ length: 7 }, (_, j) => (
                 <div
                   key={j}
                   data-colonne
-                  className="flex min-w-0 flex-1 flex-col-reverse gap-[3px]"
+                  className="flex flex-col-reverse gap-[3px]"
                 >
-                  {colonneDuJour(carte.jours[s * 7 + j], n).map((p, r) => {
+                  {colonneDuJour(jourDe(j), n).map((p, r) => {
                     const rangCase = j * n + r
                     const lue =
                       etat === 'en-cours' && allumee && rangCase === position
@@ -291,7 +406,7 @@ function Miniature({
                           lue ? 'tete' : vue ? 'vue' : p ? 'shift' : 'vide'
                         }
                         className={cn(
-                          'aspect-square rounded-[2px]',
+                          'rounded-[2px]',
                           lue
                             ? 'bg-amber-400 shadow-[0_0_6px_1px] shadow-amber-400/70'
                             : vue
@@ -303,10 +418,11 @@ function Miniature({
                         style={
                           !lue && p
                             ? {
+                                ...CASE,
                                 background: p.couleur ?? undefined,
                                 opacity: p.proposition ? 0.55 : 1,
                               }
-                            : undefined
+                            : CASE
                         }
                       />
                     )
@@ -316,7 +432,7 @@ function Miniature({
             </div>
             <div aria-hidden="true" className="flex gap-[3px]">
               {Array.from({ length: 7 }, (_, j) => {
-                const manque = carte.jours[s * 7 + j].manque > 0
+                const manque = jourDe(j).manque > 0
                 const jour =
                   etat === 'faite'
                     ? manque
@@ -329,8 +445,9 @@ function Miniature({
                   <span
                     key={j}
                     data-jour={jour}
+                    style={CASE}
                     className={cn(
-                      'h-1 flex-1 rounded-full',
+                      'rounded-full',
                       jour === 'ok'
                         ? 'bg-emerald-500'
                         : jour === 'manque'
