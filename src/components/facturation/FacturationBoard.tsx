@@ -37,6 +37,8 @@ import {
   fetchEmplacements,
   fetchEmpreinteEmetteur,
   fetchHashesConnus,
+  fetchVersionParPdf,
+  fetchVersions,
 } from '#/lib/facturation/cloudService.ts'
 import {
   cleTampon,
@@ -80,7 +82,7 @@ import {
   deniedCodes,
   type IssuerDenylist,
 } from '#/lib/facturation/issuerDenylist.ts'
-import { hashDocument } from '#/lib/facturation/hash.ts'
+import { hashBytes, hashDocument } from '#/lib/facturation/hash.ts'
 import { pistesMotsCles, type MotsCles } from '#/lib/facturation/motsCles.ts'
 import { reviewQueue } from '#/lib/facturation/anomalies.ts'
 import {
@@ -288,7 +290,16 @@ async function processInvoice(
     let file = record.file
     const { nomSansTampon, retirerTampon } =
       await import('#/lib/facturation/sansTampon.ts')
-    const net = await retirerTampon(await file.arrayBuffer())
+    const octets = await file.arrayBuffer()
+    // Un PDF tamponné par l'app est connu à son empreinte : la facture ET la
+    // version qu'il porte (une facture scannée aussi, dont le texte ne suffit pas).
+    const parPdf = await fetchVersionParPdf(await hashBytes(octets)).catch(
+      (err: unknown) => {
+        log.warn('facturation', err)
+        return null
+      },
+    )
+    const net = await retirerTampon(octets)
     if (net) {
       file = new File([new Uint8Array(net)], nomSansTampon(file.name), {
         type: 'application/pdf',
@@ -308,11 +319,24 @@ async function processInvoice(
     let modele = lireModele()
     // Empreinte du document (natif → texte, OCR → octets) : identifie le PDF pour la détection
     // de doublon (déjà appris ?) et le journal d'apprentissage.
-    const hash = await hashDocument(res.method, res.text, file)
+    const hash =
+      parPdf?.hash ?? (await hashDocument(res.method, res.text, file))
     // Doublon : ce document est-il déjà au journal ? Une lecture ciblée sur
     // cette empreinte (jamais le journal complet). Une erreur de lecture rend
     // le fichier en erreur : un doublon non vérifié ne passe pas pour nouveau.
     const connus = await fetchHashesConnus([hash])
+    // Déjà passée : ses versions (combien de fois, quand), sans bloquer.
+    const versions =
+      connus.has(hash) || parPdf
+        ? await fetchVersions(hash)
+            .then((vs) =>
+              vs.map((v) => ({ version: v.version, createdAt: v.createdAt })),
+            )
+            .catch((err: unknown) => {
+              log.warn('facturation', err)
+              return undefined
+            })
+        : undefined
     // SIREN lu sur la facture (SIRET/SIREN validé Luhn) : identité émetteur fiable, calculée
     // UNE fois ici puis portée par le record → clé canonique cohérente pour reconnaître,
     // apprendre et curer. undefined si aucun numéro valide (repli nom).
@@ -403,6 +427,8 @@ async function processInvoice(
       siren,
       emetteurEmpreinte,
       duplicate: connus.has(hash),
+      versions,
+      versionDeposee: parPdf?.version,
       supplierName: nom ?? '',
       invoiceDate: dateDeFacture(res.text) ?? '',
     })

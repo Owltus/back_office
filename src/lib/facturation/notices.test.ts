@@ -237,6 +237,36 @@ describe('invoiceNotices — chaque branche', () => {
     })
   })
 
+  it('doublon passé plusieurs fois → combien, quand, et la version déposée', () => {
+    const notices = invoiceNotices(
+      baseRecord({
+        codes: ['MONO01'],
+        comptes: {},
+        duplicate: true,
+        versions: [
+          { version: 1, createdAt: '2026-12-15T10:00:00Z' },
+          { version: 2, createdAt: '2026-12-17T10:00:00Z' },
+        ],
+        versionDeposee: 1,
+      }),
+    )
+    expect(notices[0].text).toBe(
+      'Tamponnée 2 fois, la dernière le 17/12/2026. Ce PDF est sa version 1 : la version 2 fait foi. Pour refaire ses imputations, choisissez « Corriger cette facture ».',
+    )
+  })
+
+  it('passée mais apprentissage annulé → le dit, le tampon la réapprendra', () => {
+    const ids = invoiceNotices(
+      baseRecord({
+        codes: ['MONO01'],
+        comptes: {},
+        supplierName: 'Martin',
+        versions: [{ version: 1, createdAt: '2026-12-15T10:00:00Z' }],
+      }),
+    ).map((n) => n.id)
+    expect(ids[0]).toBe('apprentissage-annule')
+  })
+
   it('PDF déposé déjà tamponné → le dit en tête, puis le doublon', () => {
     const notices = invoiceNotices(
       baseRecord({

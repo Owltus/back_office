@@ -1,4 +1,8 @@
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { fetchVersions } from '#/lib/facturation/cloudService.ts'
+import { facturationKeys } from '#/lib/facturation/keys.ts'
+import { dateVersion } from '#/lib/facturation/versions.ts'
 import { clesDuJournal, codeDe } from '#/lib/facturation/cles.ts'
 import {
   Building2,
@@ -336,6 +340,7 @@ export function HistoriqueDialog({
                           })}
                         </ul>
                       )}
+                      {ouverte && <VersionsDe hash={e.hash} />}
                     </article>
                   )
                   if (!canManage) return <div key={e.hash}>{carte}</div>
@@ -389,6 +394,54 @@ export function HistoriqueDialog({
 }
 
 /** « Décembre 2026 », heure de Paris. */
+/** Les passages de la facture au tampon, quand il y en a eu plusieurs : chaque
+ *  version avec sa date et ses imputations (`versions.ts`). Lu à l'ouverture. */
+function VersionsDe({ hash }: { hash: string }) {
+  const { data } = useQuery({
+    queryKey: facturationKeys.versions(hash),
+    queryFn: () => fetchVersions(hash),
+  })
+  if (!data || data.length < 2) return null
+  const derniere = data[data.length - 1].version
+  return (
+    <section className="border-t border-border px-4 py-2.5">
+      <h5 className="text-xs font-medium text-muted-foreground">
+        {data.length} passages au tampon
+      </h5>
+      <ol className="mt-1.5 flex flex-col gap-1">
+        {[...data].reverse().map((v) => {
+          const total = Object.values(v.montants).reduce((a, b) => a + b, 0)
+          return (
+            <li
+              key={v.version}
+              className="flex items-baseline justify-between gap-3 text-xs"
+            >
+              <span className="min-w-0 truncate text-foreground/90">
+                <span className="tabular-nums text-muted-foreground">
+                  Version {v.version} · {dateVersion(v.createdAt)}
+                </span>{' '}
+                {v.codes.map((c) => budgetLabel(c)).join(', ') ||
+                  'Aucune imputation'}
+                {v.nature === 'copie' && (
+                  <span className="text-muted-foreground"> · retamponnée</span>
+                )}
+                {v.version === derniere && (
+                  <span className="text-muted-foreground"> · fait foi</span>
+                )}
+              </span>
+              {total > 0 && (
+                <span className="shrink-0 tabular-nums text-foreground/90">
+                  {formatMontant(total)}
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
+}
+
 function nomDuMois(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return 'Date inconnue'

@@ -3751,6 +3751,19 @@ les mots disent ce qui est vrai. »
   oubli exact puis `learn_document_v2`, gestion seule ; pgTAP
   `06_facturation_reapprendre` : une erreur laisse l'ancien intact, le résultat
   égale l'apprentissage direct de la bonne imputation). Caches relus après.
+  (3) VERSIONS (même jour, demande utilisateur : « un seul apprentissage, mais
+  ne pas oublier les autres versions passées ») : `facturation_versions`
+  (migration `20261217130000`) garde CHAQUE passage au tampon (imputations,
+  montants, date, auteur, empreinte des octets du PDF tamponné produit) ; seule
+  la dernière fait foi. Version posée par un trigger DIFFÉRÉ sur le journal
+  (état final de la transaction) ; empreinte du PDF par
+  `facturation_version_pdf` (gestion), un même état retamponné = version
+  `copie`. Jamais effacées, même si l'apprentissage est oublié. Au dépôt,
+  l'empreinte des octets retrouve la facture ET sa version (scans compris) ;
+  message « Tamponnée 3 fois… Ce PDF est sa version 2 : la version 3 fait
+  foi. » (`versions.ts`) ; Historique : « N passages au tampon ». Bouton
+  « Corriger cette facture » en ROUGE (décision utilisateur). pgTAP
+  `06_facturation_versions`.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

@@ -52,6 +52,7 @@ import {
   ContextMenuTrigger,
 } from '#/components/ui/context-menu.tsx'
 import { preparerCorrection } from '#/lib/facturation/correction.ts'
+import { hashBytes } from '#/lib/facturation/hash.ts'
 import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import {
   estFournisseurLivre,
@@ -64,6 +65,7 @@ import {
   fetchEntreeApprise,
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
+  noterVersionPdf,
   reapprendreDocument,
   marquerSansMots,
   nommerLearnedDoc,
@@ -830,6 +832,20 @@ export function InvoicePanel({
           setLearnWarning(true)
         }
       }
+      // Ce passage au tampon est gardé (versions de la facture) : l'empreinte du
+      // PDF produit, pour reconnaître plus tard ce PDF-là. Après l'apprentissage,
+      // qui crée la version. Best-effort.
+      if (record.hash) {
+        const h = record.hash
+        hashBytes(new Uint8Array(pdfTamponne).buffer)
+          .then((e) => noterVersionPdf(h, e))
+          .then(() =>
+            queryClient.invalidateQueries({
+              queryKey: facturationKeys.versions(h),
+            }),
+          )
+          .catch((err: unknown) => log.warn('facturation', err))
+      }
       retenirEmplacement()
       // Sans incident, on enchaîne : la facture suivante s'ouvre (on peut y revenir
       // par la file pour annuler l'apprentissage). Un avertissement, lui, reste visible.
@@ -1170,7 +1186,7 @@ export function InvoicePanel({
         {/* Doublon → la rouvrir dans l'état de son apprentissage pour la corriger. */}
         {record.duplicate && !record.correction && !record.learned && (
           <Button
-            variant="outline"
+            variant="destructive"
             size="sm"
             onClick={() => void handleCorriger()}
             disabled={ouvrantCorrection}

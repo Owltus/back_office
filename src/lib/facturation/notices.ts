@@ -10,6 +10,7 @@
  * panneau de droite, près du bouton qui les déclenche.
  */
 
+import { phraseVersions } from '#/lib/facturation/versions.ts'
 import { rangeesEnPlace, resteARanger } from '#/lib/facturation/rangement.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
@@ -113,14 +114,28 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
       },
     ]
 
+  const passee = phraseVersions(record.versions ?? [], record.versionDeposee)
   if (record.duplicate && !record.correction)
     return [
       {
         id: 'duplicate',
         tone: 'warn',
-        text: 'Cette facture a déjà été tamponnée. Pour refaire ses imputations, choisissez « Corriger cette facture ».',
+        text: passee
+          ? `${passee} Pour refaire ses imputations, choisissez « Corriger cette facture ».`
+          : 'Cette facture a déjà été tamponnée. Pour refaire ses imputations, choisissez « Corriger cette facture ».',
       },
     ]
+  // Déjà passée, mais son apprentissage a été annulé depuis.
+  const annulee: Notice[] =
+    passee && !record.duplicate && !record.correction
+      ? [
+          {
+            id: 'apprentissage-annule',
+            tone: 'info',
+            text: `${passee} Son apprentissage a été annulé : le tampon la réapprendra.`,
+          },
+        ]
+      : []
 
   // Guidage directionnel (« mauvaise direction ») : un code retenu appartient à une famille
   // improbable pour cet émetteur. Signal DOUX, NON bloquant (le tampon reste possible).
@@ -171,6 +186,7 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
 
   // Facture prête : on dit ce que le tampon va retenir.
   return [
+    ...annulee,
     ...rangement,
     record.correction
       ? {

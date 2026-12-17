@@ -24,6 +24,8 @@ export const facturationKeys = {
   motsCles: () => ['facturation', 'motsCles'] as const,
   issuerMemory: () => ['facturation', 'issuerMemory'] as const,
   journal: () => ['facturation', 'journal'] as const,
+  /** Versions d'UNE facture (chaque passage au tampon, `versions.ts`). */
+  versions: (hash: string) => ['facturation', 'versions', hash] as const,
   budgetLines: () => ['facturation', 'budgetLines'] as const,
   comptes: () => ['facturation', 'comptes'] as const,
   /** Emplacements du tampon : préfixe de toutes les lectures (patch après un

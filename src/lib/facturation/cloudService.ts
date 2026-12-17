@@ -2,6 +2,7 @@ import { supabase } from '#/lib/supabase.ts'
 import { FACTURES_MEMOIRE, memoireLignes } from '#/lib/facturation/rangement.ts'
 import { log } from '#/lib/log.ts'
 import type { EntreeApprise } from '#/lib/facturation/correction.ts'
+import type { VersionFacture } from '#/lib/facturation/versions.ts'
 import { codesPurs } from '#/lib/facturation/cles.ts'
 import { STORAGE_TOP_K, type WordPool } from '#/lib/facturation/wordpool.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
@@ -638,6 +639,63 @@ export async function fetchEntreeApprise(
     montants: r.montants ?? {},
     lignes: Array.isArray(r.lignes) ? r.lignes : null,
   }
+}
+
+/** Empreinte (octets) du PDF tamponné, rattachée à la dernière version de la
+ *  facture (`facturation_version_pdf`) : rend le numéro de version, ou `null`. */
+export async function noterVersionPdf(
+  hash: string,
+  empreinte: string,
+): Promise<number | null> {
+  const { data, error } = await supabase.rpc('facturation_version_pdf', {
+    p_hash: hash,
+    p_empreinte: empreinte,
+  })
+  if (error) throw error
+  return typeof data === 'number' ? data : null
+}
+
+/** Versions d'UNE facture, de la première à la dernière. */
+export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
+  const { data, error } = await supabase
+    .from('facturation_versions')
+    .select('version, nature, codes, comptes, montants, created_at')
+    .eq('hash', hash)
+    .order('version', { ascending: true })
+    .limit(200)
+  if (error) throw error
+  return (
+    (data ?? []) as {
+      version: number
+      nature: string
+      codes: string[] | null
+      comptes: Record<string, string> | null
+      montants: Record<string, number> | null
+      created_at: string
+    }[]
+  ).map((r) => ({
+    version: r.version,
+    nature: r.nature === 'copie' ? 'copie' : 'apprentissage',
+    codes: r.codes ?? [],
+    comptes: r.comptes ?? {},
+    montants: r.montants ?? {},
+    createdAt: r.created_at,
+  }))
+}
+
+/** La facture et la version dont ce PDF est le PDF tamponné, ou `null`. */
+export async function fetchVersionParPdf(
+  empreinte: string,
+): Promise<{ hash: string; version: number } | null> {
+  const { data, error } = await supabase
+    .from('facturation_versions')
+    .select('hash, version')
+    .eq('empreinte_pdf', empreinte)
+    .order('version', { ascending: false })
+    .limit(1)
+  if (error) throw error
+  const r = (data ?? [])[0] as { hash: string; version: number } | undefined
+  return r ?? null
 }
 
 /** Taille d'un lot d'émetteurs dans un filtre `in` (longueur d'URL). */

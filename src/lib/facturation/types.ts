@@ -218,6 +218,10 @@ export interface InvoiceRecord {
   /** Facture déjà apprise rouverte pour être corrigée : son tampon REMPLACERA
    *  l'ancien apprentissage (`correction.ts`). */
   correction?: boolean
+  /** Passages de la facture au tampon (`versions.ts`), lus au dépôt d'un doublon. */
+  versions?: { version: number; createdAt: string }[]
+  /** Version dont le PDF déposé est le PDF tamponné, s'il l'est. */
+  versionDeposee?: number
   /** PDF déposé déjà tamponné par l'app : son tampon et ses surlignages ont été
    *  retirés au dépôt (`sansTampon.ts`), c'est la facture d'origine. */
   tamponRetire?: boolean
