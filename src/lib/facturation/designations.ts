@@ -176,27 +176,44 @@ function lignesLues(
   const code = codeDe(r.codes[0])
   const out: LigneApprise[] = []
   let mots = dejaMots
+  for (const { cle, zone: z } of zonesProduits(r)) {
+    if (r.choixMontants?.[cle] !== undefined) continue
+    const d = z.designation!
+    const n = Object.keys(d.mots).length
+    if (!n || out.length >= LIGNES_LUES_MAX || mots + n > MOTS_LUS_MAX) continue
+    mots += n
+    out.push({
+      code,
+      montant: z.valeur,
+      mots: d.mots,
+      claire: true,
+      provenance: 'facture',
+    })
+  }
+  return out
+}
+
+/**
+ * Lignes de PRODUIT d'une facture, dans l'ordre de lecture : un montant dont la
+ * désignation lue est claire, qui n'est ni un récapitulatif (total, TVA) ni une
+ * mention légale, et qui ne dépasse pas le total HT. Seules elles s'apprennent
+ * sans clic (`lignesLues`) et se rangent d'office (`rangement.ts`).
+ */
+export function zonesProduits(
+  r: Pick<InvoiceRecord, 'previews'>,
+): { cle: string; zone: ZoneMontant }[] {
   // Une ligne de produit ne dépasse jamais le total HT de la facture.
   const plafond = totalHtLu(r)
+  const out: { cle: string; zone: ZoneMontant }[] = []
   r.previews.forEach((p, page) =>
     (p.montants ?? []).forEach((z, rang) => {
       const d = z.designation
-      if (!d?.claire || r.choixMontants?.[`${page}:${rang}`] !== undefined)
-        return
+      if (!d?.claire) return
       const texte = normalize(d.texte)
       if (RECAPITULATIF.test(texte) || MENTION_LEGALE.test(texte)) return
       if (plafond !== null && Math.abs(z.valeur) > Math.abs(plafond) + 0.005)
         return
-      const n = Object.keys(d.mots).length
-      if (!n || out.length >= LIGNES_LUES_MAX || mots + n > MOTS_LUS_MAX) return
-      mots += n
-      out.push({
-        code,
-        montant: z.valeur,
-        mots: d.mots,
-        claire: true,
-        provenance: 'facture',
-      })
+      out.push({ cle: `${page}:${rang}`, zone: z })
     }),
   )
   return out

@@ -72,6 +72,10 @@ export function patcherApresTampon(
       facturationKeys.savoirEmetteur(emetteur),
       (old) => (old ? appliquerAuSavoir(old, emetteur, doc, 1) : old),
     )
+    // Ses lignes cliquées (mémoire du rangement) : relues, une lecture bornée.
+    void qc.invalidateQueries({
+      queryKey: facturationKeys.savoirEmetteur(emetteur),
+    })
   }
   qc.setQueryData<{ entries: JournalEntry[] }>(
     facturationKeys.journal(),
@@ -103,6 +107,10 @@ export function patcherApresOubli(
       facturationKeys.savoirEmetteur(emetteur),
       (old) => (old ? appliquerAuSavoir(old, emetteur, doc, -1) : old),
     )
+    // Ses lignes cliquées (mémoire du rangement) : relues, une lecture bornée.
+    void qc.invalidateQueries({
+      queryKey: facturationKeys.savoirEmetteur(emetteur),
+    })
   }
   qc.setQueryData<{ entries: JournalEntry[] }>(
     facturationKeys.journal(),

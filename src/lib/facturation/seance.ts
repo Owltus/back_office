@@ -1,3 +1,4 @@
+import type { Rangement } from '#/lib/facturation/rangement.ts'
 import type { Detection, InvoiceRecord } from '#/lib/facturation/types.ts'
 
 /*
@@ -11,6 +12,8 @@ import type { Detection, InvoiceRecord } from '#/lib/facturation/types.ts'
 
 export interface NouvelleDetection {
   detection: Detection
+  /** Lignes rangées d'après la mémoire du fournisseur, ou null. */
+  rangement?: Rangement | null
   /** Clé de l'émetteur reconnu, ou null. */
   emetteur: string | null
   /** Nom lisible de l'émetteur reconnu, ou null. */
@@ -25,6 +28,9 @@ type Ouverte = Pick<
   | 'emetteurDetecte'
   | 'supplierName'
   | 'emetteurSaisi'
+  | 'montants'
+  | 'choixMontants'
+  | 'rangees'
 >
 
 /** Ce qu'il faut patcher sur la facture, ou null si rien ne change (jamais de
@@ -37,12 +43,24 @@ export function miseAJourSeance(
   comptesPour: (nom: string, codes: string[]) => Record<string, string>,
 ): Partial<InvoiceRecord> | null {
   const nom = (!r.emetteurSaisi && n.nom) || r.supplierName
+  const codes = n.rangement?.codes ?? n.detection.codes
   const patch: Partial<InvoiceRecord> = {
     supplierName: nom,
-    codes: n.detection.codes,
-    comptes: comptesPour(nom, n.detection.codes),
+    codes,
+    comptes: comptesPour(nom, codes),
     detection: n.detection,
     emetteurDetecte: n.emetteur,
+  }
+  // Rangement d'office : posé, mis à jour, ou retiré s'il n'a plus lieu (la
+  // personne n'a rien touché, sinon la facture ne passe plus ici).
+  if (n.rangement) {
+    patch.montants = n.rangement.montants
+    patch.choixMontants = n.rangement.choixMontants
+    patch.rangees = n.rangement.rangees
+  } else if (Object.keys(r.rangees ?? {}).length) {
+    patch.montants = {}
+    patch.choixMontants = {}
+    patch.rangees = {}
   }
   // Ne garder que ce qui change.
   for (const cle of Object.keys(patch) as (keyof typeof patch &

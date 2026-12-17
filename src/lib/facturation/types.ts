@@ -215,6 +215,9 @@ export interface InvoiceRecord {
   montants?: Record<string, string>
   /** Montants cliqués sur l'aperçu : zone (« page:rang ») → code auquel elle est ajoutée. */
   choixMontants?: Record<string, string>
+  /** Montants rangés d'office d'après la mémoire du fournisseur (`rangement.ts`),
+   *  tant que la personne n'a rien touché. */
+  rangees?: Record<string, string>
   /** Imputation qui reçoit les montants cliqués sur l'aperçu (défaut : la première). */
   imputationActive?: string
   /** Rang de couleur de chaque code retenu (index dans COULEURS_IMPUTATION), posé

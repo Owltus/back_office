@@ -85,4 +85,59 @@ describe('miseAJourSeance', () => {
       ),
     ).toBeNull()
   })
+
+  it('lignes rangées d office : imputations, montants et clics posés', () => {
+    const rangement = {
+      codes: ['FRUIT', 'BOIS'],
+      montants: { FRUIT: '12,40', BOIS: '8,10' },
+      choixMontants: { '0:0': 'FRUIT', '0:1': 'BOIS' },
+      rangees: { '0:0': 'FRUIT', '0:1': 'BOIS' },
+    }
+    const p = miseAJourSeance(
+      ouverte({ supplierName: 'Martin', codes: ['FRUIT'] }),
+      {
+        detection: det(['FRUIT']),
+        rangement,
+        emetteur: 'martin',
+        nom: 'Martin',
+      },
+      comptes,
+    )
+    expect(p).toMatchObject({
+      codes: ['FRUIT', 'BOIS'],
+      comptes: { FRUIT: '606', BOIS: '606' },
+      montants: rangement.montants,
+      choixMontants: rangement.choixMontants,
+      rangees: rangement.rangees,
+    })
+  })
+
+  it('rangement qui n a plus lieu : retiré, une seule fois', () => {
+    const avant = ouverte({
+      supplierName: 'Martin',
+      codes: ['FRUIT', 'BOIS'],
+      montants: { FRUIT: '12,40', BOIS: '8,10' },
+      choixMontants: { '0:0': 'FRUIT', '0:1': 'BOIS' },
+      rangees: { '0:0': 'FRUIT', '0:1': 'BOIS' },
+    })
+    const n = { detection: det(['FRUIT']), emetteur: 'martin', nom: 'Martin' }
+    const p = miseAJourSeance(avant, n, comptes)
+    expect(p).toMatchObject({
+      codes: ['FRUIT'],
+      montants: {},
+      choixMontants: {},
+      rangees: {},
+    })
+    // Une fois retiré, plus rien ne bouge : pas de rendu en boucle.
+    expect(miseAJourSeance({ ...avant, ...p }, n, comptes)).toBeNull()
+  })
+
+  it('sans rangement ni rangement passé : les montants ne sont pas touchés', () => {
+    const p = miseAJourSeance(
+      ouverte({ montants: { A: '10,00' } }),
+      { detection: det(['A']), emetteur: 'martin', nom: 'Martin' },
+      comptes,
+    )
+    expect(p?.montants).toBeUndefined()
+  })
 })

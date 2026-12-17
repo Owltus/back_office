@@ -2,13 +2,15 @@
  * Message d'information sur l'état d'une facture — logique PURE (aucun React/DOM). Alimente la
  * zone affichée au CENTRE, sous l'aperçu du PDF. On ne renvoie QUE l'information qui a du sens
  * pour l'utilisateur : ce qui se passe, ce qu'il doit faire, ou ce que le tampon va retenir.
- * Un seul message à la fois, court et sans jargon.
+ * Un seul message à la fois, court et sans jargon (une facture prête à plusieurs
+ * imputations ajoute ce qui a été rangé d'office et ce qui reste à ranger).
  *
  * `tone` porte le code couleur de la zone : ok (vert), info (neutre), warn (ambre), error (rouge).
  * Les erreurs d'ACTION transitoires (échec du tampon ou de la mémorisation) restent dans le
  * panneau de droite, près du bouton qui les déclenche.
  */
 
+import { rangeesEnPlace, resteARanger } from '#/lib/facturation/rangement.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
   budgetCategory,
@@ -16,6 +18,9 @@ import {
 } from '#/lib/facturation/budgetRegistry.ts'
 import { familyTier } from '#/lib/facturation/issuerFamilies.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
+
+const euros = (n: number) =>
+  n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })
 
 export type NoticeTone = 'ok' | 'info' | 'warn' | 'error'
 
@@ -120,8 +125,38 @@ export function invoiceNotices(record: InvoiceRecord): Notice[] {
       ]
   }
 
+  // Plusieurs imputations : ce qui a été rangé d'office, ce qui reste à cliquer.
+  const rangement: Notice[] = []
+  const rangees = rangeesEnPlace(record)
+  if (rangees)
+    rangement.push({
+      id: 'rangees',
+      tone: 'info',
+      text:
+        rangees === 1
+          ? `1 ligne rangée comme sur les factures précédentes de ${record.supplierName.trim()}. À vérifier.`
+          : `${rangees} lignes rangées comme sur les factures précédentes de ${record.supplierName.trim()}. À vérifier.`,
+    })
+  const reste = resteARanger(record)
+  if (reste?.lignes)
+    rangement.push({
+      id: 'reste-a-ranger',
+      tone: 'info',
+      text:
+        reste.lignes === 1
+          ? `1 ligne sans imputation (${euros(reste.montant)}). Cliquez son montant pour la ranger.`
+          : `${reste.lignes} lignes sans imputation (${euros(reste.montant)}). Cliquez leurs montants pour les ranger.`,
+    })
+  else if (reste?.manque)
+    rangement.push({
+      id: 'manque-au-total',
+      tone: 'info',
+      text: `Il manque ${euros(reste.manque)} pour atteindre le total HT. Cliquez ou tapez le montant qui manque.`,
+    })
+
   // Facture prête : on dit ce que le tampon va retenir.
   return [
+    ...rangement,
     {
       id: 'will-learn',
       tone: 'ok',

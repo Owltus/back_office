@@ -1,4 +1,5 @@
 import { supabase } from '#/lib/supabase.ts'
+import { FACTURES_MEMOIRE, memoireLignes } from '#/lib/facturation/rangement.ts'
 import { log } from '#/lib/log.ts'
 import { codesPurs } from '#/lib/facturation/cles.ts'
 import { STORAGE_TOP_K, type WordPool } from '#/lib/facturation/wordpool.ts'
@@ -796,14 +797,14 @@ const DECISIONS_LUES = 12
  *  récente d'abord. Une erreur de lecture ne bloque rien : aucun refus de suite. */
 async function fetchDernieresDecisions(
   issuer: string,
-): Promise<{ codes: string[]; refus: string[] }[]> {
+): Promise<{ codes: string[]; refus: string[]; lignes: unknown }[]> {
   const { data, error } = await supabase
     .from(JOURNAL_TABLE)
-    .select('codes, refus')
+    .select('codes, refus, lignes')
     .eq('issuer', issuer)
     .order('created_at', { ascending: false })
     .order('hash', { ascending: true })
-    .limit(DECISIONS_LUES)
+    .limit(Math.max(DECISIONS_LUES, FACTURES_MEMOIRE))
   if (error) {
     log.warn('facturation', error)
     return []
@@ -811,6 +812,7 @@ async function fetchDernieresDecisions(
   return (data ?? []).map((r) => ({
     codes: (r.codes as string[] | null) ?? [],
     refus: (r.refus as string[] | null) ?? [],
+    lignes: r.lignes as unknown,
   }))
 }
 
@@ -826,7 +828,8 @@ export async function fetchSavoirEmetteur(
   return {
     nuages: nuages[issuer] ?? {},
     refus: refus[issuer] ?? {},
-    refusDeSuite: refusDeSuite(recentes),
+    refusDeSuite: refusDeSuite(recentes.slice(0, DECISIONS_LUES)),
+    lignes: memoireLignes(recentes),
   }
 }
 

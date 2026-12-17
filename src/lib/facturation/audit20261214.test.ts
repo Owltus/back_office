@@ -57,6 +57,23 @@ describe('refus de suite', () => {
     expect(s.refusDeSuite).toEqual({})
   })
 
+  it('le patch en séance garde la mémoire des lignes cliquées (rangement)', () => {
+    const lignes = [{ mots: ['pomme'], code: 'A' }]
+    const doc = {
+      emetteur: 'ombrelune',
+      codes: ['A'],
+      deltas: {},
+      lignes: [],
+      refus: [],
+      montants: null,
+    }
+    for (const signe of [1, -1] as const)
+      expect(
+        appliquerAuSavoir({ ...savoirVide(), lignes }, 'ombrelune', doc, signe)
+          .lignes,
+      ).toEqual(lignes)
+  })
+
   /** 20 factures en A chez ce fournisseur, sans aucun mot retenu. */
   const habitue = (suite: number): ConnaissanceV2 => ({
     emetteurs: {

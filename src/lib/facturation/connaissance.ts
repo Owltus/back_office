@@ -1,4 +1,5 @@
 import type { Detection } from '#/lib/facturation/types.ts'
+import type { LigneMemoire } from '#/lib/facturation/rangement.ts'
 import type {
   ConnaissanceV2,
   DetectionV2,
@@ -41,6 +42,8 @@ export interface SavoirEmetteur {
   refus: Record<string, number>
   /** Imputation → refus de suite, sans confirmation depuis (`refusDeSuite`). */
   refusDeSuite?: Record<string, number>
+  /** Lignes cliquées sur ses dernières factures (`rangement.ts`). */
+  lignes?: LigneMemoire[]
 }
 
 /**
@@ -201,6 +204,9 @@ export function appliquerAuSavoir(
     for (const code of doc.codes) delete suite[code]
   }
   return {
+    // Les lignes cliquées (`rangement.ts`) ne se déduisent pas du document :
+    // gardées telles quelles, puis relues (`patcherApres*`).
+    ...savoir,
     nuages: apres.nuages[emetteur] ?? {},
     refus: apres.refus[emetteur] ?? {},
     refusDeSuite: suite,

@@ -110,6 +110,7 @@ import {
   couleurImputation,
   imputationActive,
 } from '#/lib/facturation/zonesMontants.ts'
+import { permisRangement, rangerLignes } from '#/lib/facturation/rangement.ts'
 import { choixAffiches, zonePreRemplie } from '#/lib/facturation/imputations.ts'
 import {
   addInvoices,
@@ -175,6 +176,8 @@ interface ALire {
   siren?: string
   supplierName?: string
   emetteurSaisi?: boolean
+  /** Pages lues : leurs montants se rangent d'après la mémoire du fournisseur. */
+  previews?: InvoiceRecord['previews']
 }
 
 /**
@@ -232,8 +235,29 @@ function detecter(facture: ALire, m: Modele): NouvelleDetection {
     m.lecturesManquantes ||
     !m.savoirGlobal ||
     (!!emetteur && !Object.hasOwn(m.savoirs, emetteur))
+  // Facture à plusieurs imputations : ses lignes rangées comme la dernière fois
+  // chez ce fournisseur (`rangement.ts`), comme autant de clics.
+  // Mêmes limites que la détection : une interdiction, deux refus de suite, et
+  // la règle de la personne (« Toujours pour ce fournisseur ») qui passe avant.
+  const savoir = emetteur ? m.savoirs[emetteur] : undefined
+  const rangement =
+    savoir?.lignes && facture.previews
+      ? rangerLignes(
+          { previews: facture.previews },
+          detection.codes,
+          savoir.lignes,
+          permisRangement({
+            deny,
+            refusDeSuite: savoir.refusDeSuite,
+            regle,
+          }),
+        )
+      : null
+  // Ce que le rangement ajoute est PROPOSÉ : le retirer compte comme un refus.
+  if (rangement) detection.codes = rangement.codes
   return {
     detection: incomplet ? { ...detection, incomplet } : detection,
+    rangement,
     emetteur,
     // Jamais vu mais de la liste livrée : le mot lu sert de nom (« coriolis »).
     nom: known?.display ?? v2.livre?.motCle ?? null,
@@ -307,12 +331,14 @@ async function processInvoice(
     savoirGlobal = modele.savoirGlobal ?? savoirGlobal
     const {
       detection: d,
+      rangement,
       emetteur,
       nom,
     } = detecter(
-      { text: res.text, siren },
+      { text: res.text, siren, previews: res.previews },
       { ...modele, savoirs, savoirGlobal },
     )
+    const codes = rangement?.codes ?? d.codes
     patchInvoice(record.id, {
       status: 'ready',
       method: res.method,
@@ -321,10 +347,15 @@ async function processInvoice(
       detection: d,
       emetteurDetecte: emetteur,
       previews: res.previews,
-      codes: d.codes,
+      codes,
+      ...(rangement && {
+        montants: rangement.montants,
+        choixMontants: rangement.choixMontants,
+        rangees: rangement.rangees,
+      }),
       // Compte : compte HABITUEL de l'émetteur (mémoire) s'il existe pour ce code, sinon compte
       // unique du code, sinon à choisir (couple code+compte).
-      comptes: fillComptes(d.codes, {}, (code) =>
+      comptes: fillComptes(codes, {}, (code) =>
         preferredCompte(
           issuerMemory,
           cleEmetteur(known?.display ?? '', siren, issuers),
@@ -928,6 +959,8 @@ export function FacturationBoard() {
                     if (corr)
                       patchInvoice(selected.id, {
                         designationsCorrigees: corr,
+                        // Un geste : la re-détection ne repasse plus dessus.
+                        userEdited: true,
                       })
                   },
                   onZone: (cle, valeur) => {

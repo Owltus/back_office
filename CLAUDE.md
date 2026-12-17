@@ -3695,6 +3695,28 @@ les mots disent ce qui est vrai. »
   imputations et sur la carte (clic droit : « Même code, autre compte »), un
   compte déjà pris est grisé, le même couple deux fois bloque le tampon.
 
+- **LIGNES RANGÉES D'OFFICE (2026-12-17, demande utilisateur : « sur une facture à
+  plusieurs imputations, surligne et impute les lignes comme il faut »)** :
+  `rangement.ts`. Chaque ligne de produit (`zonesProduits` : désignation claire,
+  ni récapitulatif ni mention légale, pas au-dessus du total HT) va à l'imputation
+  où la personne a CLIQUÉ la même ligne chez ce fournisseur (colonne `lignes` de
+  ses 40 dernières factures du journal, lue avec `fetchSavoirEmetteur` ; même
+  ligne = 60 % de mots communs, la plus récente à égalité ; clics douteux
+  exclus). Mêmes limites que la détection (`permisRangement` : interdiction,
+  deux refus de suite, règle « Toujours pour ce fournisseur ») ; une imputation
+  ajoutée compte comme proposée (la retirer est un refus). Le patch après un
+  tampon garde la mémoire puis la relit. Écrit comme des clics
+  (`basculerZone`), seulement si la facture finit avec deux imputations ou plus ;
+  à une seule, le total HT pré-rempli reste. Posé au dépôt et en séance tant que
+  rien n'est touché (`rangees`, `miseAJourSeance`), avis « N lignes rangées… »,
+  « N lignes sans imputation (x €) », ou « Il manque x € pour atteindre le total
+  HT » (`resteARanger` compare la saisie au total HT lu). Mesuré sur les 17 PDF de la décade du
+  20/12 (vrai pdf.js, mémoire d'avant chaque facture) : 40 lignes rangées, 34
+  justes ; 950 € sur 1 990 € des factures à plusieurs imputations rangés juste,
+  47 € faux, tous des produits rangés différemment d'une facture à l'autre. Une
+  ligne jamais achetée chez ce fournisseur n'est pas rangée (les mots seuls se
+  trompent une fois sur trois : écarté).
+
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
 Six relectures en parallèle (auth, RepJour, PDJ/Parking/Literie,
