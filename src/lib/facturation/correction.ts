@@ -19,6 +19,8 @@ import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 
 /** Ce que le journal a gardé de la facture. */
 export interface EntreeApprise {
+  /** Clé du fournisseur appris avec la facture (null : sans fournisseur). */
+  emetteur?: string | null
   codes: string[]
   comptes: Record<string, string>
   montants: Record<string, number>

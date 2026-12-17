@@ -439,16 +439,20 @@ async function processInvoice(
     )
     // Doublon : affiché tel qu'il a été appris (imputations, montants, lignes
     // surlignées, tampon rempli), pas tel que la détection le proposerait.
-    const appris = connus.has(hash)
-      ? await fetchEntreeApprise(hash)
-          .then((e) =>
-            e ? etatAppris({ previews: res.previews, comptes }, e) : null,
-          )
-          .catch((err: unknown) => {
-            log.warn('facturation', err)
-            return null
-          })
+    const entreeApprise = connus.has(hash)
+      ? await fetchEntreeApprise(hash).catch((err: unknown) => {
+          log.warn('facturation', err)
+          return null
+        })
       : null
+    const appris = entreeApprise
+      ? etatAppris({ previews: res.previews, comptes }, entreeApprise)
+      : null
+    // Doublon : son fournisseur est celui appris avec lui, même si la page ne
+    // le dit pas (nom dans un logo, comme Fruidis).
+    const emetteurAppris = entreeApprise?.emetteur
+      ? issuers.find((i) => i.name === entreeApprise.emetteur)
+      : undefined
     patchInvoice(record.id, {
       status: 'ready',
       method: res.method,
@@ -470,13 +474,16 @@ async function processInvoice(
       ...appris,
       hash,
       siren,
-      emetteurEmpreinte,
+      emetteurEmpreinte: emetteurAppris?.name ?? emetteurEmpreinte,
+      ...(emetteurAppris && { emetteurDetecte: emetteurAppris.name }),
       duplicate: connus.has(hash),
       versions,
       versionDeposee: parPdf?.version,
       // Fournisseur déjà connu : son nom tel qu'il a été appris (sa clé ne
       // bouge pas) ; sinon le nom OFFICIEL donné par le XML.
-      supplierName: nom ?? factureXml?.vendeur.nom ?? '',
+      // Doublon : le fournisseur appris avec la facture passe avant tout.
+      supplierName:
+        emetteurAppris?.display ?? nom ?? factureXml?.vendeur.nom ?? '',
       sirenXml,
       // Le XML entier, gardé en base au tampon (`facturXDonnees.ts`).
       xmlFacture: factureXml && xmlBrut ? xmlAGarder(xmlBrut) : undefined,

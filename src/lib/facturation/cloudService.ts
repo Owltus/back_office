@@ -625,12 +625,13 @@ export async function fetchEntreeApprise(
 ): Promise<EntreeApprise | null> {
   const { data, error } = await supabase
     .from(JOURNAL_TABLE)
-    .select('codes, comptes, montants, lignes')
+    .select('issuer, codes, comptes, montants, lignes')
     .eq('hash', hash)
     .limit(1)
   if (error) throw error
   const r = (data ?? [])[0] as
     | {
+        issuer: string | null
         codes: string[] | null
         comptes: Record<string, string> | null
         montants: Record<string, number> | null
@@ -639,6 +640,7 @@ export async function fetchEntreeApprise(
     | undefined
   if (!r) return null
   return {
+    emetteur: r.issuer || null,
     codes: r.codes ?? [],
     comptes: r.comptes ?? {},
     montants: r.montants ?? {},

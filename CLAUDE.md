@@ -3772,7 +3772,9 @@ les mots disent ce qui est vrai. »
   message « Tamponnée 3 fois… Ce PDF est sa version 2 : la version 3 fait
   foi. » (`versions.ts`) ; l'Historique ne liste plus les passages
   (décision utilisateur du 18/12). Un DOUBLON
-  s'ouvre au dépôt TEL QU'IL A ÉTÉ APPRIS (`etatAppris`, correction.ts :
+  s'ouvre au dépôt TEL QU'IL A ÉTÉ APPRIS, fournisseur compris (celui du
+  journal passe avant la lecture de la page, 18/12 : Fruidis écrit son nom
+  dans une image) (`etatAppris`, correction.ts :
   imputations, montants, lignes cliquées resurlignées même à une seule
   imputation, tampon rempli), pas d'après la détection.
   UNE SOMME, UNE IMPUTATION (même jour, demande utilisateur : « interdire »)
