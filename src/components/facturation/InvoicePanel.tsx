@@ -1121,7 +1121,10 @@ export function InvoicePanel({
               // Montant pré-rempli d'une facture à une imputation (D2) compris.
               montants={montantsEffectifs(record)}
               active={imputationActive(record)}
-              onActiver={(code) => onPatch({ imputationActive: code })}
+              // Choisir une imputation rend les clics sur la facture aux imputations.
+              onActiver={(code) =>
+                onPatch({ imputationActive: code, cibleTotal: null })
+              }
               avecZones={record.previews.some((p) => p.montants?.length)}
               onMontantChange={(code, saisie) =>
                 onPatch({

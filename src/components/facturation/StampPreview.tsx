@@ -41,6 +41,9 @@ import type { Designation } from '#/lib/facturation/zonesMontants.ts'
  *  active, un second le retire (voir `basculerZone`). */
 export interface ZonesCliquables {
   actif: string | null
+  /** Un total de l'en-tête attend un montant (« le total HT ») : le clic le
+   *  remplit, sans surligner, à la place de l'imputation active. */
+  cible?: string | null
   choix: Record<string, string>
   libelle: (code: string) => string
   /** Couleur de surligneur d'une imputation (montants, tampon, carte). */
@@ -526,18 +529,20 @@ export function StampPreview({
                   const code = zones.choix[cle]
                   const libre = !code
                   const montant = z.texte
-                  const titre = !zones.actif
-                    ? `${montant} : choisissez d'abord une imputation`
-                    : libre
-                      ? `Ajouter ${montant} à ${zones.libelle(zones.actif)}`
-                      : code === zones.actif
-                        ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer. ${aideDesignation(zones.designation?.(cle), zones.corrigeable === cle)}`
-                        : `${montant} est dans ${zones.libelle(code)}. Cliquer pour le passer à ${zones.libelle(zones.actif)}.`
+                  const titre = zones.cible
+                    ? `Prendre ${montant} comme ${zones.cible}`
+                    : !zones.actif
+                      ? `${montant} : choisissez d'abord une imputation`
+                      : libre
+                        ? `Ajouter ${montant} à ${zones.libelle(zones.actif)}`
+                        : code === zones.actif
+                          ? `${montant} est dans ${zones.libelle(code)}. Cliquer pour le retirer. ${aideDesignation(zones.designation?.(cle), zones.corrigeable === cle)}`
+                          : `${montant} est dans ${zones.libelle(code)}. Cliquer pour le passer à ${zones.libelle(zones.actif)}.`
                   return (
                     <button
                       key={cle}
                       type="button"
-                      disabled={!zones.actif}
+                      disabled={!zones.actif && !zones.cible}
                       onClick={(e) => {
                         e.stopPropagation()
                         // Alt + clic sur un montant : même geste qu'Alt + clic sur
@@ -555,17 +560,24 @@ export function StampPreview({
                       aria-pressed={!libre}
                       className={cn(
                         'absolute cursor-pointer transition-colors disabled:cursor-not-allowed',
-                        libre &&
+                        (libre || zones.cible) &&
                           'hover:bg-[var(--zone-survol)] hover:outline hover:outline-1 hover:outline-[var(--zone-trait)]',
                       )}
                       style={{
-                        ...(zones.actif && {
-                          '--zone-survol': teinte(
-                            zones.couleur(zones.actif),
-                            0.25,
-                          ),
-                          '--zone-trait': zones.couleur(zones.actif),
+                        // Un total visé : la couleur de l'app au survol.
+                        ...(zones.cible && {
+                          '--zone-survol':
+                            'color-mix(in oklab, var(--primary) 25%, transparent)',
+                          '--zone-trait': 'var(--primary)',
                         }),
+                        ...(zones.actif &&
+                          !zones.cible && {
+                            '--zone-survol': teinte(
+                              zones.couleur(zones.actif),
+                              0.25,
+                            ),
+                            '--zone-trait': zones.couleur(zones.actif),
+                          }),
                         // Surligneur : la couleur de l'imputation qui a pris ce montant.
                         // Surligneur carré, SOUS le texte : en mode « produit », le
                         // blanc du papier prend la couleur et l'encre reste noire.

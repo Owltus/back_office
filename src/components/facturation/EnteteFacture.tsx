@@ -7,6 +7,7 @@ import {
   saisieEuros,
 } from '#/lib/facturation/entete.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
+import { cn } from '#/lib/utils.ts'
 
 /*
  * En-tête de la facture (2026-12-17) : numéro, date d'émission, total HT et
@@ -25,6 +26,9 @@ export function EnteteFacture({
   onPatch: (next: Partial<InvoiceRecord>) => void
 }) {
   const manque = new Set(enteteManquant(record))
+  // Montants cliquables sur la facture : un clic dans la case puis sur le
+  // montant le prend (sans surligner).
+  const avecMontants = record.previews.some((p) => (p.montants ?? []).length)
   return (
     <div className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-1.5">
       <Champ label="N° de facture" id="entete-numero">
@@ -50,14 +54,21 @@ export function EnteteFacture({
         id="entete-ht"
         value={record.totalHt ?? ''}
         invalide={manque.has('le total HT')}
-        onChange={(totalHt) => onPatch({ totalHt })}
+        cible={record.cibleTotal === 'totalHt'}
+        avecMontants={avecMontants}
+        // Taper au clavier : le prochain clic sur la facture revient aux imputations.
+        onChange={(totalHt) => onPatch({ totalHt, cibleTotal: null })}
+        onCibler={(oui) => onPatch({ cibleTotal: oui ? 'totalHt' : null })}
       />
       <ChampEuros
         label="Total TTC"
         id="entete-ttc"
         value={record.totalTtc ?? ''}
         invalide={manque.has('le total TTC')}
-        onChange={(totalTtc) => onPatch({ totalTtc })}
+        cible={record.cibleTotal === 'totalTtc'}
+        avecMontants={avecMontants}
+        onChange={(totalTtc) => onPatch({ totalTtc, cibleTotal: null })}
+        onCibler={(oui) => onPatch({ cibleTotal: oui ? 'totalTtc' : null })}
       />
     </div>
   )
@@ -70,13 +81,20 @@ function ChampEuros({
   id,
   value,
   invalide,
+  cible,
+  avecMontants,
   onChange,
+  onCibler,
 }: {
   label: string
   id: string
   value: string
   invalide: boolean
+  /** La case attend un montant cliqué sur la facture. */
+  cible: boolean
+  avecMontants: boolean
   onChange: (v: string) => void
+  onCibler: (oui: boolean) => void
 }) {
   return (
     <Champ label={label} id={id}>
@@ -86,12 +104,27 @@ function ChampEuros({
           inputMode="decimal"
           value={value}
           onChange={(e) => onChange(saisieEuros(e.target.value))}
+          onFocus={() => {
+            if (avecMontants && !cible) onCibler(true)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || e.key === 'Enter') onCibler(false)
+          }}
+          placeholder={cible ? 'Cliquez le montant' : undefined}
+          title={
+            avecMontants
+              ? 'Tapez le montant, ou cliquez-le sur la facture'
+              : undefined
+          }
           onBlur={() => {
             const propre = euroPropre(value)
             if (propre !== value) onChange(propre)
           }}
           aria-invalid={invalide || undefined}
-          className="pr-6 text-right tabular-nums"
+          className={cn(
+            'pr-6 text-right tabular-nums',
+            cible && 'border-primary ring-[3px] ring-primary/40',
+          )}
           autoComplete="off"
         />
         <span

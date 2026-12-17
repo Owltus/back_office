@@ -3827,6 +3827,12 @@ les mots disent ce qui est vrai. »
   RPC `facturation_noter_xml`, migration `20261217160000`). RIEN ne la lit
   encore. Vérifié sur les 15 factures électroniques réelles : somme des lignes
   = total des lignes, TVA par taux = TVA totale, pour toutes.
+  TOTAUX EN DEUX CLICS (même jour, demande utilisateur) : un clic dans Total
+  HT ou Total TTC (`cibleTotal` de la facture, case encadrée « Cliquez le
+  montant »), puis un clic sur un montant de la facture le recopie, SANS le
+  surligner ni toucher aux imputations ; taper au clavier, Échap, Entrée ou
+  choisir une imputation rend les clics aux imputations. Seulement s'il y a des
+  montants cliquables sur la page. La saisie au clavier reste possible.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

@@ -247,6 +247,10 @@ export interface InvoiceRecord {
   /** XML de la facture électronique (pièces jointes en base64 vidées), gardé
    *  en base au tampon avec ses données rangées (`facturXDonnees.ts`). */
   xmlFacture?: string
+  /** Total de l'en-tête qui reçoit le prochain montant cliqué sur la facture
+   *  (`EnteteFacture`) : un clic dans la case, un clic sur le montant. Le
+   *  montant n'est pas surligné. */
+  cibleTotal?: 'totalHt' | 'totalTtc' | null
   /** SIREN du vendeur donné par le XML (il fait foi sur celui lu dans le texte). */
   sirenXml?: string
   /** La facture électronique est un avoir. */

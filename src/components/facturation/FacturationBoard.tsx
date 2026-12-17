@@ -125,6 +125,7 @@ import {
   basculerZone,
   couleurImputation,
   imputationActive,
+  termeMontant,
 } from '#/lib/facturation/zonesMontants.ts'
 import { permisRangement, rangerLignes } from '#/lib/facturation/rangement.ts'
 import { etatAppris } from '#/lib/facturation/correction.ts'
@@ -1097,6 +1098,12 @@ export function FacturationBoard() {
                 }
                 zones={{
                   actif: imputationActive(selected),
+                  cible:
+                    selected.cibleTotal === 'totalHt'
+                      ? 'total HT'
+                      : selected.cibleTotal === 'totalTtc'
+                        ? 'total TTC'
+                        : null,
                   // Le total HT pré-rempli (D2) se surligne comme un montant cliqué.
                   choix: choixAffiches(selected),
                   libelle: budgetLabel,
@@ -1123,6 +1130,15 @@ export function FacturationBoard() {
                       })
                   },
                   onZone: (cle, valeur) => {
+                    // Un total de l'en-tête attend un montant : il le prend, sans
+                    // surligner ni toucher aux imputations.
+                    if (selected.cibleTotal) {
+                      patchInvoice(selected.id, {
+                        [selected.cibleTotal]: termeMontant(valeur),
+                        cibleTotal: null,
+                      })
+                      return
+                    }
                     const code = imputationActive(selected)
                     if (!code) return
                     // Clic sur le total pré-rempli : il est retiré (saisie vide),
