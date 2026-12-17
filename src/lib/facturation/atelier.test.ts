@@ -232,3 +232,31 @@ describe('geste du bouton principal', () => {
     expect(geste({ stamped: true, learned: true })).toBe('tamponner')
   })
 })
+
+describe('facture désapprise ailleurs', () => {
+  it('redevient à tamponner : plus de « Validé » ni de PDF gardé', async () => {
+    const { facturationStore, rouvrirFacturesDuHash } =
+      await import('#/lib/facturation/store.ts')
+    const avant = facturationStore.state.records
+    facturationStore.setState((s) => ({
+      ...s,
+      records: [
+        {
+          id: 'a',
+          hash: 'h1',
+          stamped: true,
+          learned: true,
+          pdfTamponne: new Uint8Array([1]),
+        },
+        { id: 'b', hash: 'h2', stamped: true, learned: true },
+      ] as never,
+    }))
+    rouvrirFacturesDuHash('h1')
+    const [a, b] = facturationStore.state.records
+    expect(geste(a)).toBe('tamponner')
+    expect(a.stamped).toBe(false)
+    expect(a.pdfTamponne).toBeUndefined()
+    expect(b.stamped).toBe(true)
+    facturationStore.setState((s) => ({ ...s, records: avant }))
+  })
+})

@@ -84,6 +84,7 @@ import {
   relireApresOubli,
 } from '#/components/facturation/apprentissageCaches.ts'
 import { cleEmetteur, type Issuer } from '#/lib/facturation/issuers.ts'
+import { ETAT_DESAPPRIS } from '#/lib/facturation/store.ts'
 import {
   emetteurNouveau,
   geste,
@@ -866,16 +867,7 @@ export function InvoicePanel({
     setLearnWarning(false)
     // L'apprentissage annulé, la facture redevient à tamponner (le tampon et
     // l'apprentissage repartiront ensemble).
-    const refermer = () =>
-      onPatch({
-        stamped: false,
-        pdfTamponne: undefined,
-        learned: false,
-        learnedCodes: undefined,
-        learnedIssuer: null,
-        learnedRefus: undefined,
-        learnedDoc: undefined,
-      })
+    const refermer = () => onPatch(ETAT_DESAPPRIS)
     try {
       // Déjà oubliée ailleurs (historique : le journal lu ne la porte plus) : la
       // RPC ne ferait rien, et les caches ont déjà été relus.

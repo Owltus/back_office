@@ -50,6 +50,31 @@ export function patchInvoice(id: string, next: Partial<InvoiceRecord>) {
   }))
 }
 
+/** Ce que perd une facture dont l'apprentissage est annulé : elle redevient à
+ *  tamponner (plus de « Validé », plus de PDF tamponné gardé). */
+export const ETAT_DESAPPRIS: Partial<InvoiceRecord> = {
+  stamped: false,
+  pdfTamponne: undefined,
+  learned: false,
+  duplicate: false,
+  learnedCodes: undefined,
+  learnedIssuer: null,
+  learnedRefus: undefined,
+  learnedDoc: undefined,
+}
+
+/** Une facture désapprise AILLEURS (historique, contrôle des imputations) : les
+ *  factures ouvertes de ce PDF redeviennent à tamponner, comme par « Annuler
+ *  l'apprentissage ». */
+export function rouvrirFacturesDuHash(hash: string) {
+  facturationStore.setState((s) => ({
+    ...s,
+    records: s.records.map((r) =>
+      r.hash === hash ? { ...r, ...ETAT_DESAPPRIS } : r,
+    ),
+  }))
+}
+
 /** Retire une facture ; re-sélectionne la première restante si c'était l'active. */
 export function removeInvoice(id: string) {
   facturationStore.setState((s) => {

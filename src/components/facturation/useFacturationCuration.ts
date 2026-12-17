@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 
 import { codesPurs } from '#/lib/facturation/cles.ts'
+import { rouvrirFacturesDuHash } from '#/lib/facturation/store.ts'
 import {
   addIssuerDeny,
   addRegleEmetteur,
@@ -207,6 +208,7 @@ export function useFacturationCuration() {
    *  `clouds()` couvre aussi le savoir par émetteur (clé rangée dessous). */
   async function unlearnDocByHash(hash: string): Promise<void> {
     await forgetLearnedDoc(hash)
+    rouvrirFacturesDuHash(hash)
     queryClient.setQueryData<{ entries: JournalEntry[] }>(
       facturationKeys.journal(),
       (old) => ({
