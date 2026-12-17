@@ -3770,7 +3770,13 @@ les mots disent ce qui est vrai. »
   foi. » (`versions.ts`) ; Historique : « N passages au tampon ». Un DOUBLON
   s'ouvre au dépôt TEL QU'IL A ÉTÉ APPRIS (`etatAppris`, correction.ts :
   imputations, montants, lignes cliquées resurlignées même à une seule
-  imputation, tampon rempli), pas d'après la détection. Bouton
+  imputation, tampon rempli), pas d'après la détection.
+  UNE SOMME, UNE IMPUTATION (même jour, demande utilisateur : « interdire »)
+  : `sommesEnDouble` (imputations.ts) — une valeur tapée et cliquée plus de
+  fois que la facture ne la porte, ou le total HT tapé avec une autre
+  imputation chiffrée, BLOQUE le tampon (`raisonBlocageTampon`), avis rouge au
+  centre ; deux produits au même prix dans deux imputations restent permis.
+  `etatAppris` retire un montant repris qui ferait double. Bouton
   « Corriger cette facture » en ROUGE (décision utilisateur). pgTAP
   `06_facturation_versions`.
 

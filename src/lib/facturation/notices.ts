@@ -11,6 +11,8 @@
  */
 
 import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
+import { codeDe } from '#/lib/facturation/cles.ts'
+import { sommesEnDouble } from '#/lib/facturation/imputations.ts'
 import { phraseVersions } from '#/lib/facturation/versions.ts'
 import { rangeesEnPlace, resteARanger } from '#/lib/facturation/rangement.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
@@ -167,6 +169,16 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
         rangees === 1
           ? `1 ligne rangée comme sur les factures précédentes de ${record.supplierName.trim()}. À vérifier.`
           : `${rangees} lignes rangées comme sur les factures précédentes de ${record.supplierName.trim()}. À vérifier.`,
+    })
+  // Une somme, une imputation : ce qui bloque le tampon, dit au centre.
+  for (const d of sommesEnDouble(record))
+    rangement.push({
+      id: `en-double-${d.valeur}`,
+      tone: 'error',
+      text:
+        d.codes.length > 1
+          ? `${euros(d.valeur)} est compté deux fois (${d.codes.map((c) => budgetLabel(codeDe(c))).join(' et ')}). Une somme ne va qu’à une imputation : retirez-la de l’une des deux.`
+          : `${euros(d.valeur)} est compté deux fois dans ${budgetLabel(codeDe(d.codes[0]))}. Retirez le montant en trop.`,
     })
   // Lignes que le fournisseur a rangées différemment selon les factures.
   const partagees = Object.entries(record.aTrancher ?? {}).filter(

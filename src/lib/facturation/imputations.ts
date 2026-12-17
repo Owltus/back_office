@@ -13,6 +13,7 @@
  *   désignations corrigées de ceux-ci (`accorderAuxCodes`, appliqué par le store).
  */
 
+import { lireMontant } from '#/lib/facturation/montant.ts'
 import { cleZone, termeMontant } from '#/lib/facturation/zonesMontants.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 
@@ -146,5 +147,75 @@ export function accorderAuxCodes(r: InvoiceRecord): Partial<InvoiceRecord> {
       (cle) => choixMontants?.[cle] !== undefined,
     )
   if (r.refuses) out.refuses = r.refuses.filter((c) => !retenu.has(c))
+  return out
+}
+
+/**
+ * UNE SOMME, UNE IMPUTATION (2026-12-17, demande utilisateur : « interdire
+ * qu'une ligne, une somme, soit sélectionnée à deux endroits en même temps »).
+ * Une zone cliquée ne va déjà qu'à une imputation (`choixMontants`) ; une
+ * somme peut encore compter deux fois quand elle est TAPÉE (ou reprise d'un
+ * apprentissage) dans une imputation alors que sa ligne est cliquée dans une
+ * autre. Une valeur est en double quand elle apparaît, tapée et cliquée, plus
+ * de fois que la facture ne la porte : deux produits à 6,20 € cliqués dans deux
+ * imputations restent permis. Le total HT tapé dans une imputation alors
+ * qu'une autre a un montant compte aussi toutes les lignes deux fois.
+ */
+export function sommesEnDouble(
+  r: Pick<InvoiceRecord, 'codes' | 'montants' | 'previews'> &
+    Partial<Pick<InvoiceRecord, 'choixMontants'>>,
+): { valeur: number; codes: string[] }[] {
+  if (r.codes.length < 2) return []
+  const cent = (n: number) => Math.round(n * 100)
+  const zones = new Map<number, number>()
+  const valeurDe = new Map<string, number>()
+  r.previews.forEach((p, page) =>
+    (p.montants ?? []).forEach((z, rang) => {
+      zones.set(cent(z.valeur), (zones.get(cent(z.valeur)) ?? 0) + 1)
+      valeurDe.set(cleZone(page, rang), z.valeur)
+    }),
+  )
+  // Occurrences de chaque valeur : clics, puis termes tapés (ceux qu'aucun clic
+  // de la même imputation n'explique).
+  const vu = new Map<number, Set<string>>()
+  const compte = new Map<number, number>()
+  const noter = (v: number, code: string) => {
+    compte.set(cent(v), (compte.get(cent(v)) ?? 0) + 1)
+    vu.set(cent(v), (vu.get(cent(v)) ?? new Set()).add(code))
+  }
+  const tapes: Record<string, number[]> = {}
+  for (const c of r.codes) {
+    const termes = (r.montants?.[c] ?? '')
+      .split('+')
+      .map((t) => lireMontant(t.trim()))
+      .filter((n): n is number => n !== null)
+    for (const [cle, code] of Object.entries(r.choixMontants ?? {})) {
+      if (code !== c) continue
+      const v = valeurDe.get(cle)
+      if (v === undefined) continue
+      noter(v, c)
+      const i = termes.findIndex((t) => cent(t) === cent(v))
+      if (i >= 0) termes.splice(i, 1)
+    }
+    tapes[c] = termes
+    for (const t of termes) noter(t, c)
+  }
+  const out: { valeur: number; codes: string[] }[] = []
+  for (const [v, n] of compte) {
+    const surFacture = zones.get(v) ?? 0
+    const codes = [...(vu.get(v) ?? [])]
+    if (surFacture > 0 && n > surFacture) out.push({ valeur: v / 100, codes })
+  }
+  // Le total HT tapé dans une imputation, et une autre qui a un montant.
+  const total = totalHtLu(r)
+  if (total !== null && cent(total) !== 0)
+    for (const c of r.codes)
+      if (tapes[c]?.some((t) => cent(t) === cent(total))) {
+        const autres = r.codes.filter(
+          (o) => o !== c && (lireMontant(r.montants?.[o] ?? '') ?? 0) !== 0,
+        )
+        if (autres.length && !out.some((x) => cent(x.valeur) === cent(total)))
+          out.push({ valeur: total, codes: [c, ...autres] })
+      }
   return out
 }

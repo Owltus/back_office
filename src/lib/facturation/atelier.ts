@@ -14,10 +14,17 @@
  *   relie les mots d'une ligne de la facture à son imputation.
  */
 
-import { missingComptes } from '#/lib/facturation/budgetRegistry.ts'
-import { couplesEnDouble } from '#/lib/facturation/cles.ts'
+import {
+  budgetLabel,
+  missingComptes,
+} from '#/lib/facturation/budgetRegistry.ts'
+import { codeDe, couplesEnDouble } from '#/lib/facturation/cles.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
-import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
+import {
+  montantsEffectifs,
+  sommesEnDouble,
+} from '#/lib/facturation/imputations.ts'
+import { formatMontant } from '#/lib/facturation/montant.ts'
 import { cleEmetteur } from '#/lib/facturation/issuers.ts'
 import type { Issuer } from '#/lib/facturation/issuers.ts'
 import { lireMontant } from '#/lib/facturation/montant.ts'
@@ -27,7 +34,7 @@ type Imputation = Pick<
   InvoiceRecord,
   'supplierName' | 'siren' | 'codes' | 'comptes' | 'montants'
 > &
-  Partial<Pick<InvoiceRecord, 'previews'>>
+  Partial<Pick<InvoiceRecord, 'previews' | 'choixMontants'>>
 
 /** Ce qui empêche le tampon, en une phrase ; `null` si tout est prêt. */
 export function raisonBlocageTampon(
@@ -49,6 +56,14 @@ export function raisonBlocageTampon(
   const saisies = montantsEffectifs({ ...r, previews: r.previews ?? [] })
   if (r.codes.some((c) => lireMontant(saisies[c]) === null))
     return 'Indiquez le montant de chaque imputation.'
+  // Une somme, une imputation (`sommesEnDouble`).
+  const double = sommesEnDouble({ ...r, previews: r.previews ?? [] })[0]
+  if (double) {
+    const ou = double.codes.map((c) => budgetLabel(codeDe(c))).join(' et ')
+    return double.codes.length > 1
+      ? `${formatMontant(double.valeur)} est compté deux fois (${ou}). Une somme ne va qu’à une imputation : retirez-la de l’une des deux.`
+      : `${formatMontant(double.valeur)} est compté deux fois dans ${ou}. Retirez le montant en trop.`
+  }
   return null
 }
 

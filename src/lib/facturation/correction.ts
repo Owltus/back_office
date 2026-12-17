@@ -1,4 +1,5 @@
 import { clesDuJournal } from '#/lib/facturation/cles.ts'
+import { sommesEnDouble } from '#/lib/facturation/imputations.ts'
 import { memoireLignes, rangerLignes } from '#/lib/facturation/rangement.ts'
 import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 
@@ -48,9 +49,21 @@ export function etatAppris(
   // Montants : les lignes surlignées d'abord ; une imputation qui n'en a pas
   // reprend le montant appris (saisi à la main, ou ligne illisible aujourd'hui).
   const montants: Record<string, string> = { ...(rangement?.montants ?? {}) }
+  const repris: string[] = []
   for (const c of codes)
-    if (!montants[c] && Number.isFinite(e.montants[c]))
+    if (!montants[c] && Number.isFinite(e.montants[c])) {
       montants[c] = e.montants[c].toFixed(2).replace('.', ',')
+      repris.push(c)
+    }
+  // Un montant repris qui compterait une ligne déjà surlignée ailleurs : retiré
+  // (une somme, une imputation), la personne le saisit.
+  for (const d of sommesEnDouble({
+    codes,
+    montants,
+    previews: r.previews,
+    choixMontants: rangement?.choixMontants ?? {},
+  }))
+    for (const c of d.codes) if (repris.includes(c)) delete montants[c]
   const comptes: Record<string, string> = {}
   for (const c of codes) {
     const compte = e.comptes[c] ?? r.comptes[c]
