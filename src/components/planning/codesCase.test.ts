@@ -188,19 +188,42 @@ describe('rubriquesDeLaCase', () => {
     )
   })
 
-  it('les autres raisons restent bloquantes : repos fixé, aucune rubrique', () => {
+  it('repos fixé (2026-12-17) : ses horaires proposés à la main, avec l’alerte', () => {
+    const p = personne({
+      semaine_type: BASE.semaine_type.map((j, i) =>
+        i === 2 ? { mode: 'repos' as const } : j,
+      ),
+    })
     const r = rubriquesDeLaCase({
       referentiel,
-      personne: personne({
-        semaine_type: BASE.semaine_type.map((j, i) =>
-          i === 2 ? { mode: 'repos' as const } : j,
-        ),
-      }),
+      personne: p,
       jour: 2,
       source: vide,
     })
-    expect(r.rubriques).toEqual([])
-    expect(r.texte).toBe('Repos fixé par sa semaine type')
+    // Mêmes horaires qu'un jour libre, chacun marqué « Repos fixé ».
+    const libre = rubriquesDeLaCase({
+      referentiel,
+      personne: personne(),
+      jour: 2,
+      source: vide,
+    })
+    expect(r.rubriques.map((x) => x.lignes.map((l) => l.horaire.id))).toEqual(
+      libre.rubriques.map((x) => x.lignes.map((l) => l.horaire.id)),
+    )
+    expect(r.rubriques.length).toBeGreaterThan(0)
+    for (const x of r.rubriques)
+      for (const l of x.lignes)
+        expect(l.alerte).toContain('Repos fixé par sa semaine type')
+    // Le calcul, lui, reste fermé sur ce jour.
+    expect(
+      codesDeLaCase({
+        referentiel,
+        personne: p,
+        posteId: idP('Réception'),
+        jour: 2,
+        source: vide,
+      }).raison,
+    ).toBe('repos-fixe')
   })
 
   it('rubrique vide : non affichée ; toutes vides : la raison', () => {

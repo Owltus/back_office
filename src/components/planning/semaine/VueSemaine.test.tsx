@@ -441,19 +441,17 @@ describe('VueSemaine', () => {
       }
       const carte = screen.getByRole('button', { name: /23:00–07:45/ })
       fireEvent.pointerMove(carte, { pointerType: 'mouse' })
-      // L'infobulle s'ouvre : sa première ligne apparaît.
-      await screen.findAllByText(/^23:00–07:45$/, {}, { timeout: 3000 })
+      // Plus d'infobulle sur un shift (2026-12-17) : rien ne s'ouvre.
+      await new Promise((r) => setTimeout(r, 900))
+      expect(screen.queryByRole('tooltip')).toBeNull()
       return carte
     }
 
-    it('code_demande différent : « 23:00–07:45 au lieu de 07:00–15:45 » dans l’infobulle, rien sur la case', async () => {
+    it('code_demande différent : « au lieu de » dans le nom accessible, aucune infobulle', async () => {
       etat.droits = { pret: true, lire: true, ecrire: false, gerer: false }
       vue.semaine = avecDemande(horaire('M').id)
       rendre()
       const carte = await survoler()
-      expect(
-        screen.getAllByText('23:00–07:45 au lieu de 07:00–15:45').length,
-      ).toBeGreaterThan(0)
       expect(carte.getAttribute('aria-label')).toMatch(
         /, 23:00–07:45 au lieu de 07:00–15:45,/,
       )
@@ -474,8 +472,8 @@ describe('VueSemaine', () => {
       etat.droits = { pret: true, lire: true, ecrire: false, gerer: false }
       vue.semaine = avecDemande(horaire('N').id)
       rendre()
-      await survoler()
-      expect(screen.queryByText(/au lieu de/)).toBeNull()
+      const carte = await survoler()
+      expect(carte.getAttribute('aria-label')).not.toMatch(/au lieu de/)
     })
   })
 

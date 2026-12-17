@@ -3556,6 +3556,17 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   semaines faites, « Shifts possibles comparés », « Pistes explorées », « Scénarios
   essayés », heures dans les légendes des cases, cases « déjà passées » sans couleur,
   repères ronds ou orange.
+- **MODE MANUEL ASSOUPLI (2026-12-17, demandes utilisateur)** : (1) un REPOS
+  FIXE de la semaine type se travaille à la main : `sansReposFixe`
+  (codesCase.ts) ouvre le jour dans le clic droit, le volet et l'horaire
+  spécifique, chaque horaire en orange avec « Repos fixé par sa semaine
+  type » ; `codesPermis` reste fermé (le calcul n'y pose jamais rien). Une
+  absence fixe reste bloquante. (2) Un REPOS OBLIGÉ n'est plus dessiné comme
+  un repos : la case reste vide, « repos conseillé : … » au survol, Valider
+  n'y écrit rien (« Vider » un repos laissait réapparaître l'obligé). (3) Plus
+  d'INFOBULLE sur un shift (mois et semaine : elle masquait les cases), le
+  détail reste dans le nom accessible. (4) Le cadenas d'une semaine en vue
+  mois relit les réglages (`referentiel: true`).
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).
 

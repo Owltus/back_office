@@ -86,23 +86,23 @@ describe('MenuJour : code actuel non permis', () => {
           ? {
               ...s,
               semaine_type: s.semaine_type.map((j, i) =>
-                i === 2 ? { mode: 'repos' as const } : j,
+                i === 2 ? { mode: 'absence' as const } : j,
               ),
             }
           : s,
       ),
     })
     const ligne = screen.getByRole('menuitem', {
-      name: '07:00–15:45, actuel, Repos fixé par sa semaine type',
+      name: '07:00–15:45, actuel, Absence fixée par sa semaine type : à changer dans sa fiche',
     })
     expect(ligne.getAttribute('aria-disabled')).toBe('true')
     expect(ligne.tagName).not.toBe('BUTTON')
     // La raison n'est pas répétée sur une seconde ligne (hors des autres
     // shifts, qui la disent chacun en alerte, 2026-11-18).
     // La raison n'est écrite que sur la ligne « actuel ».
-    expect(screen.getAllByText(/Repos fixé par sa semaine type/)).toHaveLength(
-      1,
-    )
+    expect(
+      screen.getAllByText(/Absence fixée par sa semaine type/),
+    ).toHaveLength(1)
     // L'horaire actuel n'est pas proposé une seconde fois.
     expect(
       screen
@@ -114,7 +114,7 @@ describe('MenuJour : code actuel non permis', () => {
 
   it('un horaire qui n’est pas possible n’est pas montré', () => {
     // Décision utilisateur du 2026-12-15 : plus d'« Autres shifts », ni en
-    // groupe ni en gris. Jour de repos fixe : aucun horaire à poser.
+    // groupe ni en gris. Jour d'absence fixe : aucun horaire à poser.
     rendre({
       ...referentiel,
       salaries: referentiel.salaries.map((s) =>
@@ -122,7 +122,7 @@ describe('MenuJour : code actuel non permis', () => {
           ? {
               ...s,
               semaine_type: s.semaine_type.map((j, i) =>
-                i === 2 ? { mode: 'repos' as const } : j,
+                i === 2 ? { mode: 'absence' as const } : j,
               ),
             }
           : s,

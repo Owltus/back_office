@@ -224,6 +224,8 @@ describe('autresShifts : tous les horaires à la main', () => {
   })
 
   it('un repos fixe est dit sur chaque ligne, sans rien retirer', () => {
+    // Depuis le 2026-12-17, ses horaires habituels sont dans la liste du
+    // menu (mode manuel), chacun avec l'alerte ; les autres aussi.
     const p = {
       ...personne,
       semaine_type: personne.semaine_type.map((j, i) =>
@@ -231,9 +233,11 @@ describe('autresShifts : tous les horaires à la main', () => {
       ),
     }
     const { u, autres: a } = autres(p)
-    expect(u.codes).toHaveLength(0)
-    expect(a).toHaveLength(referentiel.horaires.length)
-    expect(a.every((c) => c.alerte?.includes(TEXTE_REPOS_FIXE))).toBe(true)
+    expect(u.codes.length).toBeGreaterThan(0)
+    expect(u.codes.length + a.length).toBe(referentiel.horaires.length)
+    expect(
+      [...u.codes, ...a].every((c) => c.alerte?.includes(TEXTE_REPOS_FIXE)),
+    ).toBe(true)
   })
 
   it('la limite de la semaine dépassée est dite', () => {

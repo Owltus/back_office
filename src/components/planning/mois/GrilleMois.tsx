@@ -844,7 +844,11 @@ function LigneMois({
             alertesShift.some((a) => a.nature === 'loi') &&
               'planning-mois-infraction',
           )}
-          tip={`${resume}${auLieuDe ? `\n${auLieuDe}` : ''}${alertesShift.map((a) => `\n⚠ ${a.message}`).join('')}\n${glisser ? 'Cliquer pour modifier' : 'Cliquer pour ouvrir la semaine'}`}
+          tip={
+            shift
+              ? undefined
+              : `${resume}${auLieuDe ? `\n${auLieuDe}` : ''}${alertesShift.map((a) => `\n⚠ ${a.message}`).join('')}\n${glisser ? 'Cliquer pour modifier' : 'Cliquer pour ouvrir la semaine'}`
+          }
           etiquette={`${nom}, ${resume}${auLieuDe ? `, ${auLieuDe}` : ''}${alertesShift.length ? `, ${alertesShift.length} alerte(s)` : ''}`}
           onClick={ouvrir(date, false)}
         >
@@ -983,7 +987,9 @@ function Pastille({
   actif: boolean
   couleur: string
   classe: string
-  tip: string
+  /** Infobulle ; absente sur un shift (2026-12-17, demande utilisateur :
+   * elle masquait les cases voisines), le détail reste dans `etiquette`. */
+  tip?: string
   etiquette: string
   onClick: (e: MouseEvent) => void
   children: ReactNode
@@ -992,26 +998,31 @@ function Pastille({
     id: idGlisser,
     disabled: !actif,
   })
-  return (
+  const bouton = (
+    <button
+      ref={setNodeRef}
+      type="button"
+      {...attributes}
+      {...listeners}
+      aria-label={etiquette}
+      onClick={onClick}
+      style={{ '--couleur': couleur } as CSSProperties}
+      className={cn(
+        'relative grid h-8 w-full touch-manipulation place-items-center rounded-md border border-transparent select-none hover:bg-accent/60',
+        !actif && 'cursor-pointer',
+        classe,
+        isDragging && 'opacity-35',
+      )}
+    >
+      {children}
+    </button>
+  )
+  return tip ? (
     <Tip label={<span className="whitespace-pre-line">{tip}</span>}>
-      <button
-        ref={setNodeRef}
-        type="button"
-        {...attributes}
-        {...listeners}
-        aria-label={etiquette}
-        onClick={onClick}
-        style={{ '--couleur': couleur } as CSSProperties}
-        className={cn(
-          'relative grid h-8 w-full touch-manipulation place-items-center rounded-md border border-transparent select-none hover:bg-accent/60',
-          !actif && 'cursor-pointer',
-          classe,
-          isDragging && 'opacity-35',
-        )}
-      >
-        {children}
-      </button>
+      {bouton}
     </Tip>
+  ) : (
+    bouton
   )
 }
 

@@ -258,9 +258,11 @@ function referentielAvec(champs: Partial<Salarie>): Referentiel {
     ),
   }
 }
-const reposLe = (jour: number): JourType[] =>
+// Jour fermé (2026-12-17) : une absence fixe ; un repos fixe se travaille
+// désormais à la main, avec son alerte.
+const absenceLe = (jour: number): JourType[] =>
   Array.from({ length: 7 }, (_, j) =>
-    j === jour ? { mode: 'repos' } : { mode: 'auto' },
+    j === jour ? { mode: 'absence' } : { mode: 'auto' },
   )
 const idCode = (code: string) => horaireTest(referentiel.horaires, code).id
 
@@ -314,11 +316,13 @@ function choisirJour(nom: string) {
 describe('EditeurShift : règle des codes', () => {
   it('jour fermé : rien de choisi, horaire spécifique grisé avec la raison', () => {
     const { onCreer } = rendreAvec(
-      referentielAvec({ semaine_type: reposLe(4) }),
+      referentielAvec({ semaine_type: absenceLe(4) }),
       { mode: 'creation', salarie_id: 3, jour: 4 },
     )
     expect(
-      screen.getAllByText('Repos fixé par sa semaine type').length,
+      screen.getAllByText(
+        'Absence fixée par sa semaine type : à changer dans sa fiche',
+      ).length,
     ).toBeGreaterThan(0)
     expect(libreBouton().hasAttribute('disabled')).toBe(true)
     expect(presse().filter((t) => /Horaire spécifique/.test(t))).toEqual([])
@@ -435,7 +439,7 @@ describe('EditeurShift : règle des codes', () => {
   })
 
   it('changer de jour revalide le code ; revenir rend le code d’origine', () => {
-    rendreAvec(referentielAvec({ semaine_type: reposLe(4) }), {
+    rendreAvec(referentielAvec({ semaine_type: absenceLe(4) }), {
       mode: 'modification',
       shift: SHIFT,
     })
@@ -445,7 +449,7 @@ describe('EditeurShift : règle des codes', () => {
         .getAttribute('aria-pressed')
     expect(matin()).toBe('true')
     choisirJour('Vendredi')
-    // Vendredi en repos fixe : le Matin n'est plus proposé, rien n'est choisi.
+    // Vendredi en absence fixe : le Matin n'est plus proposé, rien n'est choisi.
     expect(screen.queryByRole('button', { name: /^07:00–15:45/ })).toBeNull()
     expect(
       presse().filter((t) => /^07:00–15:45|Horaire spécifique/.test(t)),

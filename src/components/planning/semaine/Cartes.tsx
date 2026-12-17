@@ -94,18 +94,6 @@ export function texteCarte(
   ].filter((x): x is string => typeof x === 'string' && x.length > 0)
 }
 
-function Infobulle({ lignes }: { lignes: string[] }) {
-  return (
-    <div className="max-w-72 space-y-0.5 text-left">
-      {lignes.map((l, i) => (
-        <div key={i} className={i === 0 ? 'font-semibold' : undefined}>
-          {l}
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** La carte d'un shift. `enVol` : le fantôme qui suit la souris. */
 export function CarteShift({ c, enVol }: { c: ContenuCarte; enVol?: boolean }) {
   const loi = c.alertes.some((a) => a.nature === 'loi')
@@ -189,39 +177,35 @@ export const CarteShiftDeplacable = memo(function CarteShiftDeplacable({
   const regles = useRegles()
   const libelle = texteCarte(c, regles.niveaux, regles.moments)
   return (
-    <Tip label={<Infobulle lignes={libelle} />} side="top">
-      <div
-        ref={setNodeRef}
-        className={cn(
-          'planning-deplacable grid min-h-0 rounded-[7px] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-          actif
-            ? 'cursor-grab'
-            : cliquable
-              ? 'cursor-pointer'
-              : 'cursor-default',
-          isDragging && 'opacity-35',
-        )}
-        {...attributes}
-        {...listeners}
-        role="button"
-        tabIndex={cliquable ? 0 : -1}
-        aria-label={libelle.join(', ')}
-        aria-disabled={!cliquable}
-        onClick={
-          cliquable
-            ? (e) => clicOuDoubleClic(e, onOuvrir, onDouble ?? null)
-            : undefined
+    // Pas d'infobulle sur un shift (2026-12-17, demande utilisateur : elle
+    // masquait les cases voisines) ; le détail reste lu par `aria-label`.
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'planning-deplacable grid min-h-0 rounded-[7px] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+        actif ? 'cursor-grab' : cliquable ? 'cursor-pointer' : 'cursor-default',
+        isDragging && 'opacity-35',
+      )}
+      {...attributes}
+      {...listeners}
+      role="button"
+      tabIndex={cliquable ? 0 : -1}
+      aria-label={libelle.join(', ')}
+      aria-disabled={!cliquable}
+      onClick={
+        cliquable
+          ? (e) => clicOuDoubleClic(e, onOuvrir, onDouble ?? null)
+          : undefined
+      }
+      onKeyDown={(e) => {
+        if (cliquable && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onOuvrir()
         }
-        onKeyDown={(e) => {
-          if (cliquable && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault()
-            onOuvrir()
-          }
-        }}
-      >
-        <CarteShift c={c} />
-      </div>
-    </Tip>
+      }}
+    >
+      <CarteShift c={c} />
+    </div>
   )
 })
 

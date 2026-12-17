@@ -147,6 +147,21 @@ function entreeDeLaCase({
   }
 }
 
+/** Mode MANUEL (décision utilisateur du 2026-12-17 : « je ne peux pas faire
+ * travailler quelqu'un sur un jour forcé en repos ») : la personne sans le
+ * repos fixe de ce jour. Le jour se traite comme « Libre » ; ses codes sont
+ * proposés avec l'alerte `TEXTE_REPOS_FIXE`. Le calcul, lui, ne pose jamais
+ * rien sur un repos fixe (`codesPermis` reste fermé). */
+export function sansReposFixe(personne: Salarie, jour: number): Salarie {
+  if (personne.semaine_type.at(jour)?.mode !== 'repos') return personne
+  return {
+    ...personne,
+    semaine_type: personne.semaine_type.map((j, i) =>
+      i === jour ? { mode: 'auto' as const } : j,
+    ),
+  }
+}
+
 export function codesDeLaCase(e: EntreeCase): CodesPermis<Horaire> {
   return codesPermis(entreeDeLaCase(e))
 }
@@ -199,7 +214,12 @@ export function ouvertureSpecifique(
     if (shift && shift.type_shift_id === null && shift.poste_id === id)
       return null
     if (!postes.some((p) => p.id === id)) return 'Choisissez un poste.'
-    const p = codesDeLaCase({ ...e, posteId: id, sauf: shift?.id })
+    const p = codesDeLaCase({
+      ...e,
+      personne: sansReposFixe(e.personne, e.jour),
+      posteId: id,
+      sauf: shift?.id,
+    })
     return jourFerme(p) || p.raison === 'poste-ferme'
       ? (p.texte ?? "Pas d'horaire spécifique ce jour-là.")
       : null
@@ -373,19 +393,25 @@ export function rubriquesDeLaCase({
   }
 
   let actuel: RubriquesCase['actuel'] = null
+  const reposFixe = personne.semaine_type.at(jour)?.mode === 'repos'
+  const aLaMain = sansReposFixe(personne, jour)
   const toutes = candidats.map(({ poste, niveau }): Rubrique => {
     const permis = codesDeLaCase({
       referentiel,
-      personne,
+      personne: aLaMain,
       posteId: poste.id,
       jour,
       source,
       sauf,
     })
     const alertes = new Map<number, string | null>(
-      permis.codes.map((h) => [h.id, null]),
+      permis.codes.map((h) => [h.id, reposFixe ? TEXTE_REPOS_FIXE : null]),
     )
-    for (const e of permis.ecartes) alertes.set(e.horaire.id, e.texte)
+    for (const e of permis.ecartes)
+      alertes.set(
+        e.horaire.id,
+        reposFixe ? `${e.texte} · ${TEXTE_REPOS_FIXE}` : e.texte,
+      )
     if (shift?.poste_id === poste.id && shift.type_shift_id != null) {
       const hors = alertes.has(shift.type_shift_id)
         ? null

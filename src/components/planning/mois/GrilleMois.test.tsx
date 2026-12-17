@@ -83,14 +83,13 @@ function rendre(codeDemande: number | null) {
 }
 
 /** La pastille du shift du lundi 2 : on la survole, l'infobulle s'ouvre. */
+/** Plus d'infobulle sur un shift (2026-12-17) : le détail est dans le nom
+ * accessible de la pastille, et rien ne s'ouvre au survol. */
 async function survoler() {
   const pastille = screen.getByRole('button', { name: /23:00–07:45/ })
   fireEvent.pointerMove(pastille, { pointerType: 'mouse' })
-  await screen.findAllByText(
-    /23:00–07:45/,
-    { selector: 'span' },
-    { timeout: 3000 },
-  )
+  await new Promise((r) => setTimeout(r, 900))
+  expect(screen.queryByRole('tooltip')).toBeNull()
   return pastille
 }
 
@@ -104,33 +103,24 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('GrilleMois : survol d’un remplaçant', () => {
-  it('code_demande différent : « 23:00–07:45 au lieu de 07:00–15:45 » dans l’infobulle, rien sur la case', async () => {
+  it('code_demande différent : « au lieu de » dans le nom accessible, aucune infobulle, rien sur la case', async () => {
     rendre(horaire('M').id)
     const pastille = await survoler()
-    const bulles = screen.getAllByText(/23:00–07:45 au lieu de 07:00–15:45/, {
-      selector: 'span',
-    })
-    expect(bulles.length).toBeGreaterThan(0)
-    // Une ligne à elle, juste après le résumé.
-    expect(bulles[0].textContent).toMatch(
-      /proposition\n23:00–07:45 au lieu de 07:00–15:45\n/,
-    )
     expect(pastille.getAttribute('aria-label')).toMatch(
       /, 23:00–07:45 au lieu de 07:00–15:45/,
     )
     expect(pastille.textContent).not.toMatch(/au lieu de/)
   })
 
-  it('code_demande null : aucune ligne « au lieu de »', async () => {
+  it('code_demande null : aucune mention « au lieu de »', async () => {
     rendre(null)
     const pastille = await survoler()
-    expect(screen.queryByText(/au lieu de/)).toBeNull()
     expect(pastille.getAttribute('aria-label')).not.toMatch(/au lieu de/)
   })
 
-  it('code_demande égal au code du shift : aucune ligne', async () => {
+  it('code_demande égal au code du shift : aucune mention', async () => {
     rendre(nuit.id)
-    await survoler()
-    expect(screen.queryByText(/au lieu de/)).toBeNull()
+    const pastille = await survoler()
+    expect(pastille.getAttribute('aria-label')).not.toMatch(/au lieu de/)
   })
 })

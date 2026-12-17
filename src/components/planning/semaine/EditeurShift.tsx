@@ -62,6 +62,7 @@ import {
   ligneDe,
   motifsDuJour,
   rubriquesDeLaCase,
+  sansReposFixe,
   texteEtoileDeja,
 } from '#/components/planning/codesCase.ts'
 import { PastilleHoraire } from '#/components/planning/PastilleHoraire.tsx'
@@ -186,7 +187,9 @@ export function EditeurShift({
     return s
       ? codesDeLaCase({
           referentiel,
-          personne: s,
+          // Mode manuel : un repos fixe n'empêche pas de poser un shift
+          // (2026-12-17), le menu le dit en alerte.
+          personne: sansReposFixe(s, jour),
           posteId,
           jour,
           source,
