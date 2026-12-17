@@ -27,7 +27,6 @@ import {
 } from 'lucide-react'
 
 import { iconeMotif } from '#/components/planning/iconeMotif.ts'
-import { Tip } from '#/components/shared/Tip.tsx'
 import {
   couleurShift,
   heures,
@@ -298,38 +297,38 @@ export const CarteStatutDeplacable = memo(function CarteStatutDeplacable({
   })
   const texte = texteStatut(s, actif)
   return (
-    <Tip label={texte} side="top">
-      <div
-        ref={setNodeRef}
-        className={cn(
-          'grid min-h-0 rounded-[7px] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
-          actif && !s.fixe
-            ? 'cursor-grab'
-            : actif && s.genre !== 'hors'
-              ? 'cursor-pointer'
-              : 'cursor-default',
-          isDragging && 'opacity-35',
-        )}
-        {...attributes}
-        {...listeners}
-        role="button"
-        tabIndex={cliquable ? 0 : -1}
-        aria-label={texte}
-        aria-disabled={!cliquable}
-        onClick={
-          cliquable
-            ? (e) => clicOuDoubleClic(e, onOuvrir, onDouble ?? null)
-            : undefined
+    // Aucune infobulle sur une case (2026-12-17, demande utilisateur) : le
+    // texte reste dans `aria-label`.
+    <div
+      ref={setNodeRef}
+      className={cn(
+        'grid min-h-0 rounded-[7px] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring',
+        actif && !s.fixe
+          ? 'cursor-grab'
+          : actif && s.genre !== 'hors'
+            ? 'cursor-pointer'
+            : 'cursor-default',
+        isDragging && 'opacity-35',
+      )}
+      {...attributes}
+      {...listeners}
+      role="button"
+      tabIndex={cliquable ? 0 : -1}
+      aria-label={texte}
+      aria-disabled={!cliquable}
+      onClick={
+        cliquable
+          ? (e) => clicOuDoubleClic(e, onOuvrir, onDouble ?? null)
+          : undefined
+      }
+      onKeyDown={(e) => {
+        if (cliquable && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          onOuvrir()
         }
-        onKeyDown={(e) => {
-          if (cliquable && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault()
-            onOuvrir()
-          }
-        }}
-      >
-        <CarteStatut s={s} />
-      </div>
-    </Tip>
+      }}
+    >
+      <CarteStatut s={s} />
+    </div>
   )
 })

@@ -681,6 +681,13 @@ function LigneMois({
       )
         longueur++
       const couverts = jours.slice(k, k + longueur)
+      // Jours en proposition de la bande : tous (bande en pointillé) ou
+      // quelques-uns (bande pleine, pointillé sous ces jours seulement).
+      const proposes = couverts.map((d) => {
+        const x = lire(sid(d), d)
+        return !!x && x.type !== 'shift' && x.type !== 'hors' && x.proposition
+      })
+      const toutPropose = proposes.every(Boolean)
       // Repos posé à une date (motif de nature « repos ») : montré comme le
       // repos de la semaine type.
       const commeRepos =
@@ -706,10 +713,6 @@ function LigneMois({
             : 'Repos'
       const couleur =
         c.type === 'absence' && !commeRepos ? (c.motif?.couleur ?? GRIS) : GRIS
-      const periode =
-        longueur > 1
-          ? `${dateLongue(couverts[0])} → ${dateLongue(couverts[longueur - 1])}`
-          : dateLongue(couverts[0])
       const precision = (d: string) => {
         const x = lire(sid(d), d)
         if (x && (x.type === 'repos' || x.type === 'absence') && x.raison)
@@ -750,7 +753,7 @@ function LigneMois({
                 c.type === 'hors' && 'planning-mois-hors',
                 commeRepos && 'planning-mois-repos',
                 (commeRepos || c.type === 'absence') &&
-                  c.proposition &&
+                  toutPropose &&
                   'planning-mois-proposition',
                 longueur === 1 && 'flex-col gap-0 text-[10px] leading-none',
               )}
@@ -780,9 +783,10 @@ function LigneMois({
               )}
             </div>
             <div className="absolute inset-0 flex">
-              {couverts.map((d) => (
+              {couverts.map((d, i) => (
                 <Segment
                   key={d}
+                  propose={!toutPropose && proposes[i]}
                   cle={`${sid(d)}|${d}`}
                   idDepot={`case:${sid(d)}:${d}`}
                   idGlisser={`statut:${sid(d)}:${d}`}
@@ -793,7 +797,6 @@ function LigneMois({
                   }
                   indice={indice(contrat(d), d)}
                   classe={fondJour(d)}
-                  tip={`${periode} · ${libelle}${precision(d)}\n${glisser ? 'Cliquer pour modifier ce jour' : 'Cliquer pour ouvrir la semaine'}`}
                   etiquette={`${nom}, ${dateLongue(d)} : ${libelle}${precision(d)}`}
                   onClick={ouvrir(d, false)}
                   onMenu={ouvrir(d, true)}
@@ -844,11 +847,6 @@ function LigneMois({
             alertesShift.some((a) => a.nature === 'loi') &&
               'planning-mois-infraction',
           )}
-          tip={
-            shift
-              ? undefined
-              : `${resume}${auLieuDe ? `\n${auLieuDe}` : ''}${alertesShift.map((a) => `\n⚠ ${a.message}`).join('')}\n${glisser ? 'Cliquer pour modifier' : 'Cliquer pour ouvrir la semaine'}`
-          }
           etiquette={`${nom}, ${resume}${auLieuDe ? `, ${auLieuDe}` : ''}${alertesShift.length ? `, ${alertesShift.length} alerte(s)` : ''}`}
           onClick={ouvrir(date, false)}
         >
@@ -978,7 +976,6 @@ function Pastille({
   actif,
   couleur,
   classe,
-  tip,
   etiquette,
   onClick,
   children,
@@ -987,9 +984,6 @@ function Pastille({
   actif: boolean
   couleur: string
   classe: string
-  /** Infobulle ; absente sur un shift (2026-12-17, demande utilisateur :
-   * elle masquait les cases voisines), le détail reste dans `etiquette`. */
-  tip?: string
   etiquette: string
   onClick: (e: MouseEvent) => void
   children: ReactNode
@@ -998,7 +992,9 @@ function Pastille({
     id: idGlisser,
     disabled: !actif,
   })
-  const bouton = (
+  // Aucune infobulle sur une case (2026-12-17, demande utilisateur) : le
+  // détail reste dans `etiquette`.
+  return (
     <button
       ref={setNodeRef}
       type="button"
@@ -1017,34 +1013,28 @@ function Pastille({
       {children}
     </button>
   )
-  return tip ? (
-    <Tip label={<span className="whitespace-pre-line">{tip}</span>}>
-      {bouton}
-    </Tip>
-  ) : (
-    bouton
-  )
 }
 
 function Segment({
+  propose,
   cle,
   idDepot,
   idGlisser,
   actif,
   indice,
   classe,
-  tip,
   etiquette,
   onClick,
   onMenu,
 }: {
+  /** Jour en proposition dans une bande en partie validée. */
+  propose: boolean
   cle: string
   idDepot: string
   idGlisser: string
   actif: boolean
   indice: Indice
   classe: string
-  tip: string
   etiquette: string
   onClick: (e: MouseEvent) => void
   onMenu: (e: MouseEvent) => void
@@ -1052,26 +1042,25 @@ function Segment({
   const depot = useDroppable({ id: idDepot })
   const saisie = useDraggable({ id: idGlisser, disabled: !actif })
   return (
-    <Tip label={<span className="whitespace-pre-line">{tip}</span>}>
-      <button
-        ref={(n) => {
-          depot.setNodeRef(n)
-          saisie.setNodeRef(n)
-        }}
-        type="button"
-        {...saisie.attributes}
-        {...saisie.listeners}
-        aria-label={etiquette}
-        onClick={onClick}
-        onContextMenu={onMenu}
-        data-case-mois={cle}
-        className={cn(
-          'min-w-0 flex-1 touch-manipulation rounded-md select-none hover:bg-primary/10 hover:shadow-[inset_0_0_0_1px_var(--color-primary)]',
-          classe,
-          indice && classesIndice[indice],
-          depot.isOver && 'bg-primary/20',
-        )}
-      />
-    </Tip>
+    <button
+      ref={(n) => {
+        depot.setNodeRef(n)
+        saisie.setNodeRef(n)
+      }}
+      type="button"
+      {...saisie.attributes}
+      {...saisie.listeners}
+      aria-label={etiquette}
+      onClick={onClick}
+      onContextMenu={onMenu}
+      data-case-mois={cle}
+      className={cn(
+        'min-w-0 flex-1 touch-manipulation rounded-md select-none hover:bg-primary/10 hover:shadow-[inset_0_0_0_1px_var(--color-primary)]',
+        classe,
+        propose && 'planning-mois-jour-propose',
+        indice && classesIndice[indice],
+        depot.isOver && 'bg-primary/20',
+      )}
+    />
   )
 }

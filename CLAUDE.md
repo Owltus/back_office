@@ -3564,8 +3564,13 @@ référence des règles (`docs/regles-hcr.md` là-bas).
   absence fixe reste bloquante. (2) Un REPOS OBLIGÉ n'est plus dessiné comme
   un repos : la case reste vide, « repos conseillé : … » au survol, Valider
   n'y écrit rien (« Vider » un repos laissait réapparaître l'obligé). (3) Plus
-  d'INFOBULLE sur un shift (mois et semaine : elle masquait les cases), le
-  détail reste dans le nom accessible. (4) Le cadenas d'une semaine en vue
+  d'INFOBULLE sur AUCUNE case (shift, repos, absence, case vide ; mois et
+  semaine : elles masquaient les cases), le détail reste dans le nom
+  accessible ; en-têtes, noms et heures gardent les leurs. (5) Deux jours
+  voisins de même nature (repos, même motif) forment UNE bande, validés ou
+  proposés (`cleBandeau` sans la proposition) ; bande en pointillé si tout
+  est proposé, sinon pleine avec un pointillé sous les seuls jours proposés
+  (`planning-mois-jour-propose`). (4) Le cadenas d'une semaine en vue
   mois relit les réglages (`referentiel: true`).
 - **Non porté, volontairement** : réinitialisation de l'hôtel et mode prototype
   (D10), scénario « exclus » à l'écran (retiré du prototype aussi).

@@ -143,9 +143,10 @@ describe('cases et compteurs', () => {
     expect(cleBandeau({ type: 'repos', fixe: true, proposition: false })).toBe(
       'repos',
     )
-    // Repos déduit : une proposition, son bandeau à part (2026-10-31).
+    // Repos proposé : même bandeau qu'un repos validé (2026-12-17), le
+    // pointillé reste sous le jour proposé.
     expect(cleBandeau({ type: 'repos', fixe: false, proposition: true })).toBe(
-      'repos-proposition',
+      'repos',
     )
     expect(
       cleBandeau(caseDe(semaines, referentiel.motifs, 3, '2026-10-26')),

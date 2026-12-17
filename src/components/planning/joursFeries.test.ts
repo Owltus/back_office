@@ -93,12 +93,12 @@ describe('JFR dans la vue semaine', () => {
 
 describe('JFR dans la vue mois', () => {
   const semaines = new Map([['2026-11-16', semaine(bilan())]])
-  it('proposé et validé ne fusionnent pas, et se valident', () => {
+  it('proposé et validé : une seule bande (2026-12-17), chacun se valide', () => {
     const propose = caseDe(semaines, motifs, 3, '2026-11-17')
     const valide = caseDe(semaines, motifs, 3, '2026-11-18')
     expect(propose).toMatchObject({ type: 'absence', proposition: true })
     expect(valide).toMatchObject({ type: 'absence', proposition: false })
-    expect(cleBandeau(propose)).not.toBe(cleBandeau(valide))
+    expect(cleBandeau(propose)).toBe(cleBandeau(valide))
     expect(validationDeCase(propose)).toEqual({ valide: false, deduit: false })
     expect(validationDeCase(valide)).toEqual({ valide: true, deduit: false })
     expect(validationDeCase(caseDe(semaines, motifs, 3, '2026-11-20'))).toBe(

@@ -189,8 +189,10 @@ export function cleBandeau(c: CaseMois | null): string | null {
   if (c.type === 'hors') return 'hors'
   if (c.type === 'absence' && c.motif?.nature !== 'repos')
     // Deux JFR de suite rattrapent deux jours fériés : jamais réunis.
-    return `motif-${c.motifId ?? 0}-${c.fixe ? 'fixe' : 'pose'}${c.proposition ? '-proposition' : ''}${c.rattrape ? `-${c.rattrape.date}` : ''}`
-  return c.proposition ? 'repos-proposition' : 'repos'
+    // Validé et proposé se réunissent (2026-12-17, signalement utilisateur :
+    // deux bandes côte à côte) ; le pointillé reste sous les jours proposés.
+    return `motif-${c.motifId ?? 0}-${c.fixe ? 'fixe' : 'pose'}${c.rattrape ? `-${c.rattrape.date}` : ''}`
+  return 'repos'
 }
 
 /** Personnes affichées : sous contrat un jour du mois, et actives ou ayant
