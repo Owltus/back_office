@@ -8,7 +8,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set constraints all immediate;
 
-select plan(8);
+select plan(12);
 
 set local session_replication_role = replica;
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
@@ -74,6 +74,21 @@ select is(
   pg_temp.faire('a6400000-0000-4000-8000-000000000002',
     $$select 1 / (case when (select count(*) from public.facturation_xml) > 0 then 0 else 1 end)$$),
   'ok', 'lecture réservée à la gestion');
+
+select is(
+  pg_temp.g($$select public.facturation_noter_xml('essai-xmlt-1', '{"version":1,"paiement":{"echeance":"2027-01-15"}}', '<x/>')$$),
+  'ok', 'échéance lisible : gardée');
+select is(
+  (select string_agg(version || '=' || coalesce(date_echeance::text, 'null'), ' ' order by version)
+     from public.facturation_versions where hash = 'essai-xmlt-1'),
+  '1=null 2=2027-01-15', 'l''échéance va sur la dernière version seule');
+select is(
+  pg_temp.g($$select public.facturation_noter_xml('essai-xmlt-1', '{"version":1,"paiement":{"echeance":"bientôt"}}', '<x/>')$$),
+  'ok', 'échéance illisible : rien d''écrit en erreur');
+select is(
+  (select coalesce(date_echeance::text, 'null') from public.facturation_versions
+    where hash = 'essai-xmlt-1' and version = 2),
+  'null', 'une échéance illisible n''est pas gardée');
 
 select * from finish();
 rollback;

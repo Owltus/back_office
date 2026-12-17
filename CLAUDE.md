@@ -3846,10 +3846,14 @@ les mots disent ce qui est vrai. »
   tampon). CARTE (décisions utilisateur des 17 et 18/12) : sous le
   fournisseur le NUMÉRO (inconnu = place VIDE, jamais le nom du fichier), à
   droite la date et l'heure du TAMPON (historique au fil de l'eau) et le total
-  HT (somme des imputations à défaut). Dépliée : la date de la facture seule
-  (vide si inconnue), puis les imputations ; ni fichier, ni numéro, ni totaux
-  en double, ni la liste des passages au tampon (« confusant », 18/12 ; les
-  versions restent en base).
+  HT (somme des imputations à défaut). Dépliée : les imputations, puis la
+  date de la facture à gauche et la date d'ÉCHÉANCE à droite (l'une vide si
+  inconnue, la bande entière absente si les deux le sont) ; ni fichier, ni
+  numéro, ni totaux en double, ni la liste des passages au tampon
+  (« confusant », 18/12 ; les versions restent en base). L'échéance vient du
+  XML : `facturation_noter_xml` la recopie sur la dernière version
+  (`facturation_versions.date_echeance`, migration `20261218100000`),
+  lisible par qui lit l'historique.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

@@ -429,21 +429,28 @@ export function HistoriqueDialog({
                           })}
                         </ul>
                       )}
-                      {ouverte && (
-                        // Dépliée : la date de la facture seule (numéro, totaux
-                        // et heure du tampon sont déjà sur la carte ; les
-                        // passages au tampon ne sont plus listés, décisions
-                        // utilisateur du 2026-12-18).
-                        <section className="border-t border-border px-4 py-2.5 text-xs">
-                          <dl>
+                      {/* Dépliée : la date de la facture à gauche, son
+                          échéance à droite ; ni l'une ni l'autre, rien
+                          (décisions utilisateur du 2026-12-18). */}
+                      {ouverte && (entete?.date || entete?.echeance) && (
+                        <dl className="flex items-start justify-between gap-4 border-t border-border px-4 py-2.5 text-xs">
+                          <div>
                             <dt className="text-muted-foreground">
                               Date de la facture
                             </dt>
                             <dd className="min-h-4 tabular-nums text-foreground/90">
-                              {entete?.date ? jourFr(entete.date) : ''}
+                              {entete.date ? jourFr(entete.date) : ''}
                             </dd>
-                          </dl>
-                        </section>
+                          </div>
+                          <div className="text-right">
+                            <dt className="text-muted-foreground">
+                              Date d’échéance
+                            </dt>
+                            <dd className="min-h-4 tabular-nums text-foreground/90">
+                              {entete.echeance ? jourFr(entete.echeance) : ''}
+                            </dd>
+                          </div>
+                        </dl>
                       )}
                     </article>
                   )
