@@ -362,11 +362,9 @@ export function HistoriqueDialog({
                           </p>
                         </div>
                         <div className="ml-auto shrink-0 text-right">
-                          {/* La date de la facture ; inconnue, la place reste vide. */}
-                          <p className="min-h-4 text-xs text-muted-foreground tabular-nums">
-                            {entete?.date
-                              ? `Facture du ${jourFr(entete.date)}`
-                              : ''}
+                          {/* Historique au fil de l'eau : la date du tampon. */}
+                          <p className="text-xs text-muted-foreground tabular-nums">
+                            {dateCourte(e.learnedAt)}
                           </p>
                           {totalHt !== null && (
                             <p className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
@@ -435,13 +433,7 @@ export function HistoriqueDialog({
                           })}
                         </ul>
                       )}
-                      {ouverte && (
-                        <VersionsDe
-                          hash={e.hash}
-                          tamponneeLe={e.learnedAt}
-                          fichier={e.nomFichier ?? null}
-                        />
-                      )}
+                      {ouverte && <VersionsDe hash={e.hash} />}
                     </article>
                   )
                   if (!canManage) return <div key={e.hash}>{carte}</div>
@@ -497,62 +489,22 @@ export function HistoriqueDialog({
 /** « Décembre 2026 », heure de Paris. */
 /** Les passages de la facture au tampon, quand il y en a eu plusieurs : chaque
  *  version avec sa date et ses imputations (`versions.ts`). Lu à l'ouverture. */
-function VersionsDe({
-  hash,
-  tamponneeLe,
-  fichier,
-}: {
-  hash: string
-  tamponneeLe: string
-  fichier: string | null
-}) {
+function VersionsDe({ hash }: { hash: string }) {
   const { data } = useQuery({
     queryKey: facturationKeys.versions(hash),
     queryFn: () => fetchVersions(hash),
   })
   if (!data) return null
   const entete = enteteActuel(data)
+  // Dépliée : la date de la facture seule (le numéro, les totaux et l'heure
+  // du tampon sont déjà sur la carte, décision utilisateur du 2026-12-18).
   const enTete = (
     <section className="border-t border-border px-4 py-2.5 text-xs">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-        <div className="min-w-0">
-          <dt className="text-muted-foreground">N° de facture</dt>
-          <dd className="min-h-4 truncate text-foreground/90 select-all">
-            {entete?.numero ?? ''}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Date de la facture</dt>
-          <dd className="min-h-4 tabular-nums text-foreground/90">
-            {entete?.date ? jourFr(entete.date) : ''}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Total HT</dt>
-          <dd className="min-h-4 tabular-nums text-foreground/90">
-            {entete ? formatMontant(entete.ht) : ''}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Total TTC</dt>
-          <dd className="min-h-4 tabular-nums text-foreground/90">
-            {entete ? formatMontant(entete.ttc) : ''}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Tamponnée le</dt>
-          <dd className="tabular-nums text-foreground/90">
-            {dateCourte(tamponneeLe)}
-          </dd>
-        </div>
-        {fichier && (
-          <div className="col-span-2 min-w-0 sm:col-span-3">
-            <dt className="text-muted-foreground">Fichier</dt>
-            <dd className="truncate text-foreground/90" title={fichier}>
-              {fichier}
-            </dd>
-          </div>
-        )}
+      <dl>
+        <dt className="text-muted-foreground">Date de la facture</dt>
+        <dd className="min-h-4 tabular-nums text-foreground/90">
+          {entete?.date ? jourFr(entete.date) : ''}
+        </dd>
       </dl>
     </section>
   )
