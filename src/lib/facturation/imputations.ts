@@ -21,6 +21,10 @@ import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 const TOTAL_HT =
   /\b(?:total|montant|net)\b[^\d]*\bh\s?\.?\s?t\b\.?|\bhors\s+taxes?\b/i
 const TTC = /\bt\s?\.?\s?t\s?\.?\s?c\b/i
+/** Une ligne d'en-têtes « Montant HT · TVA · Net à payer » (relevée sur des
+ *  factures réelles) : son montant est le net à payer, jamais le total HT.
+ *  « Net HT à payer », sans TVA entre les deux, reste un total HT. */
+const A_PAYER = /\bh\s?\.?\s?t\b.*\btva\b.*\s(?:a|à)\s+payer\b/i
 
 /**
  * Total HT lu sur la facture : un montant dont la désignation dit « total HT »
@@ -37,7 +41,7 @@ export function zoneTotalHt(
   r.previews.forEach((p, i) => {
     ;(p.montants ?? []).forEach((z, j) => {
       const t = z.designation?.texte ?? ''
-      if (!TOTAL_HT.test(t) || TTC.test(t)) return
+      if (!TOTAL_HT.test(t) || TTC.test(t) || A_PAYER.test(t)) return
       if (!Number.isFinite(z.valeur) || z.valeur === 0) return
       const zone = { cle: cleZone(i, j), valeur: z.valeur }
       if (z.valeur > 0) {

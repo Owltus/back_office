@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { lireFactureXml } from '#/lib/facturation/facturX.ts'
+import { numeroDuMot } from '#/lib/facturation/entete.ts'
 import { xmlAGarder } from '#/lib/facturation/facturXDonnees.ts'
 import {
   doublonParNumero,
@@ -1105,6 +1106,15 @@ export function FacturationBoard() {
                 }
                 zones={{
                   actif: imputationActive(selected),
+                  // Le numéro attend un mot de la page, pas un montant.
+                  onMot:
+                    selected.cibleTotal === 'numeroFacture'
+                      ? (texte) =>
+                          patchInvoice(selected.id, {
+                            numeroFacture: numeroDuMot(texte),
+                            cibleTotal: null,
+                          })
+                      : undefined,
                   cible:
                     selected.cibleTotal === 'totalHt'
                       ? 'total HT'

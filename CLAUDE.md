@@ -3836,6 +3836,16 @@ les mots disent ce qui est vrai. »
   surligner ni toucher aux imputations ; taper au clavier, Échap, Entrée ou
   choisir une imputation rend les clics aux imputations. Seulement s'il y a des
   montants cliquables sur la page. La saisie au clavier reste possible.
+  NUMÉRO EN DEUX CLICS (18/12, demande utilisateur) : même geste pour le N°
+  de facture (`cibleTotal = 'numeroFacture'`) : les MOTS de la page
+  deviennent cliquables (`onMot`, montants masqués le temps du choix), le mot
+  cliqué est nettoyé (`numeroDuMot` : ponctuation autour, « n° » collé).
+  LECTURE DES TOTAUX SANS XML (même jour, mesurée sur les 41 factures de la
+  décade) : sans « TTC » sur la page, le « net à payer » est le total TTC
+  (`totalTtcLu`, +4 factures) ; une ligne d'en-têtes « Montant HT · TVA · Net
+  à payer » n'est plus lue comme total HT (`A_PAYER`, imputations.ts : elle
+  donnait le net à payer, faux sur 3 factures) ; « Net HT à payer » reste un
+  HT. Toute valeur lue comparable au XML lui est égale.
   RECHERCHE DANS L'HISTORIQUE (même jour, demande utilisateur) : barre en
   haut de la fenêtre Historique (`rechercheHistorique.ts`, pur) ; chaque mot
   tapé doit se retrouver dans la facture : fournisseur, fichier, numéro

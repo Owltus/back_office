@@ -44,6 +44,9 @@ export interface ZonesCliquables {
   /** Un total de l'en-tête attend un montant (« le total HT ») : le clic le
    *  remplit, sans surligner, à la place de l'imputation active. */
   cible?: string | null
+  /** Le numéro de facture attend un mot de la page : les mots deviennent
+   *  cliquables (et les montants ne le sont plus), un clic le donne. */
+  onMot?: (texte: string) => void
   choix: Record<string, string>
   libelle: (code: string) => string
   /** Couleur de surligneur d'une imputation (montants, tampon, carte). */
@@ -521,8 +524,34 @@ export function StampPreview({
                 )
               })}
 
+            {/* Numéro de facture attendu : chaque mot de la page se clique. */}
+            {zones?.onMot &&
+              previews.map((pg, i) =>
+                (pg.lignes ?? []).flatMap((l, li) =>
+                  l.mots.map((m, mi) => (
+                    <button
+                      key={`mot-${i}-${li}-${mi}`}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        zones.onMot?.(m.texte)
+                      }}
+                      title={`Prendre ${m.texte} comme numéro de facture`}
+                      aria-label={`Prendre ${m.texte} comme numéro de facture`}
+                      className="absolute cursor-pointer hover:bg-primary/20 hover:outline hover:outline-1 hover:outline-primary"
+                      style={{
+                        left: boxes[i].left + m.x * scale - 1,
+                        top: boxes[i].top + m.y * scale - 1,
+                        width: m.w * scale + 2,
+                        height: m.h * scale + 2,
+                      }}
+                    />
+                  )),
+                ),
+              )}
             {/* Montants cliquables, SOUS le tampon (il garde la main au glisser). */}
             {zones &&
+              !zones.onMot &&
               previews.map((pg, i) =>
                 (pg.montants ?? []).map((z, j) => {
                   const cle = cleZone(i, j)

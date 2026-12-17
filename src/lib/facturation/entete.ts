@@ -88,17 +88,27 @@ export function sourceChamp(
 const TTC = /\bt\s?\.?\s?t\s?\.?\s?c\b|toutes?\s+taxes/i
 const TOTAL = /\b(?:total|montant|net)\b/i
 
-/** Total TTC lu sur la page : le plus grand montant désigné « total TTC ». */
+const A_PAYER = /\bnet\s+(?:a|à)\s+payer\b/i
+
+/** Total TTC lu sur la page : le plus grand montant désigné « total TTC » ;
+ *  sans aucun, le « net à payer » (des fournisseurs n'écrivent que lui,
+ *  relevé sur les factures réelles du 20/12). */
 export function totalTtcLu(r: Pick<InvoiceRecord, 'previews'>): number | null {
-  let meilleur: number | null = null
-  for (const p of r.previews)
-    for (const z of p.montants ?? []) {
-      const t = z.designation?.texte ?? ''
-      if (!TTC.test(t) || !TOTAL.test(t) || !Number.isFinite(z.valeur)) continue
-      if (meilleur === null || Math.abs(z.valeur) > Math.abs(meilleur))
-        meilleur = z.valeur
-    }
-  return meilleur
+  const plusGrand = (garde: (t: string) => boolean): number | null => {
+    let meilleur: number | null = null
+    for (const p of r.previews)
+      for (const z of p.montants ?? []) {
+        const t = z.designation?.texte ?? ''
+        if (!garde(t) || !Number.isFinite(z.valeur)) continue
+        if (meilleur === null || Math.abs(z.valeur) > Math.abs(meilleur))
+          meilleur = z.valeur
+      }
+    return meilleur
+  }
+  return (
+    plusGrand((t) => TTC.test(t) && TOTAL.test(t)) ??
+    plusGrand((t) => A_PAYER.test(t))
+  )
 }
 
 /** Numéro de facture lu dans le texte : « Facture n° 01051068 », « N° de
@@ -110,6 +120,16 @@ export function numeroLu(texte: string): string | null {
   const n = (m?.[1] ?? m?.[2] ?? '').replace(/[.\-/_]+$/, '')
   // Un vrai numéro porte au moins un chiffre (jamais « Facture Date »).
   return /\d/.test(n) ? n : null
+}
+
+/** Un mot cliqué sur la page, en numéro de facture : sans la ponctuation qui
+ *  l'entoure (« n°12-3 : » → « 12-3 »), et sans « n° » collé devant. */
+export function numeroDuMot(mot: string): string {
+  return mot
+    .trim()
+    .replace(/^n\s?[°º]\s*/i, '')
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .slice(0, 80)
 }
 
 const enTexte = (n: number | null) => (n === null ? '' : termeMontant(n))

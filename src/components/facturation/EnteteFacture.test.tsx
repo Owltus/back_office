@@ -13,7 +13,12 @@ const record = (o: Partial<InvoiceRecord> = {}) =>
     numeroFacture: 'F-1',
     totalHt: '',
     totalTtc: '',
-    previews: [{ montants: [{ valeur: 12, texte: '12,00' }] }],
+    previews: [
+      {
+        montants: [{ valeur: 12, texte: '12,00' }],
+        lignes: [{ texte: 'Facture F-1', mots: [] }],
+      },
+    ],
     ...o,
   }) as unknown as InvoiceRecord
 
@@ -25,6 +30,20 @@ describe('EnteteFacture : les totaux', () => {
     expect(onPatch).toHaveBeenLastCalledWith({ cibleTotal: 'totalHt' })
     fireEvent.focus(screen.getByLabelText('Total TTC'))
     expect(onPatch).toHaveBeenLastCalledWith({ cibleTotal: 'totalTtc' })
+  })
+
+  it('un clic dans le numéro le fait attendre un mot de la facture', () => {
+    const onPatch = vi.fn()
+    render(<EnteteFacture record={record()} onPatch={onPatch} />)
+    fireEvent.focus(screen.getByLabelText('N° de facture'))
+    expect(onPatch).toHaveBeenLastCalledWith({ cibleTotal: 'numeroFacture' })
+    fireEvent.change(screen.getByLabelText('N° de facture'), {
+      target: { value: 'F-2' },
+    })
+    expect(onPatch).toHaveBeenLastCalledWith({
+      numeroFacture: 'F-2',
+      cibleTotal: null,
+    })
   })
 
   it('sans montant cliquable sur la facture, rien n’est attendu', () => {

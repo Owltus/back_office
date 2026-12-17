@@ -29,13 +29,41 @@ export function EnteteFacture({
   // Montants cliquables sur la facture : un clic dans la case puis sur le
   // montant le prend (sans surligner).
   const avecMontants = record.previews.some((p) => (p.montants ?? []).length)
+  // Mots lus sur la page : le numéro se prend d'un clic.
+  const avecMots = record.previews.some((p) => (p.lignes ?? []).length)
   return (
     <div className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-1.5">
       <Champ label="N° de facture" id="entete-numero">
         <Input
           id="entete-numero"
           value={record.numeroFacture ?? ''}
-          onChange={(e) => onPatch({ numeroFacture: e.target.value })}
+          // Taper au clavier : le prochain clic sur la facture revient aux imputations.
+          onChange={(e) =>
+            onPatch({ numeroFacture: e.target.value, cibleTotal: null })
+          }
+          // Un clic dans la case puis sur un mot de la facture le prend.
+          onFocus={() => {
+            if (avecMots && record.cibleTotal !== 'numeroFacture')
+              onPatch({ cibleTotal: 'numeroFacture' })
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' || e.key === 'Enter')
+              onPatch({ cibleTotal: null })
+          }}
+          placeholder={
+            record.cibleTotal === 'numeroFacture'
+              ? 'Cliquez le numéro'
+              : undefined
+          }
+          title={
+            avecMots
+              ? 'Tapez le numéro, ou cliquez-le sur la facture'
+              : undefined
+          }
+          className={cn(
+            record.cibleTotal === 'numeroFacture' &&
+              'border-primary ring-[3px] ring-primary/40',
+          )}
           aria-invalid={manque.has('le numéro') || undefined}
           autoComplete="off"
         />

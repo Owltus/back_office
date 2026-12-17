@@ -10,6 +10,7 @@ import {
   enteteDepuisXml,
   enteteLu,
   enteteManquant,
+  numeroDuMot,
   numeroLu,
   raisonEntete,
   totalTtcLu,
@@ -89,6 +90,47 @@ describe('lecture de l’en-tête', () => {
     expect(
       totalTtcLu({ previews: [page([zone(12, 'Net à payer TTC')])] }),
     ).toBe(12)
+  })
+
+  it('sans « TTC » sur la page, le net à payer est le total TTC', () => {
+    // Relevé sur des factures réelles : « Montant HT · TVA · Net à payer ».
+    expect(
+      totalTtcLu({
+        previews: [
+          page([
+            zone(322.51, 'Total AUTRES'),
+            zone(340.25, 'Montant HT TVA Montant TVA Net à payer :'),
+          ]),
+        ],
+      }),
+    ).toBe(340.25)
+    // Un vrai « Total TTC » passe toujours avant.
+    expect(
+      totalTtcLu({
+        previews: [page([zone(100, 'Total TTC'), zone(60, 'Net à payer')])],
+      }),
+    ).toBe(100)
+  })
+
+  it('le net à payer n’est jamais le total HT', () => {
+    expect(
+      enteteLu(
+        {
+          text: '',
+          previews: [
+            page([zone(340.25, 'Montant HT TVA Montant TVA Net à payer :')]),
+          ],
+        },
+        null,
+      ).totalHt,
+    ).toBe('')
+  })
+
+  it('un mot cliqué devient un numéro propre', () => {
+    expect(numeroDuMot('2631301-23221')).toBe('2631301-23221')
+    expect(numeroDuMot('n°FA-12 :')).toBe('FA-12')
+    expect(numeroDuMot('(LF-1425406).')).toBe('LF-1425406')
+    expect(numeroDuMot('  INV/4250  ')).toBe('INV/4250')
   })
 
   it('un numéro porte un chiffre', () => {

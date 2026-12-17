@@ -250,7 +250,7 @@ export interface InvoiceRecord {
   /** Total de l'en-tête qui reçoit le prochain montant cliqué sur la facture
    *  (`EnteteFacture`) : un clic dans la case, un clic sur le montant. Le
    *  montant n'est pas surligné. */
-  cibleTotal?: 'totalHt' | 'totalTtc' | null
+  cibleTotal?: 'numeroFacture' | 'totalHt' | 'totalTtc' | null
   /** SIREN du vendeur donné par le XML (il fait foi sur celui lu dans le texte). */
   sirenXml?: string
   /** La facture électronique est un avoir. */
