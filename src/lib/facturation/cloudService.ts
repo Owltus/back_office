@@ -2,7 +2,10 @@ import { supabase } from '#/lib/supabase.ts'
 import { FACTURES_MEMOIRE, memoireLignes } from '#/lib/facturation/rangement.ts'
 import { log } from '#/lib/log.ts'
 import type { EntreeApprise } from '#/lib/facturation/correction.ts'
-import type { VersionFacture } from '#/lib/facturation/versions.ts'
+import type {
+  EnteteVersion,
+  VersionFacture,
+} from '#/lib/facturation/versions.ts'
 import { codesPurs } from '#/lib/facturation/cles.ts'
 import { STORAGE_TOP_K, type WordPool } from '#/lib/facturation/wordpool.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
@@ -659,7 +662,9 @@ export async function noterVersionPdf(
 export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
   const { data, error } = await supabase
     .from('facturation_versions')
-    .select('version, nature, codes, comptes, montants, created_at')
+    .select(
+      'version, nature, codes, comptes, montants, created_at, numero, date_facture, total_ht, total_ttc, entete_xml',
+    )
     .eq('hash', hash)
     .order('version', { ascending: true })
     .limit(200)
@@ -672,6 +677,11 @@ export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
       comptes: Record<string, string> | null
       montants: Record<string, number> | null
       created_at: string
+      numero: string | null
+      date_facture: string | null
+      total_ht: number | string | null
+      total_ttc: number | string | null
+      entete_xml: boolean | null
     }[]
   ).map((r) => ({
     version: r.version,
@@ -680,7 +690,35 @@ export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
     comptes: r.comptes ?? {},
     montants: r.montants ?? {},
     createdAt: r.created_at,
+    entete:
+      r.numero && r.date_facture && r.total_ht !== null && r.total_ttc !== null
+        ? {
+            numero: r.numero,
+            date: r.date_facture,
+            ht: Number(r.total_ht),
+            ttc: Number(r.total_ttc),
+            xml: r.entete_xml === true,
+          }
+        : undefined,
   }))
+}
+
+/** En-tête de la facture posé sur sa dernière version
+ *  (`facturation_version_entete`) : rend le numéro de version, ou `null`. */
+export async function noterEntete(
+  hash: string,
+  e: EnteteVersion,
+): Promise<number | null> {
+  const { data, error } = await supabase.rpc('facturation_version_entete', {
+    p_hash: hash,
+    p_numero: e.numero,
+    p_date: e.date,
+    p_ht: e.ht,
+    p_ttc: e.ttc,
+    p_xml: e.xml,
+  })
+  if (error) throw error
+  return typeof data === 'number' ? data : null
 }
 
 /** La facture et la version dont ce PDF est le PDF tamponné, ou `null`. */

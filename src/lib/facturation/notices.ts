@@ -13,6 +13,9 @@
 import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
 import { codeDe } from '#/lib/facturation/cles.ts'
 import { sommesEnDouble } from '#/lib/facturation/imputations.ts'
+import { ecartAuTotalHt, raisonEntete } from '#/lib/facturation/entete.ts'
+import { lireMontant } from '#/lib/facturation/montant.ts'
+import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
 import { phraseVersions } from '#/lib/facturation/versions.ts'
 import { rangeesEnPlace, resteARanger } from '#/lib/facturation/rangement.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
@@ -128,6 +131,16 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
           : 'Cette facture a déjà été tamponnée. Pour refaire ses imputations, choisissez « Corriger cette facture ».',
       },
     ]
+  // En-tête : numéro, date, total HT et total TTC, obligatoires (`entete.ts`).
+  const entete = raisonEntete(record)
+  if (entete)
+    return [
+      {
+        id: 'entete-manquant',
+        tone: 'warn',
+        text: `${entete.slice(0, -1)} pour pouvoir tamponner.`,
+      },
+    ]
   // Déjà passée, mais son apprentissage a été annulé depuis.
   const annulee: Notice[] =
     passee && !record.duplicate && !record.correction
@@ -197,6 +210,18 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
           : `${partagees.length} lignes ont été rangées tantôt en ${noms} sur les factures précédentes. Cliquez leurs montants pour choisir : votre choix comptera pour les prochaines.`,
     })
   }
+  // Imputations face au total HT de l'en-tête : dit, jamais bloquant.
+  const ecart = ecartAuTotalHt(record, montantsEffectifs(record))
+  const totalConnu = lireMontant(record.totalHt ?? '') !== null
+  if (ecart !== null)
+    rangement.push({
+      id: 'ecart-total-ht',
+      tone: 'warn',
+      text:
+        ecart > 0
+          ? `Les imputations font ${euros(lireMontant(record.totalHt)! - ecart)} pour un total HT de ${euros(lireMontant(record.totalHt)!)} : il manque ${euros(ecart)}.`
+          : `Les imputations font ${euros(lireMontant(record.totalHt)! - ecart)} pour un total HT de ${euros(lireMontant(record.totalHt)!)} : ${euros(-ecart)} de trop.`,
+    })
   const reste = resteARanger(record)
   if (reste?.lignes)
     rangement.push({
@@ -207,7 +232,7 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
           ? `1 ligne sans imputation (${euros(reste.montant)}). Cliquez son montant pour la ranger.`
           : `${reste.lignes} lignes sans imputation (${euros(reste.montant)}). Cliquez leurs montants pour les ranger.`,
     })
-  else if (reste?.manque)
+  else if (reste?.manque && !totalConnu)
     rangement.push({
       id: 'manque-au-total',
       tone: 'info',

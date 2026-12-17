@@ -14,6 +14,7 @@
  *   relie les mots d'une ligne de la facture à son imputation.
  */
 
+import { raisonEntete } from '#/lib/facturation/entete.ts'
 import {
   budgetLabel,
   missingComptes,
@@ -34,7 +35,17 @@ type Imputation = Pick<
   InvoiceRecord,
   'supplierName' | 'siren' | 'codes' | 'comptes' | 'montants'
 > &
-  Partial<Pick<InvoiceRecord, 'previews' | 'choixMontants'>>
+  Partial<
+    Pick<
+      InvoiceRecord,
+      | 'previews'
+      | 'choixMontants'
+      | 'invoiceDate'
+      | 'numeroFacture'
+      | 'totalHt'
+      | 'totalTtc'
+    >
+  >
 
 /** Ce qui empêche le tampon, en une phrase ; `null` si tout est prêt. */
 export function raisonBlocageTampon(
@@ -64,7 +75,8 @@ export function raisonBlocageTampon(
       ? `${formatMontant(double.valeur)} est compté deux fois (${ou}). Une somme ne va qu’à une imputation : retirez-la de l’une des deux.`
       : `${formatMontant(double.valeur)} est compté deux fois dans ${ou}. Retirez le montant en trop.`
   }
-  return null
+  // Numéro, date, total HT et total TTC (`entete.ts`).
+  return raisonEntete({ ...r, invoiceDate: r.invoiceDate ?? '' })
 }
 
 /** Le nom saisi ne correspond à aucun émetteur connu : il en créera un. */

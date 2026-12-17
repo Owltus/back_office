@@ -65,7 +65,11 @@ function baseRecord(overrides: Partial<InvoiceRecord> = {}): InvoiceRecord {
     comptes: {},
     supplierName: 'Fournisseur Exemple SARL',
     learned: false,
-    invoiceDate: '',
+    // En-tête complet (`entete.ts`).
+    totalHt: '10',
+    numeroFacture: 'F-1',
+    invoiceDate: '2026-12-10',
+    totalTtc: '10',
     processedDate: '',
     error: null,
     ...overrides,
@@ -356,6 +360,50 @@ describe('invoiceNotices — chaque branche', () => {
         text: "L'imputation sera mémorisée pour Grand Fournisseur SARL.",
       },
     ])
+  })
+
+  it('en-tête incomplet → dit ce qui manque pour tamponner', () => {
+    const n = invoiceNotices(
+      baseRecord({
+        codes: ['MONO01'],
+        comptes: {},
+        supplierName: 'Grand Fournisseur SARL',
+        numeroFacture: '',
+        totalTtc: '',
+      }),
+    )
+    expect(n).toEqual([
+      {
+        id: 'entete-manquant',
+        tone: 'warn',
+        text: 'Indiquez le numéro et le total TTC de la facture pour pouvoir tamponner.',
+      },
+    ])
+  })
+
+  it('imputations qui ne font pas le total HT → avertissement, jamais un blocage', () => {
+    const r = baseRecord({
+      codes: ['MONO01', 'MONO02'],
+      comptes: {},
+      supplierName: 'Grand Fournisseur SARL',
+      totalHt: '309,38',
+      montants: { MONO01: '200', MONO02: '100' },
+    })
+    expect(invoiceNotices(r).map((x) => x.id)).toEqual([
+      'ecart-total-ht',
+      'will-learn',
+    ])
+    expect(invoiceNotices(r)[0].text).toBe(
+      'Les imputations font 300,00\u00a0€ pour un total HT de 309,38\u00a0€ : il manque 9,38\u00a0€.',
+    )
+    expect(
+      invoiceNotices({ ...r, montants: { MONO01: '200', MONO02: '110' } })[0]
+        .text,
+    ).toMatch(/0,62\u00a0€ de trop\.$/)
+    expect(
+      invoiceNotices({ ...r, montants: { MONO01: '209,38', MONO02: '100' } })[0]
+        .id,
+    ).toBe('will-learn')
   })
 
   it('nom trop court → le tampon est bloqué', () => {

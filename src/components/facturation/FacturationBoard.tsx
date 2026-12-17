@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { enteteAuDepot, enteteLu } from '#/lib/facturation/entete.ts'
+import { enteteActuel } from '#/lib/facturation/versions.ts'
 import { useStore } from '@tanstack/react-store'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toIsoDate } from '#/lib/shared/dates.ts'
@@ -301,6 +303,9 @@ async function processInvoice(
         return null
       },
     )
+    // Facture électronique : son XML (numéro, date, totaux) fait foi.
+    const { lireFacturXPdf } = await import('#/lib/facturation/facturXPdf.ts')
+    const factureXml = await lireFacturXPdf(octets.slice(0))
     const net = await retirerTampon(octets)
     if (net) {
       file = new File([new Uint8Array(net)], nomSansTampon(file.name), {
@@ -332,7 +337,11 @@ async function processInvoice(
       connus.has(hash) || parPdf
         ? await fetchVersions(hash)
             .then((vs) =>
-              vs.map((v) => ({ version: v.version, createdAt: v.createdAt })),
+              vs.map((v) => ({
+                version: v.version,
+                createdAt: v.createdAt,
+                entete: v.entete,
+              })),
             )
             .catch((err: unknown) => {
               log.warn('facturation', err)
@@ -447,7 +456,13 @@ async function processInvoice(
       versions,
       versionDeposee: parPdf?.version,
       supplierName: nom ?? '',
-      invoiceDate: dateDeFacture(res.text) ?? '',
+      // En-tête : celui du dernier passage au tampon (doublon), sinon le XML
+      // de la facture électronique, sinon ce qui est lu sur la page.
+      ...enteteAuDepot(
+        enteteActuel(versions ?? []),
+        factureXml,
+        enteteLu(res, dateDeFacture(res.text)),
+      ),
     })
   } catch (e) {
     patchInvoice(record.id, {

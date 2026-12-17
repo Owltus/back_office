@@ -219,7 +219,11 @@ export interface InvoiceRecord {
    *  l'ancien apprentissage (`correction.ts`). */
   correction?: boolean
   /** Passages de la facture au tampon (`versions.ts`), lus au dépôt d'un doublon. */
-  versions?: { version: number; createdAt: string }[]
+  versions?: {
+    version: number
+    createdAt: string
+    entete?: import('#/lib/facturation/versions.ts').EnteteVersion
+  }[]
   /** Version dont le PDF déposé est le PDF tamponné, s'il l'est. */
   versionDeposee?: number
   /** PDF déposé déjà tamponné par l'app : son tampon et ses surlignages ont été
@@ -230,6 +234,16 @@ export interface InvoiceRecord {
   emetteurEmpreinte?: string
   /** Montants rangés d'office d'après la mémoire du fournisseur (`rangement.ts`),
    *  tant que la personne n'a rien touché. */
+  /** En-tête de la facture (`entete.ts`) : numéro, totaux HT et TTC (la date
+   *  est `invoiceDate`), lus dans le XML de la facture électronique ou sur la
+   *  page, corrigeables. Obligatoires avant le tampon. */
+  numeroFacture?: string
+  totalHt?: string
+  totalTtc?: string
+  /** En-tête lu dans le XML (Factur-X). */
+  enteteXml?: boolean
+  /** La facture électronique est un avoir. */
+  avoir?: boolean
   /** Lignes laissées à ranger : le fournisseur les a rangées différemment
    *  selon les factures (clé → imputations à égalité, `rangement.ts`). */
   aTrancher?: Record<string, string[]>

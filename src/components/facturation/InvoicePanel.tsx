@@ -65,6 +65,7 @@ import {
   fetchEntreeApprise,
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
+  noterEntete,
   noterVersionPdf,
   reapprendreDocument,
   marquerSansMots,
@@ -78,6 +79,8 @@ import {
   versEmplacement,
 } from '#/lib/facturation/emplacementTampon.ts'
 import { extractSirens } from '#/lib/facturation/siret.ts'
+import { enteteAEnregistrer } from '#/lib/facturation/entete.ts'
+import { EnteteFacture } from '#/components/facturation/EnteteFacture.tsx'
 import { log } from '#/lib/log.ts'
 import { countTokens } from '#/lib/facturation/wordpool.ts'
 import { lignesApprises } from '#/lib/facturation/designations.ts'
@@ -837,8 +840,12 @@ export function InvoicePanel({
       // qui crée la version. Best-effort.
       if (record.hash) {
         const h = record.hash
+        // Puis l'en-tête (numéro, date, totaux) sur cette même version.
+        const entete = enteteAEnregistrer(record)
         hashBytes(new Uint8Array(pdfTamponne).buffer)
           .then((e) => noterVersionPdf(h, e))
+          .catch((err: unknown) => log.warn('facturation', err))
+          .then(() => (entete ? noterEntete(h, entete) : null))
           .then(() =>
             queryClient.invalidateQueries({
               queryKey: facturationKeys.versions(h),
@@ -1080,6 +1087,9 @@ export function InvoicePanel({
             </p>
           )}
         </div>
+
+        {/* Numéro, date, total HT, total TTC (obligatoires avant le tampon). */}
+        <EnteteFacture record={record} onPatch={onPatch} />
 
         {/* Imputations : zone LIBRE qui prend le max de place et défile si besoin. */}
         <div className="flex min-h-0 flex-1 flex-col gap-1.5">

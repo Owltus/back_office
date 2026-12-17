@@ -17,6 +17,11 @@ const imput = (o: Partial<InvoiceRecord> = {}) => ({
   codes: ['FMMATTECHo'],
   comptes: {},
   montants: { FMMATTECHo: '120,00' },
+  // En-tête complet (`entete.ts`) : il ne bloque pas ces cas.
+  numeroFacture: 'F-1',
+  invoiceDate: '2026-12-10',
+  totalHt: '120,00',
+  totalTtc: '144,00',
   ...o,
 })
 

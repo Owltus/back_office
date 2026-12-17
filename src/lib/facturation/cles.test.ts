@@ -149,6 +149,10 @@ describe('tampon et blocage', () => {
     codes: ['A', 'A#2'],
     comptes: { A: '1', 'A#2': '2' },
     montants: { A: '120', 'A#2': '80' },
+    numeroFacture: 'F-1',
+    invoiceDate: '2026-12-10',
+    totalHt: '200',
+    totalTtc: '240',
     ...o,
   })
   const deux = () => ['1', '2']

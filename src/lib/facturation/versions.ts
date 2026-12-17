@@ -16,6 +16,29 @@ export interface VersionFacture {
   comptes: Record<string, string>
   montants: Record<string, number>
   createdAt: string
+  /** En-tête posé au tampon (depuis le 2026-12-17), sinon absent. */
+  entete?: EnteteVersion
+}
+
+/** Numéro, date d'émission (aaaa-mm-jj) et totaux d'une facture. */
+export interface EnteteVersion {
+  numero: string
+  date: string
+  ht: number
+  ttc: number
+  /** Lu dans le XML de la facture électronique. */
+  xml: boolean
+}
+
+/** L'en-tête qui fait foi : celui de la dernière version qui en a un. */
+export function enteteActuel(
+  versions: readonly Pick<VersionFacture, 'entete'>[],
+): EnteteVersion | null {
+  for (let i = versions.length - 1; i >= 0; i--) {
+    const e = versions[i].entete
+    if (e) return e
+  }
+  return null
 }
 
 /** Date courte « jj/mm/aaaa », heure de Paris. */

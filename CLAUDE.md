@@ -3780,6 +3780,24 @@ les mots disent ce qui est vrai. »
   « Corriger cette facture » en ROUGE (décision utilisateur). pgTAP
   `06_facturation_versions`.
 
+- **FACTURE ÉLECTRONIQUE ET EN-TÊTE (2026-12-17, demande utilisateur, réforme
+  de septembre 2026)** : beaucoup de factures sont des PDF/A-3 qui portent un
+  `factur-x.xml` (CII, EN 16931) ; 14 des 17 de la décade du 20/12. Lu au dépôt
+  (`facturX.ts` pur, `facturXPdf.ts` pdf-lib) : numéro, date, type (avoir), HT,
+  TVA, TTC, vendeur et SIREN, lignes. EN-TÊTE (`entete.ts`, décisions
+  utilisateur) : numéro, date, total HT, total TTC, OBLIGATOIRES avant le
+  tampon (dernier point de `raisonBlocageTampon`), pris du dernier passage au
+  tampon (doublon), sinon du XML (il fait foi), sinon lus sur la page ; toujours
+  modifiables (`EnteteFacture.tsx`, sous l'émetteur) ; TTC = total de la
+  facture, jamais le reste à payer ; gardés sur la VERSION
+  (`facturation_versions.numero/date_facture/total_ht/total_ttc/entete_xml`,
+  RPC `facturation_version_entete`, gestion, migration `20261217140000`),
+  montrés dans l'Historique, JAMAIS sur le tampon. Imputations ≠ total HT :
+  avertissement `ecart-total-ht`, jamais un blocage. Le tampon et
+  `retirerTampon` gardent le XML à l'octet près (vérifié sur 13 factures
+  réelles, figé par `facturX.test.ts`). Non fait : le SIREN et les lignes du
+  XML ne servent pas encore à la reconnaissance ni au rangement.
+
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
 Six relectures en parallèle (auth, RepJour, PDJ/Parking/Literie,
