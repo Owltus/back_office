@@ -35,6 +35,7 @@ import { StampPreview } from '#/components/facturation/StampPreview.tsx'
 import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
 import {
   fetchEmplacements,
+  fetchEmpreinteEmetteur,
   fetchHashesConnus,
 } from '#/lib/facturation/cloudService.ts'
 import {
@@ -53,6 +54,8 @@ import {
 } from '#/components/facturation/useFacturationModel.ts'
 import { canLearn, dateDeFacture } from '#/lib/facturation/detect.ts'
 import { detectV2 } from '#/lib/facturation/detectV2.ts'
+import { choisirEmpreinte } from '#/lib/facturation/empreinte.ts'
+import { countTokens } from '#/lib/facturation/wordpool.ts'
 import {
   connaissance,
   depuisV2,
@@ -176,6 +179,7 @@ interface ALire {
   siren?: string
   supplierName?: string
   emetteurSaisi?: boolean
+  emetteurEmpreinte?: string
   /** Pages lues : leurs montants se rangent d'après la mémoire du fournisseur. */
   previews?: InvoiceRecord['previews']
 }
@@ -300,6 +304,19 @@ async function processInvoice(
     // d'abord, sinon par son nom dans le texte) > fournisseur de la liste livrée > vide
     // (jamais deviné). Résolu AVANT la détection : son histoire décide.
     let known = emetteurDeFacture({ text: res.text, siren }, modele.issuers)
+    // Ni nom ni SIREN lus (le fournisseur est dans le logo, une image) : son
+    // EMPREINTE, les mots que seules ses factures portent (`empreinte.ts`).
+    const emetteurEmpreinte =
+      !known && !siren
+        ? (choisirEmpreinte(
+            await fetchEmpreinteEmetteur(Object.keys(countTokens(res.text))),
+          ) ?? undefined)
+        : undefined
+    if (emetteurEmpreinte)
+      known = emetteurDeFacture(
+        { text: res.text, emetteurEmpreinte },
+        modele.issuers,
+      )
     // Savoir de cet émetteur lu AVANT de détecter (même clé que l'écran, en cache) :
     // la première proposition est déjà celle du moteur v2. Échec de lecture : v2
     // juge sans le nuage de l'émetteur (repli global), rien n'est bloqué.
@@ -325,7 +342,10 @@ async function processInvoice(
     // pas touché cette facture (encore « en lecture »), elle le manquerait.
     modele = lireModele()
     siren = sirenEmetteur(res.text, modele)
-    known = emetteurDeFacture({ text: res.text, siren }, modele.issuers)
+    known = emetteurDeFacture(
+      { text: res.text, siren, emetteurEmpreinte },
+      modele.issuers,
+    )
     const { issuers, issuerMemory } = modele
     savoirs = { ...savoirs, ...modele.savoirs }
     savoirGlobal = modele.savoirGlobal ?? savoirGlobal
@@ -335,7 +355,7 @@ async function processInvoice(
       emetteur,
       nom,
     } = detecter(
-      { text: res.text, siren, previews: res.previews },
+      { text: res.text, siren, emetteurEmpreinte, previews: res.previews },
       { ...modele, savoirs, savoirGlobal },
     )
     const codes = rangement?.codes ?? d.codes
@@ -364,6 +384,7 @@ async function processInvoice(
       ),
       hash,
       siren,
+      emetteurEmpreinte,
       duplicate: connus.has(hash),
       supplierName: nom ?? '',
       invoiceDate: dateDeFacture(res.text) ?? '',

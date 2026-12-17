@@ -816,6 +816,25 @@ async function fetchDernieresDecisions(
   }))
 }
 
+/** Les deux fournisseurs dont l'empreinte couvre le plus de ces mots
+ *  (`facturation_empreinte_emetteur`). Une erreur de lecture rend [] : la facture
+ *  reste à un fournisseur inconnu, rien n'est bloqué. */
+export async function fetchEmpreinteEmetteur(
+  mots: string[],
+): Promise<{ issuer: string; mots: number }[]> {
+  const { data, error } = await supabase.rpc('facturation_empreinte_emetteur', {
+    p_mots: mots,
+  })
+  if (error) {
+    log.warn('facturation', error)
+    return []
+  }
+  return ((data ?? []) as { issuer: string; mots: number }[]).map((r) => ({
+    issuer: r.issuer,
+    mots: Number(r.mots),
+  }))
+}
+
 /** Ce que l'apprentissage à la ligne sait d'UN émetteur (nuages, refus). */
 export async function fetchSavoirEmetteur(
   issuer: string,

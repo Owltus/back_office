@@ -3717,6 +3717,20 @@ les mots disent ce qui est vrai. »
   ligne jamais achetée chez ce fournisseur n'est pas rangée (les mots seuls se
   trompent une fois sur trois : écarté).
 
+- **FOURNISSEUR RECONNU À SON EMPREINTE (2026-12-17, signalement utilisateur : une
+  facture Fruidis ne proposait qu'une imputation)** : Fruidis met son nom, son
+  adresse et son SIREN dans son logo (une image) ; reconnu nulle part, il était
+  traité en inconnu (une seule imputation, aucune ligne rangée). `empreinte.ts` +
+  `public.facturation_empreinte_emetteur(mots)` (migration `20261217110000`,
+  invoker, 10 dernières factures par fournisseur parmi les 1 000 plus récentes) :
+  l'empreinte = les mots de TOUTES ses factures et d'aucun autre fournisseur.
+  Reconnu à 8 mots au moins et 3 fois plus que le suivant, SEULEMENT quand ni nom
+  ni SIREN ne sont lus (un SIREN neuf = un fournisseur neuf). Champ
+  `emetteurEmpreinte` lu par `emetteurDeFacture` après le nom. Mesuré sur les 59
+  factures de la prod (chacune contre celles d'avant) : 29 sur 29 reconnues, 0
+  fausse ; Fruidis 22 à 28 mots, 1 au plus chez un autre. pgTAP
+  `06_facturation_empreinte`.
+
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
 Six relectures en parallèle (auth, RepJour, PDJ/Parking/Literie,

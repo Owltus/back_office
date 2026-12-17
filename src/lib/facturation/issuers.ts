@@ -178,11 +178,18 @@ export function emetteurDeFacture(
     siren?: string
     supplierName?: string
     emetteurSaisi?: boolean
+    /** Fournisseur reconnu à son empreinte (`empreinte.ts`), faute de nom lu. */
+    emetteurEmpreinte?: string
   },
   issuers: Issuer[],
 ): Issuer | null {
   const nom = nomChoisi(f)
-  if (!nom) return matchIssuer(f.text, issuers, f.siren)
+  if (!nom)
+    return (
+      matchIssuer(f.text, issuers, f.siren) ??
+      issuers.find((i) => i.name === f.emetteurEmpreinte) ??
+      null
+    )
   const cle = cleEmetteur(nom, f.siren, issuers)
   return issuers.find((i) => i.name === cle) ?? null
 }

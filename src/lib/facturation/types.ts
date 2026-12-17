@@ -215,6 +215,9 @@ export interface InvoiceRecord {
   montants?: Record<string, string>
   /** Montants cliqués sur l'aperçu : zone (« page:rang ») → code auquel elle est ajoutée. */
   choixMontants?: Record<string, string>
+  /** Fournisseur reconnu à son empreinte, faute de nom ou de SIREN lu
+   *  (`empreinte.ts`). */
+  emetteurEmpreinte?: string
   /** Montants rangés d'office d'après la mémoire du fournisseur (`rangement.ts`),
    *  tant que la personne n'a rien touché. */
   rangees?: Record<string, string>
