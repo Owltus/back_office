@@ -63,6 +63,17 @@ export function emetteurNouveau(
   return !issuers.some((i) => i.name === cle)
 }
 
+/**
+ * Geste du bouton principal (demande utilisateur du 2026-12-17) : une facture
+ * tamponnée et apprise ne se retamponne pas, elle se TÉLÉCHARGE (le PDF déjà
+ * produit). « Annuler l'apprentissage » la rend de nouveau à tamponner. Si
+ * l'apprentissage a échoué, le tampon reste proposé (pour réessayer).
+ */
+export const geste = (
+  r: Pick<InvoiceRecord, 'stamped' | 'learned' | 'pdfTamponne'>,
+): 'tamponner' | 'telecharger' =>
+  r.stamped && r.learned && r.pdfTamponne ? 'telecharger' : 'tamponner'
+
 /** Une facture reste à tamponner : lue (ou en lecture), ni tamponnée, ni en erreur. */
 export const resteATamponner = (r: InvoiceRecord): boolean =>
   !r.stamped && r.status !== 'error'

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   emetteurNouveau,
+  geste,
   raisonBlocageTampon,
   suivanteATamponner,
 } from '#/lib/facturation/atelier.ts'
@@ -206,5 +207,28 @@ describe('suivanteATamponner', () => {
       null,
     )
     expect(suivanteATamponner([], null)).toBe(null)
+  })
+})
+
+describe('geste du bouton principal', () => {
+  const pdf = new Uint8Array([1])
+  it('à tamponner tant que la facture ne l’est pas', () => {
+    expect(geste({ learned: false })).toBe('tamponner')
+  })
+  it('tamponnée et apprise : seulement télécharger', () => {
+    expect(geste({ stamped: true, learned: true, pdfTamponne: pdf })).toBe(
+      'telecharger',
+    )
+  })
+  it('apprentissage annulé : de nouveau à tamponner', () => {
+    expect(geste({ stamped: false, learned: false })).toBe('tamponner')
+  })
+  it('apprentissage en échec : le tampon reste proposé pour réessayer', () => {
+    expect(geste({ stamped: true, learned: false, pdfTamponne: pdf })).toBe(
+      'tamponner',
+    )
+  })
+  it('sans PDF gardé, rien à télécharger : tamponner', () => {
+    expect(geste({ stamped: true, learned: true })).toBe('tamponner')
   })
 })

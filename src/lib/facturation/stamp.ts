@@ -459,10 +459,16 @@ export async function stampAndDownload(
   data: StampData,
   baseName: string,
   position?: StampPosition | null,
-): Promise<void> {
+): Promise<Uint8Array> {
   const out = await buildStampedPdf(await file.arrayBuffer(), data, position, {
     depoli: typeof document !== 'undefined' ? rendreDepoliFichier(file) : null,
   })
+  telechargerTamponne(out, baseName)
+  return out
+}
+
+/** Télécharge à nouveau un PDF déjà tamponné (mêmes octets, même nom). */
+export function telechargerTamponne(bytes: Uint8Array, baseName: string): void {
   const stem = baseName.replace(/\.pdf$/i, '')
-  download(out, `${stem}-tampon.pdf`)
+  download(bytes, `${stem}-tampon.pdf`)
 }

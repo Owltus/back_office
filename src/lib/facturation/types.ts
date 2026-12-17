@@ -240,6 +240,9 @@ export interface InvoiceRecord {
   /** Vrai une fois le PDF tamponné + téléchargé (indépendant de l'apprentissage :
    *  reste vrai même si l'utilisateur décoche « mémoriser »). Sert au marqueur « validé ». */
   stamped?: boolean
+  /** Le PDF tel qu'il a été tamponné (mémoire de séance) : « Télécharger » le
+   *  rend à l'identique, sans retamponner ni réapprendre. */
+  pdfTamponne?: Uint8Array
   /** Vrai une fois la facture apprise (au tamponnage) — garde anti-double-comptage. */
   learned: boolean
   /** INSTANTANÉ de ce qui a été RÉELLEMENT appris au tamponnage (figé à ce moment). Le

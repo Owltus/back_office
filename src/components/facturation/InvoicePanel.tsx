@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Ban,
+  Download,
   ListPlus,
   Loader2,
   Pin,
@@ -85,6 +86,7 @@ import {
 import { cleEmetteur, type Issuer } from '#/lib/facturation/issuers.ts'
 import {
   emetteurNouveau,
+  geste,
   raisonBlocageTampon,
 } from '#/lib/facturation/atelier.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
@@ -663,14 +665,15 @@ export function InvoicePanel({
     setLearnWarning(false)
     try {
       const { stampAndDownload } = await import('#/lib/facturation/stamp.ts')
-      await stampAndDownload(
+      const pdfTamponne = await stampAndDownload(
         record.file,
         stampDataOf(record),
         record.fileName,
         record.position,
       )
       // PDF tamponné + téléchargé → marqueur « validé » (même si « mémoriser » décoché).
-      onPatch({ stamped: true })
+      // Le PDF est gardé : « Télécharger » le rendra tel quel.
+      onPatch({ stamped: true, pdfTamponne })
       // Apprentissage au tamponnage (vérité terrain = record.codes après édition
       // humaine), une seule fois. Réversible via « Annuler l'apprentissage ».
       // Best-effort : un échec RPC ne bloque pas le PDF déjà tamponné/téléchargé.
@@ -809,7 +812,17 @@ export function InvoicePanel({
       setStamping(false)
     }
   }
-  raccourci.current = () => void handleStamp()
+  // Facture déjà tamponnée et apprise : le bouton ne fait que télécharger le PDF
+  // produit (ni nouveau tampon, ni nouvel apprentissage).
+  const action = geste(record)
+  async function handleTelecharger() {
+    if (!record.pdfTamponne) return
+    setStampError(null)
+    const { telechargerTamponne } = await import('#/lib/facturation/stamp.ts')
+    telechargerTamponne(record.pdfTamponne, record.fileName)
+  }
+  raccourci.current = () =>
+    void (action === 'telecharger' ? handleTelecharger() : handleStamp())
 
   // Au tampon (D3) : l'emplacement EFFECTIF du tampon (celui du PDF) devient
   // celui du fournisseur, avec les SIREN lus sur la facture (étape 2 : celui de
@@ -851,8 +864,12 @@ export function InvoicePanel({
   async function handleUndoLearn() {
     setUndoing(true)
     setLearnWarning(false)
+    // L'apprentissage annulé, la facture redevient à tamponner (le tampon et
+    // l'apprentissage repartiront ensemble).
     const refermer = () =>
       onPatch({
+        stamped: false,
+        pdfTamponne: undefined,
         learned: false,
         learnedCodes: undefined,
         learnedIssuer: null,
@@ -1127,18 +1144,29 @@ export function InvoicePanel({
           </Button>
         )}
 
-        <Button
-          onClick={handleStamp}
-          disabled={!canStamp || stamping}
-          className="w-full"
-        >
-          {stamping ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Stamp className="size-4" />
-          )}
-          Apposer le tampon & télécharger
-        </Button>
+        {action === 'telecharger' ? (
+          <Button
+            onClick={() => void handleTelecharger()}
+            disabled={undoing}
+            className="w-full"
+          >
+            <Download className="size-4" />
+            Télécharger
+          </Button>
+        ) : (
+          <Button
+            onClick={handleStamp}
+            disabled={!canStamp || stamping}
+            className="w-full"
+          >
+            {stamping ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Stamp className="size-4" />
+            )}
+            Apposer le tampon & télécharger
+          </Button>
+        )}
       </div>
 
       <CodePicker
