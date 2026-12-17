@@ -240,8 +240,10 @@ export interface InvoiceRecord {
   numeroFacture?: string
   totalHt?: string
   totalTtc?: string
-  /** En-tête lu dans le XML (Factur-X). */
-  enteteXml?: boolean
+  /** Valeurs de l'en-tête données par le XML (Factur-X), gardées même quand
+   *  une case est retouchée ; `null` sans XML. */
+  enteteXmlOrigine?:
+    import('#/lib/facturation/entete.ts').EnteteXmlOrigine | null
   /** La facture électronique est un avoir. */
   avoir?: boolean
   /** Lignes laissées à ranger : le fournisseur les a rangées différemment

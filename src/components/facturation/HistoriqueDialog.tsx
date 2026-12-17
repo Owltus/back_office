@@ -429,11 +429,6 @@ function VersionsDe({ hash }: { hash: string }) {
           </dd>
         </div>
       </dl>
-      {entete.xml && (
-        <p className="mt-1 text-muted-foreground">
-          Lu dans la facture électronique.
-        </p>
-      )}
     </section>
   )
   if (data.length < 2) return enTete || null

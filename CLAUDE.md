@@ -3653,7 +3653,10 @@ les mots disent ce qui est vrai. »
     n'est plus proposée chez ce fournisseur. Calculé à la lecture sur ses 12 dernières
     factures du journal (`fetchDernieresDecisions`, `refusDeSuite`), aucune colonne ;
     suivi en séance par `appliquerAuSavoir`. La reproposer = la retenir une fois.
-  - RAISON à la place du pourcentage sur la carte d'une imputation (`raisonDe` : « Sur 9
+  - ⚠ RÉVISÉ le 2026-12-17 (décision utilisateur : « continue d'afficher le
+    pourcentage, j'aime pas cet affichage ») : la carte montre le POURCENTAGE ;
+    la raison seulement quand il n'y en a pas. Historique :
+    RAISON à la place du pourcentage sur la carte d'une imputation (`raisonDe` : « Sur 9
     de ses 10 factures », « D'après d'autres fournisseurs, à vérifier ») ; vert
     seulement si déjà retenue deux fois chez ce fournisseur. La liste de choix garde
     ses barres.
@@ -3788,7 +3791,11 @@ les mots disent ce qui est vrai. »
   utilisateur) : numéro, date, total HT, total TTC, OBLIGATOIRES avant le
   tampon (dernier point de `raisonBlocageTampon`), pris du dernier passage au
   tampon (doublon), sinon du XML (il fait foi), sinon lus sur la page ; toujours
-  modifiables (`EnteteFacture.tsx`, sous l'émetteur) ; TTC = total de la
+  modifiables (`EnteteFacture.tsx`, sous l'émetteur ; date par le `DateField`
+  de l'app ; totaux en euros seuls, `saisieEuros` à la frappe, `euroPropre` en
+  sortant ; AUCUNE mention de provenance à l'écran, décision utilisateur ;
+  `enteteXmlOrigine` garde les valeurs du XML, `xml` vrai en base seulement si
+  les quatre sont celles du XML) ; TTC = total de la
   facture, jamais le reste à payer ; gardés sur la VERSION
   (`facturation_versions.numero/date_facture/total_ht/total_ttc/entete_xml`,
   RPC `facturation_version_entete`, gestion, migration `20261217140000`),

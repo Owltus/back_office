@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   ecartAuTotalHt,
+  euroPropre,
+  saisieEuros,
+  sourceChamp,
   enteteAEnregistrer,
   enteteAuDepot,
   enteteDepuisXml,
@@ -46,7 +49,12 @@ describe('lecture de l’en-tête', () => {
       invoiceDate: '2026-12-10',
       totalHt: '52,50',
       totalTtc: '57,75',
-      enteteXml: true,
+      enteteXmlOrigine: {
+        numeroFacture: 'FA-42',
+        invoiceDate: '2026-12-10',
+        totalHt: '52,50',
+        totalTtc: '57,75',
+      },
       avoir: false,
     })
     expect(enteteDepuisXml({ ...XML, type: '381' }).avoir).toBe(true)
@@ -69,7 +77,7 @@ describe('lecture de l’en-tête', () => {
       invoiceDate: '2026-12-10',
       totalHt: '309,38',
       totalTtc: '326,90',
-      enteteXml: false,
+      enteteXmlOrigine: null,
       avoir: false,
     })
   })
@@ -166,5 +174,55 @@ describe('écart au total HT', () => {
     expect(ecartAuTotalHt(r, { A: '40' })).toBeNull()
     expect(ecartAuTotalHt({ ...r, totalHt: '' }, { A: '1', B: '2' })).toBeNull()
     expect(ecartAuTotalHt({ ...r, codes: [] }, {})).toBeNull()
+  })
+})
+
+describe('saisie des totaux en euros', () => {
+  it('ne garde que chiffres, une virgule et deux décimales', () => {
+    expect(saisieEuros('309,38')).toBe('309,38')
+    expect(saisieEuros('309.38')).toBe('309,38')
+    expect(saisieEuros('abc12x3,4€')).toBe('123,4')
+    expect(saisieEuros('12,345')).toBe('12,34')
+    expect(saisieEuros('1,2,3')).toBe('1,23')
+    expect(saisieEuros('1 234,50 €')).toBe('1234,50')
+    expect(saisieEuros('120 + 45')).toBe('12045')
+    expect(saisieEuros('-15,5')).toBe('-15,5')
+    expect(saisieEuros('1-5')).toBe('15')
+    expect(saisieEuros('lettres')).toBe('')
+    expect(saisieEuros(',5')).toBe(',5')
+  })
+
+  it('mis au propre en sortant du champ', () => {
+    expect(euroPropre('309,4')).toBe('309,40')
+    expect(euroPropre('12')).toBe('12,00')
+    expect(euroPropre(',5')).toBe('0,50')
+    expect(euroPropre('')).toBe('')
+    expect(euroPropre('-')).toBe('-')
+  })
+})
+
+describe('valeurs du XML', () => {
+  const origine = {
+    numeroFacture: 'FA-42',
+    invoiceDate: '2026-12-10',
+    totalHt: '52,50',
+    totalTtc: '57,75',
+  }
+  it('une case retouchée n’est plus celle du XML ; « 52,5 » l’est encore', () => {
+    const r = { ...origine, enteteXmlOrigine: origine }
+    expect(sourceChamp(r, 'totalHt')).toBe('xml')
+    expect(sourceChamp({ ...r, totalHt: '52,5' }, 'totalHt')).toBe('xml')
+    expect(sourceChamp({ ...r, totalHt: '50' }, 'totalHt')).toBe('modifie')
+    expect(
+      sourceChamp({ ...origine, enteteXmlOrigine: null }, 'totalHt'),
+    ).toBeNull()
+  })
+  it('enregistré « lu dans le XML » seulement si les quatre le sont', () => {
+    const r = { ...origine, enteteXmlOrigine: origine }
+    expect(enteteAEnregistrer(r)?.xml).toBe(true)
+    expect(enteteAEnregistrer({ ...r, totalTtc: '58' })?.xml).toBe(false)
+    expect(enteteAEnregistrer({ ...r, enteteXmlOrigine: null })?.xml).toBe(
+      false,
+    )
   })
 })

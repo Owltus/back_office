@@ -26,9 +26,63 @@ export interface Entete {
   invoiceDate: string
   totalHt: string
   totalTtc: string
-  /** Lu dans le XML de la facture électronique. */
-  enteteXml: boolean
+  /** Ce que dit le XML de la facture électronique (gardé même quand une case
+   *  est retouchée), `null` sans XML. */
+  enteteXmlOrigine: EnteteXmlOrigine | null
   avoir: boolean
+}
+
+/** Les quatre valeurs telles que le XML les donne. */
+export interface EnteteXmlOrigine {
+  numeroFacture: string
+  invoiceDate: string
+  totalHt: string
+  totalTtc: string
+}
+
+export type ChampEntete = keyof EnteteXmlOrigine
+
+/**
+ * Saisie d'un total en euros : chiffres seuls, une virgule (le point devient
+ * une virgule), deux décimales au plus, un signe moins en tête (avoir). Tout
+ * autre caractère (lettres, €, espaces, « + ») est retiré à la frappe.
+ */
+export function saisieEuros(v: string): string {
+  const neg = /^\s*-/.test(v)
+  const s = v.replace(/\./g, ',').replace(/[^0-9,]/g, '')
+  const i = s.indexOf(',')
+  const ent = (i < 0 ? s : s.slice(0, i)).slice(0, 12)
+  const dec =
+    i < 0
+      ? null
+      : s
+          .slice(i + 1)
+          .replace(/,/g, '')
+          .slice(0, 2)
+  return `${neg ? '-' : ''}${ent}${dec === null ? '' : `,${dec}`}`
+}
+
+/** Une saisie en euros mise au propre à la sortie du champ (« 309,4 » →
+ *  « 309,40 »), inchangée si elle est illisible ou vide. */
+export function euroPropre(v: string): string {
+  const n = lireMontant(v)
+  return n === null ? v : termeMontant(n)
+}
+
+const egal = (c: ChampEntete, a: string, b: string) =>
+  c === 'totalHt' || c === 'totalTtc'
+    ? lireMontant(a) !== null && lireMontant(a) === lireMontant(b)
+    : a.trim() === b.trim()
+
+/** D'où vient la valeur d'une case : `xml` (celle de la facture électronique),
+ *  `modifie` (retouchée, le XML dit autre chose), `null` (pas de XML). */
+export function sourceChamp(
+  r: Partial<Pick<InvoiceRecord, ChampEntete | 'enteteXmlOrigine'>>,
+  c: ChampEntete,
+): 'xml' | 'modifie' | null {
+  const o = r.enteteXmlOrigine
+  if (!o || !o[c]) return null
+  return egal(c, r[c] ?? '', o[c]) ? 'xml' : 'modifie'
 }
 
 const TTC = /\bt\s?\.?\s?t\s?\.?\s?c\b|toutes?\s+taxes/i
@@ -67,8 +121,17 @@ export function enteteDepuisXml(x: FactureXml): Entete {
     invoiceDate: x.date ?? '',
     totalHt: enTexte(x.ht),
     totalTtc: enTexte(x.ttc),
-    enteteXml: true,
+    enteteXmlOrigine: origineXml(x),
     avoir: estAvoir(x.type),
+  }
+}
+
+function origineXml(x: FactureXml): EnteteXmlOrigine {
+  return {
+    numeroFacture: x.numero,
+    invoiceDate: x.date ?? '',
+    totalHt: enTexte(x.ht),
+    totalTtc: enTexte(x.ttc),
   }
 }
 
@@ -82,7 +145,7 @@ export function enteteLu(
     invoiceDate: date ?? '',
     totalHt: enTexte(totalHtLu(r)),
     totalTtc: enTexte(totalTtcLu(r)),
-    enteteXml: false,
+    enteteXmlOrigine: null,
     avoir: false,
   }
 }
@@ -142,7 +205,7 @@ export function enteteAuDepot(
       invoiceDate: passe.date,
       totalHt: termeMontant(passe.ht),
       totalTtc: termeMontant(passe.ttc),
-      enteteXml: passe.xml,
+      enteteXmlOrigine: xml ? origineXml(xml) : null,
       avoir: xml ? estAvoir(xml.type) : false,
     }
   return xml ? enteteDepuisXml(xml) : lu
@@ -150,7 +213,7 @@ export function enteteAuDepot(
 
 /** L'en-tête tel qu'il part en base, ou `null` s'il est incomplet. */
 export function enteteAEnregistrer(
-  r: AvecEntete & Partial<Pick<InvoiceRecord, 'enteteXml'>>,
+  r: AvecEntete & Partial<Pick<InvoiceRecord, 'enteteXmlOrigine'>>,
 ): EnteteVersion | null {
   if (raisonEntete(r)) return null
   return {
@@ -158,6 +221,14 @@ export function enteteAEnregistrer(
     date: r.invoiceDate,
     ht: lireMontant(r.totalHt)!,
     ttc: lireMontant(r.totalTtc)!,
-    xml: r.enteteXml === true,
+    // « Lu dans la facture électronique » : les quatre valeurs sont celles du XML.
+    xml: CHAMPS.every((c) => sourceChamp(r, c) === 'xml'),
   }
 }
+
+const CHAMPS: ChampEntete[] = [
+  'numeroFacture',
+  'invoiceDate',
+  'totalHt',
+  'totalTtc',
+]

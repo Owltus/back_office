@@ -311,7 +311,10 @@ function ImputationList({
                     </div>
 
                     <div className="shrink-0 text-right">
-                      {raison ? (
+                      {/* Le pourcentage de confiance d'abord (décision utilisateur
+                          du 2026-12-17 : plus de « Sur 1 de ses 1 facture ») ; la
+                          raison seulement quand il n'y a pas de pourcentage. */}
+                      {pct === null && raison ? (
                         <span
                           className={cn(
                             'block max-w-36 text-xs leading-tight',
