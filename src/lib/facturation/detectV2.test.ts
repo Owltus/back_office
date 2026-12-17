@@ -498,8 +498,45 @@ describe('detectV2 — un fournisseur jamais vu', () => {
     ])
     const texte = `${legal} tournevis colle cheville rabot`
     expect(inconnu(texte, c).codes).toEqual(['VIS'])
-    // Moins de quatre mots : rien.
-    expect(inconnu(`${legal} tournevis colle`, c).codes).toEqual([])
+    // Deux mots que plusieurs fournisseurs ont appris suffisent (2026-12-17) ;
+    // un seul, non.
+    expect(inconnu(`${legal} tournevis colle`, c).codes).toEqual(['VIS'])
+    expect(inconnu(`${legal} tournevis`, c).codes).toEqual([])
+  })
+
+  it('banc réel : quatre mots d un seul fournisseur ne suffisent pas à un inconnu', () => {
+    // Un fournisseur dont les conditions générales ont été apprises avec ses produits.
+    const cgv = 'annuel calcule complet correctement'
+    const c = sait([
+      doc('epicier', 'SNACK', `${cgv} biscuit`),
+      doc('epicier deux', 'SNACK', 'biscuit chips'),
+      doc('boulanger', 'PAIN', 'baguette brioche'),
+    ])
+    expect(inconnu(`${legal} ${cgv}`, c).codes).toEqual([])
+    // Partagés par deux fournisseurs de l'imputation : ils parlent.
+    const c2 = sait([
+      doc('epicier', 'SNACK', 'biscuit chips gaufre bonbon'),
+      doc('epicier deux', 'SNACK', 'biscuit chips gaufre bonbon'),
+      doc('boulanger', 'PAIN', 'baguette brioche'),
+    ])
+    expect(inconnu(`${legal} biscuit chips gaufre bonbon`, c2).codes).toEqual([
+      'SNACK',
+    ])
+  })
+
+  it('banc réel : un fournisseur connu ne reçoit une imputation neuve que sur preuve forte', () => {
+    const c = sait([
+      doc('grossiste', 'PDJ', 'lait beurre col'),
+      doc('electricien', 'ELEC', 'fournisseur abonnement col'),
+      doc('boulanger', 'PAIN', 'baguette brioche'),
+    ])
+    // « col » et « fournisseur » ne font pas proposer l'électricité au grossiste.
+    const d = detectV2(
+      { texte: `${legal} lait beurre col fournisseur`, emetteur: 'grossiste' },
+      c,
+    )
+    expect(d.codes).not.toContain('ELEC')
+    expect(d.codes).toContain('PDJ')
   })
 
   it('dix factures d un fournisseur ne valent qu une voix', () => {

@@ -220,6 +220,22 @@ describe('lignesApprises', () => {
         },
       ])
     })
+    it('banc réel : ni mention légale ni montant plus grand que le total HT', () => {
+      const page: PagePreview = {
+        ...pageLue,
+        montants: [
+          zone(120, 100, 'Peinture murale blanche'),
+          zone(13467, 110, 'SAS au capital de 13 467 € actions simplifiée'),
+          zone(40, 115, 'Indemnité forfaitaire pour frais de recouvrement'),
+          zone(9000, 118, 'Peinture façade entière'),
+          zone(150, 140, 'Total HT'),
+        ],
+      }
+      const lignes = lignesApprises(facture({ previews: [page] }))
+      expect(lignes.filter((l) => l.claire).map((l) => l.montant)).toEqual([
+        120,
+      ])
+    })
     it('un montant cliqué n’est pas repris deux fois', () => {
       const lignes = lignesApprises(
         facture({

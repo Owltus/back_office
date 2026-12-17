@@ -21,6 +21,7 @@ import type { LigneApprise } from '#/lib/facturation/cloudService.ts'
 import {
   montantPreRempli,
   montantsEffectifs,
+  totalHtLu,
 } from '#/lib/facturation/imputations.ts'
 import type { Boite, LignePdf } from '#/lib/facturation/lignes.ts'
 import { union } from '#/lib/facturation/lignes.ts'
@@ -142,6 +143,17 @@ const centimes = (n: number) => Math.round(n * 100)
 const RECAPITULATIF =
   /\b(?:sous[\s-]?)?total\b|\bt\.?v\.?a\b|\bt\.?t\.?c\b|\bhors\s+taxes?\b|\b(?:net|reste)\s+a\s+payer\b|\bacompte\b|\bsolde\b|\bescompte\b/
 
+/**
+ * MENTION LÉGALE (banc réel du 2026-12-17) : « SAS au capital de 13 467 € »,
+ * « société par actions simplifiée », « conformément aux dispositions
+ * applicables », l'indemnité de 40 € pour frais de recouvrement. Le lecteur les
+ * dit claires et leur trouve un montant ; apprises comme un produit, leurs mots
+ * restants (« simpli », « applicable ») faisaient proposer l'imputation à
+ * d'autres fournisseurs (location de mobilier chez un fournisseur alimentaire).
+ */
+const MENTION_LEGALE =
+  /\bcapital\b|\bactions?\s+simplif|\bsoci[eé]t[eé]\b|\bs\.?a\.?s\.?u?\b|\bsarl\b|\brcs\b|\bsir[eè]n|\bsiret\b|\bconform[eé]ment\b|\bdispositions?\b|\bapplicables?\b|\bindemnit[eé]\b|\brecouvrement\b|\bp[eé]nalit[eé]s?\b|\bint[eé]r[eê]ts?\b|\bconditions?\s+g[eé]n[eé]rales\b/
+
 /** Bornes de la base (`learn_document_v2`) : 500 lignes, 10 000 mots en tout. */
 const LIGNES_LUES_MAX = 300
 const MOTS_LUS_MAX = 8000
@@ -164,12 +176,17 @@ function lignesLues(
   const code = codeDe(r.codes[0])
   const out: LigneApprise[] = []
   let mots = dejaMots
+  // Une ligne de produit ne dépasse jamais le total HT de la facture.
+  const plafond = totalHtLu(r)
   r.previews.forEach((p, page) =>
     (p.montants ?? []).forEach((z, rang) => {
       const d = z.designation
       if (!d?.claire || r.choixMontants?.[`${page}:${rang}`] !== undefined)
         return
-      if (RECAPITULATIF.test(normalize(d.texte))) return
+      const texte = normalize(d.texte)
+      if (RECAPITULATIF.test(texte) || MENTION_LEGALE.test(texte)) return
+      if (plafond !== null && Math.abs(z.valeur) > Math.abs(plafond) + 0.005)
+        return
       const n = Object.keys(d.mots).length
       if (!n || out.length >= LIGNES_LUES_MAX || mots + n > MOTS_LUS_MAX) return
       mots += n

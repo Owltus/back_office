@@ -99,6 +99,9 @@ export interface ScoreV2 {
   mots: string[]
   /** Nombre de mots présents qui ont parlé (absent : fournisseur livré). */
   parlants?: number
+  /** Parmi eux, ceux que plusieurs fournisseurs ont appris pour cette imputation
+   *  (un mot d'un seul fournisseur peut venir de ses conditions générales). */
+  partages?: number
   /** Mots habituels de l'imputation absents de cette facture. */
   manquants: string[]
   /** Détail du score (explicabilité, et réglage au banc). */
@@ -197,12 +200,19 @@ export const PROPOSITIONS_MAX = 6
  *  plus proposée chez ce fournisseur : un changement d'habitude est pris à la 2e
  *  correction, au lieu de 28 à 45 (audit du 2026-12-14). */
 export const REFUS_DE_SUITE = 2
-/** Fournisseur INCONNU : les mots des autres ne proposent qu'UNE imputation, à ce
- *  pourcentage, avec ce nombre de mots parlants, portée par ce nombre de fournisseurs.
- *  Mesuré le 2026-12-14 : sans cette porte, 14 justes pour 83 fausses. */
+/** Fournisseur INCONNU (et imputation qu'un fournisseur connu n'a jamais eue) :
+ *  les mots des autres ne proposent qu'UNE imputation, à ce pourcentage, portée
+ *  par ce nombre de fournisseurs, et sur au moins `INCONNU_MOTS_PARTAGES` mots que
+ *  PLUSIEURS fournisseurs ont appris pour elle (un mot d'un seul fournisseur peut
+ *  venir de ses conditions générales).
+ *  Mesuré le 2026-12-14 : sans cette porte, 14 justes pour 83 fausses. Banc réel
+ *  du 2026-12-17 (59 factures de la prod) : l'ancienne porte (4 mots parlants)
+ *  laissait 4 propositions fausses à des inconnus, toutes sur des mots de contrat
+ *  d'un seul fournisseur ; celle-ci 0, et 17 justes pour 0 fausse au banc des
+ *  neufs (18 et 0 avant). */
 export const INCONNU_PROBA = 0.6
-export const INCONNU_MOTS = 4
 export const INCONNU_FOURNISSEURS = 2
+export const INCONNU_MOTS_PARTAGES = 2
 
 /** Imputation que la personne a retirée deux fois de suite chez ce fournisseur. */
 const stoppee = (c: ConnaissanceV2, e: string | null, code: string): boolean =>
@@ -541,6 +551,9 @@ export function detectV2(
         1,
       ),
       parlants: k.parlants.length,
+      partages: k.parlants.filter(
+        ([t]) => compte(c.global.voix[code]?.[t]) >= INCONNU_FOURNISSEURS,
+      ).length,
       mots: k.parlants.slice(0, 4).map(([t]) => t),
       manquants: k.manquants.slice(0, 4).map(([t]) => t),
       detail: k.detail,
@@ -555,15 +568,18 @@ export function detectV2(
     )
   // C. Inconnu : une seule imputation, et seulement si plusieurs mots et plusieurs
   // fournisseurs la désignent. Sinon rien.
+  // Fournisseur connu (banc réel du 2026-12-17) : une imputation qu'il n'a JAMAIS
+  // eue demande les mêmes preuves que pour un inconnu. Un seul mot partagé
+  // (« col », « fournisseur ») faisait proposer l'électricité à un grossiste.
   const inconnu = factures === 0
+  const preuveForte = (s: ScoreV2) =>
+    s.proba >= INCONNU_PROBA &&
+    (s.partages ?? 0) >= INCONNU_MOTS_PARTAGES &&
+    compte(c.global.fournisseursCode[s.code]) >= INCONNU_FOURNISSEURS
   const codes = scores
     .filter((s) => s.proba >= r.seuil && s.detail.presents > 0)
-    .filter(
-      (s) =>
-        !inconnu ||
-        (s.proba >= INCONNU_PROBA &&
-          (s.parlants ?? 0) >= INCONNU_MOTS &&
-          compte(c.global.fournisseursCode[s.code]) >= INCONNU_FOURNISSEURS),
+    .filter((s) =>
+      inconnu || s.detail.facturesEmetteur === 0 ? preuveForte(s) : true,
     )
     .slice(0, inconnu ? 1 : PROPOSITIONS_MAX)
     .map((s) => s.code)
