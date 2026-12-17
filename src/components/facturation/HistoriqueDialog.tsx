@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { fetchVersions } from '#/lib/facturation/cloudService.ts'
+import {
+  fetchEntetesHistorique,
+  fetchVersions,
+} from '#/lib/facturation/cloudService.ts'
+import { rechercheur } from '#/lib/facturation/rechercheHistorique.ts'
+import type { FicheHistorique } from '#/lib/facturation/rechercheHistorique.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
 import { dateVersion, enteteActuel } from '#/lib/facturation/versions.ts'
 import { clesDuJournal, codeDe } from '#/lib/facturation/cles.ts'
@@ -10,7 +15,9 @@ import {
   History,
   ListChecks,
   Loader2,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react'
 
 import {
@@ -28,6 +35,7 @@ import {
   ContextMenuTrigger,
 } from '#/components/ui/context-menu.tsx'
 import { Button } from '#/components/ui/button.tsx'
+import { Input } from '#/components/ui/input.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { useAuth } from '#/components/auth/AuthContext.tsx'
 import {
@@ -135,9 +143,39 @@ export function HistoriqueDialog({
       key === '' ? 'Sans émetteur' : (m.get(key) ?? key)
   }, [issuers])
 
+  // Numéro, date et totaux de chaque facture (dernière version), pour la
+  // recherche et l'en-tête des cartes. Lu à l'ouverture, relu après un tampon.
+  const entetesQ = useQuery({
+    queryKey: facturationKeys.entetes(),
+    queryFn: fetchEntetesHistorique,
+    enabled: open,
+    staleTime: 60_000,
+  })
+  const entetes = entetesQ.data
+
+  // Recherche dans tout ce que l'historique sait d'une facture
+  // (`rechercheHistorique.ts`) ; vide = toutes.
+  const [requete, setRequete] = useState('')
+  const chercher = useMemo(() => {
+    const fiches: FicheHistorique[] = journal.entries.map((entree) => ({
+      entree,
+      emetteur: displayOf(entree.issuerKey ?? ''),
+      entete: entetes?.[entree.hash] ?? null,
+    }))
+    return rechercheur(fiches, {
+      imputation: budgetLabel,
+      compte: (c) => compteLabel(c) ?? '',
+    })
+  }, [journal, entetes, displayOf])
+  const trouvees = useMemo(
+    () => chercher(requete).map((f) => f.entree),
+    [chercher, requete],
+  )
+  const enRecherche = requete.trim() !== ''
+
   // Ordre chronologique (plus récentes d'abord), séparé par mois.
   const mois = useMemo(() => {
-    const tri = [...journal.entries].sort((a, b) =>
+    const tri = [...trouvees].sort((a, b) =>
       b.learnedAt.localeCompare(a.learnedAt),
     )
     const out: { cle: string; nom: string; entries: JournalEntry[] }[] = []
@@ -148,7 +186,7 @@ export function HistoriqueDialog({
       else out.push({ cle: `${nom}-${out.length}`, nom, entries: [e] })
     }
     return out
-  }, [journal])
+  }, [trouvees])
 
   const total = journal.entries.length
 
@@ -175,6 +213,50 @@ export function HistoriqueDialog({
               : 'Lecture seule.'}
           </DialogDescription>
         </DialogHeader>
+        {/* Barre de recherche : un fournisseur, un numéro, un code, un montant… */}
+        <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
+          <div className="relative flex-1">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              autoFocus
+              value={requete}
+              onChange={(ev) => setRequete(ev.target.value)}
+              onKeyDown={(ev) => {
+                // Échap vide d'abord la recherche, puis ferme la fenêtre.
+                if (ev.key === 'Escape' && requete) {
+                  ev.preventDefault()
+                  ev.stopPropagation()
+                  setRequete('')
+                }
+              }}
+              placeholder="Fournisseur, n° de facture, code, compte, montant, produit…"
+              aria-label="Rechercher une facture"
+              className="h-9 pr-8 pl-8 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {requete && (
+              <button
+                type="button"
+                onClick={() => setRequete('')}
+                aria-label="Effacer la recherche"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+          {enRecherche && (
+            <span
+              className="shrink-0 text-xs text-muted-foreground tabular-nums"
+              aria-live="polite"
+            >
+              {trouvees.length} sur {total}
+            </span>
+          )}
+        </div>
         {erreur && (
           <p className="border-b border-border px-4 py-2 text-sm text-destructive">
             {erreur}
@@ -224,6 +306,11 @@ export function HistoriqueDialog({
                 </section>
               ))}
             </div>
+          ) : mois.length === 0 && enRecherche ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground">
+              <Search className="size-8 opacity-60" />
+              Aucune facture ne correspond à « {requete.trim()} ».
+            </div>
           ) : mois.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground">
               <History className="size-8 opacity-60" />
@@ -266,8 +353,14 @@ export function HistoriqueDialog({
                           <h4 className="truncate text-base font-semibold text-foreground">
                             {displayOf(e.issuerKey ?? '')}
                           </h4>
-                          {e.nomFichier && (
+                          {(entetes?.[e.hash]?.numero || e.nomFichier) && (
                             <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
+                              {entetes?.[e.hash]?.numero && (
+                                <span className="text-muted-foreground">
+                                  N° {entetes[e.hash].numero}
+                                  {e.nomFichier && ' · '}
+                                </span>
+                              )}
                               {e.nomFichier}
                             </p>
                           )}

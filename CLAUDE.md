@@ -3833,6 +3833,16 @@ les mots disent ce qui est vrai. »
   surligner ni toucher aux imputations ; taper au clavier, Échap, Entrée ou
   choisir une imputation rend les clics aux imputations. Seulement s'il y a des
   montants cliquables sur la page. La saisie au clavier reste possible.
+  RECHERCHE DANS L'HISTORIQUE (même jour, demande utilisateur) : barre en
+  haut de la fenêtre Historique (`rechercheHistorique.ts`, pur) ; chaque mot
+  tapé doit se retrouver dans la facture : fournisseur, fichier, numéro
+  (ponctuation et zéros de tête ignorés), dates, codes et libellés
+  d'imputation, comptes et leurs noms, mots des produits appris, ou un
+  montant égal (imputation, total, HT, TTC, ligne ; « 52,50 » = « 52.5 ») ;
+  un nombre ne se cherche qu'en début de mot. Accents et majuscules ignorés,
+  Échap vide la recherche. Numéros et totaux lus en UNE requête
+  (`fetchEntetesHistorique`, clé `entetes` sous `numeros`, relue après un
+  tampon) ; le numéro s'affiche aussi sur chaque carte.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

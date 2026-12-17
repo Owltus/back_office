@@ -1194,3 +1194,38 @@ export async function noterXml(hash: string, xml: string): Promise<void> {
   })
   if (error) throw error
 }
+
+/** En-tête (numéro, date, totaux) de la DERNIÈRE version de chaque facture qui
+ *  en a un, pour la recherche de l'historique. Une lecture, bornée. */
+export async function fetchEntetesHistorique(): Promise<
+  Record<string, EnteteVersion>
+> {
+  const { data, error } = await supabase
+    .from('facturation_versions')
+    .select(
+      'hash, version, numero, date_facture, total_ht, total_ttc, entete_xml',
+    )
+    .not('numero', 'is', null)
+    .order('version', { ascending: false })
+    .limit(5000)
+  if (error) throw error
+  const out: Record<string, EnteteVersion> = {}
+  for (const r of (data ?? []) as {
+    hash: string
+    numero: string
+    date_facture: string | null
+    total_ht: number | string | null
+    total_ttc: number | string | null
+    entete_xml: boolean | null
+  }[]) {
+    if (Object.hasOwn(out, r.hash)) continue
+    out[r.hash] = {
+      numero: r.numero,
+      date: r.date_facture ?? '',
+      ht: Number(r.total_ht ?? 0),
+      ttc: Number(r.total_ttc ?? 0),
+      xml: r.entete_xml === true,
+    }
+  }
+  return out
+}

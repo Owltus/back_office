@@ -28,6 +28,8 @@ export const facturationKeys = {
   versions: (hash: string) => ['facturation', 'versions', hash] as const,
   /** Numéros des factures déjà tamponnées d'un fournisseur (`doublonNumero.ts`). */
   numeros: (issuer: string) => ['facturation', 'numeros', issuer] as const,
+  /** En-tête de la dernière version de chaque facture (recherche de l'historique). */
+  entetes: () => ['facturation', 'numeros', 'entetes'] as const,
   budgetLines: () => ['facturation', 'budgetLines'] as const,
   comptes: () => ['facturation', 'comptes'] as const,
   /** Emplacements du tampon : préfixe de toutes les lectures (patch après un
