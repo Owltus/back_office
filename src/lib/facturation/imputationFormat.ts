@@ -8,6 +8,8 @@
  * réutilise `imputationParts` pour conserver son propre alignement en colonnes (cf. stampLayout).
  */
 
+import { codeDe } from '#/lib/facturation/cles.ts'
+
 export interface ImputationParts {
   code: string
   compte: string
@@ -18,7 +20,7 @@ export interface ImputationParts {
 /** Décompose un couple en parties normalisées (compte détouré des espaces). */
 export function imputationParts(code: string, compte: string): ImputationParts {
   const c = (compte ?? '').trim()
-  return { code, compte: c, hasCompte: c.length > 0 }
+  return { code: codeDe(code), compte: c, hasCompte: c.length > 0 }
 }
 
 /** Rendu TECHNIQUE homogène du couple : `code · compte` (NUMÉRO), ou `code` seul sans compte.

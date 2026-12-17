@@ -1,3 +1,4 @@
+import { codeDe } from '#/lib/facturation/cles.ts'
 import { imputationParts } from '#/lib/facturation/imputationFormat.ts'
 import {
   choixAffiches,
@@ -167,7 +168,7 @@ export function stampLines(data: StampData): StampLine[] {
   // Tabulation commune : le code le plus large + un écart. Tous les comptes
   // commencent donc au même endroit, et les montants sont calés à droite.
   const tab =
-    Math.max(0, ...codes.map((c) => largeurGras(c, 10))) + STAMP_TAB_GAP
+    Math.max(0, ...codes.map((c) => largeurGras(codeDe(c), 10))) + STAMP_TAB_GAP
   for (const code of codes) {
     const { compte, hasCompte } = imputationParts(
       code,
@@ -175,7 +176,8 @@ export function stampLines(data: StampData): StampLine[] {
     )
     const montant = data.montants?.[code]
     lines.push({
-      text: code,
+      // Le code seul : deux imputations d'un même code se lisent par leur compte.
+      text: codeDe(code),
       size: 10,
       bold: true,
       color: 'ink',

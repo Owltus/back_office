@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { clesDuJournal, codeDe } from '#/lib/facturation/cles.ts'
 import {
   Building2,
   ChevronDown,
@@ -299,7 +300,7 @@ export function HistoriqueDialog({
                           id={idContenu}
                           className="divide-y divide-border border-t border-border"
                         >
-                          {e.codes.map((c) => {
+                          {clesDuJournal(e).map((c) => {
                             const compte = e.comptes?.[c] ?? ''
                             const montant = e.montants?.[c]
                             return (
@@ -309,7 +310,7 @@ export function HistoriqueDialog({
                               >
                                 <div className="grid min-w-0 grid-cols-[7rem_1fr] gap-x-3 gap-y-0.5">
                                   <span className="font-mono text-xs leading-5 text-muted-foreground select-all">
-                                    {c}
+                                    {codeDe(c)}
                                   </span>
                                   <span className="truncate text-sm leading-5 text-foreground/90">
                                     {budgetLabel(c)}
@@ -424,7 +425,7 @@ function nomDuCompte(compte: string): string {
 
 /** Total HT d'une facture (ses imputations actuelles), ou null si aucun montant connu. */
 function totalDe(e: JournalEntry): number | null {
-  const connus = e.codes
+  const connus = clesDuJournal(e)
     .map((c) => e.montants?.[c])
     .filter((n): n is number => typeof n === 'number')
   if (connus.length === 0) return null

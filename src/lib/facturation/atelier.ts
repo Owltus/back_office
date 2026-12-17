@@ -15,6 +15,7 @@
  */
 
 import { missingComptes } from '#/lib/facturation/budgetRegistry.ts'
+import { couplesEnDouble } from '#/lib/facturation/cles.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
 import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
 import { cleEmetteur } from '#/lib/facturation/issuers.ts'
@@ -39,6 +40,10 @@ export function raisonBlocageTampon(
   if (r.codes.length === 0) return 'Choisissez au moins une imputation.'
   if (missingComptes(r.codes, r.comptes, comptesFor).length > 0)
     return 'Choisissez le compte de chaque imputation.'
+  // Un même code sur deux lignes : chacune son compte (sinon c'est une seule
+  // imputation, dont les montants s'additionnent).
+  if (couplesEnDouble(r.codes, r.comptes).length > 0)
+    return 'Deux imputations ont le même code et le même compte.'
   // Montant obligatoire (étape 3) : tapé, cliqué, ou pré-rempli (D2). 0 et
   // négatif (avoir) sont acceptés (D5).
   const saisies = montantsEffectifs({ ...r, previews: r.previews ?? [] })

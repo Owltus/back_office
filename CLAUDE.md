@@ -3678,6 +3678,23 @@ les mots disent ce qui est vrai. »
     l'apprentissage. Ne pas en faire des propositions (57 justes pour 11 fausses à la
     mesure). L'ancienne table `facturation_budget_lines` (tags) n'est plus lue.
 
+- **UN MÊME CODE SUR PLUSIEURS COMPTES (2026-12-17, demande utilisateur)** :
+  une facture peut porter deux imputations du même code analytique sur deux
+  comptes comptables différents, chacune avec son montant. Clés
+  (`lib/facturation/cles.ts`, seule source) : la 1re imputation d'un code = le
+  code seul, les suivantes `code#2`, `code#3`… ; ce qui va par imputation
+  (compte, montant, montants cliqués, couleur, ligne du tampon) est rangé sous
+  la CLÉ, ce qui s'apprend (nuages, émetteur → codes, refus, règles,
+  interdictions, libellés du registre) lit le CODE (`codeDe`). Le journal garde
+  dans `codes` les codes PURS (`codesPurs`, forcé dans `cloudService`) ; les
+  imputations en plus ne vivent que dans les clés de `comptes` et `montants`
+  (`clesDuJournal` pour les relire). Migration `20261217100000` (ajout seul) :
+  `facturation_issuer_memory`, `facturation_depenses` et
+  `facturation_learned_docs_corriger` lisent ces clés ; pgTAP
+  `06_facturation_meme_code`. Écran : « Autre compte » dans la fenêtre des
+  imputations et sur la carte (clic droit : « Même code, autre compte »), un
+  compte déjà pris est grisé, le même couple deux fois bloque le tampon.
+
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
 Six relectures en parallèle (auth, RepJour, PDJ/Parking/Literie,

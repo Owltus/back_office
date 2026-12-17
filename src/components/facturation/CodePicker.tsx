@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
 
 import {
   Dialog,
@@ -37,6 +37,7 @@ import {
 } from '#/lib/facturation/issuerFamilies.ts'
 import { preferredCompte } from '#/lib/facturation/issuerMemory.ts'
 import { normalize } from '#/lib/facturation/detect.ts'
+import { clesDuCode, codeDe, nouvelleCle } from '#/lib/facturation/cles.ts'
 import type { BudgetLine, Detection } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 
@@ -181,20 +182,29 @@ export function CodePicker({
 
   // Cocher/décocher un code, en réalignant la table des comptes (compte pré-rempli si le code
   // n'en a qu'un ; choix conservé sinon, entrée retirée quand le code est décoché).
-  const toggle = (code: string) => {
-    const nextCodes = selected.includes(code)
-      ? selected.filter((c) => c !== code)
-      : [...selected, code]
+  // `selected` porte des CLÉS d'imputation (`FMELEC`, `FMELEC#2`, voir cles.ts) :
+  // décocher un code retire toutes ses imputations.
+  const appliquer = (nextCodes: string[]) =>
     onChange(
       nextCodes,
       fillComptes(nextCodes, comptes, (c) =>
         preferredCompte(issuerMemory, issuer ?? '', c),
       ),
     )
-  }
+  const toggle = (code: string) =>
+    appliquer(
+      selected.some((c) => codeDe(c) === code)
+        ? selected.filter((c) => codeDe(c) !== code)
+        : [...selected, code],
+    )
+  // Même code, autre compte : une imputation de plus (son compte et son montant).
+  const autreCompte = (code: string) =>
+    appliquer([...selected, nouvelleCle(code, selected)])
+  const retirerCle = (cle: string) =>
+    appliquer(selected.filter((c) => c !== cle))
 
-  const setCompte = (code: string, compte: string) =>
-    onChange(selected, { ...comptes, [code]: compte })
+  const setCompte = (cle: string, compte: string) =>
+    onChange(selected, { ...comptes, [cle]: compte })
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -205,7 +215,8 @@ export function CodePicker({
           </DialogTitle>
           <DialogDescription className="text-xs">
             Cherchez par code, libellé, section, compte ou fournisseur. Cochez
-            une ou plusieurs lignes.
+            une ou plusieurs lignes ; un même code peut aller sur plusieurs
+            comptes.
           </DialogDescription>
         </DialogHeader>
 
@@ -297,7 +308,11 @@ export function CodePicker({
                         )}
                         {poste.entries.map((it) => {
                           const l = it.line
-                          const on = selected.includes(l.code)
+                          const cles = clesDuCode(selected, l.code)
+                          const on = cles.length > 0
+                          const choisis = cles
+                            .map((c) => comptes[c]?.trim())
+                            .filter(Boolean)
                           const raw = probaFor(l.code, detection)
                           const pct =
                             raw === undefined ? null : Math.round(raw * 100)
@@ -341,14 +356,16 @@ export function CodePicker({
                                       <span
                                         className={cn(
                                           'font-sans',
-                                          comptes[l.code]?.trim()
+                                          choisis.length === cles.length
                                             ? 'text-muted-foreground/70'
                                             : 'text-amber-500',
                                         )}
                                       >
                                         ·{' '}
-                                        {comptes[l.code]?.trim()
-                                          ? compteLabel(comptes[l.code])
+                                        {choisis.length === cles.length
+                                          ? choisis
+                                              .map((c) => compteLabel(c))
+                                              .join(', ')
                                           : 'compte à choisir'}
                                       </span>
                                     ) : (
@@ -401,25 +418,65 @@ export function CodePicker({
                               {/* Code coché avec plusieurs comptes → choix du compte (précision du couple).
                             Hors du bouton (un Select interactif ne s'imbrique pas dans un bouton). */}
                               {on && it.comptes.length > 1 && (
-                                <div className="px-2 pb-1">
-                                  <Select
-                                    value={comptes[l.code] ?? ''}
-                                    onValueChange={(v) => setCompte(l.code, v)}
-                                  >
-                                    <SelectTrigger
-                                      size="sm"
-                                      className="w-full text-xs"
+                                <div className="flex flex-col gap-1 px-2 pb-1">
+                                  {cles.map((cle) => (
+                                    <div
+                                      key={cle}
+                                      className="flex items-center gap-1"
                                     >
-                                      <SelectValue placeholder="Choisir un compte" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {it.comptes.map((c) => (
-                                        <SelectItem key={c} value={c}>
-                                          {compteLabel(c)}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
+                                      <Select
+                                        value={comptes[cle] ?? ''}
+                                        onValueChange={(v) => setCompte(cle, v)}
+                                      >
+                                        <SelectTrigger
+                                          size="sm"
+                                          className="min-w-0 flex-1 text-xs"
+                                        >
+                                          <SelectValue placeholder="Choisir un compte" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {it.comptes.map((c) => (
+                                            <SelectItem
+                                              key={c}
+                                              value={c}
+                                              // Un compte déjà pris par une autre
+                                              // imputation de ce code.
+                                              disabled={cles.some(
+                                                (k) =>
+                                                  k !== cle && comptes[k] === c,
+                                              )}
+                                            >
+                                              {compteLabel(c)}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      {cles.length > 1 && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          className="size-8 shrink-0"
+                                          aria-label={`Retirer ce compte de ${l.code}`}
+                                          onClick={() => retirerCle(cle)}
+                                        >
+                                          <X className="size-3.5" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  ))}
+                                  {cles.length < it.comptes.length && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-7 self-start px-1.5 text-xs text-muted-foreground"
+                                      onClick={() => autreCompte(l.code)}
+                                    >
+                                      <Plus className="size-3.5" />
+                                      Autre compte
+                                    </Button>
+                                  )}
                                 </div>
                               )}
                             </div>

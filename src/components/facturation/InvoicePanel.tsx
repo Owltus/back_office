@@ -8,6 +8,7 @@ import {
   Loader2,
   Pin,
   PinOff,
+  Plus,
   RotateCcw,
   Settings2,
   Stamp,
@@ -88,7 +89,18 @@ import {
 } from '#/lib/facturation/atelier.ts'
 import { stampDataOf } from '#/lib/facturation/stampLayout.ts'
 import { montantsEffectifs } from '#/lib/facturation/imputations.ts'
-import { changerCodes, retirerCode } from '#/lib/facturation/refus.ts'
+import {
+  ajouterImputation,
+  changerCodes,
+  retirerCode,
+  retirerLeCode,
+} from '#/lib/facturation/refus.ts'
+import {
+  clesDuCode,
+  codeDe,
+  codesPurs,
+  estCleEnPlus,
+} from '#/lib/facturation/cles.ts'
 import {
   estAddition,
   formatMontant,
@@ -140,6 +152,7 @@ function ImputationList({
   fixees,
   onFixer,
   onPiste,
+  onAutreCompte,
 }: {
   codes: string[]
   /** Rang de couleur de chaque code (couleurs stables, voir imputations.ts). */
@@ -167,6 +180,8 @@ function ImputationList({
   onFixer?: (code: string, fixer: boolean) => void
   /** Retenir une piste (imputation dont un mot-clé est lu sur la facture). */
   onPiste: (code: string) => void
+  /** Ajouter une imputation du même code sur un autre compte. */
+  onAutreCompte: (code: string) => void
 }) {
   if (codes.length === 0) {
     const pistes = detection?.incomplet ? [] : (detection?.pistes ?? [])
@@ -213,15 +228,32 @@ function ImputationList({
         </p>
       )}
       {codes.map((code) => {
-        const raw = probaFor(code, detection)
+        // `code` est la CLÉ de l'imputation (`FMELEC`, `FMELEC#2`…, voir
+        // cles.ts) ; propositions, règles et interdictions vont par code.
+        const pur = codeDe(code)
+        const enPlus = estCleEnPlus(code)
+        const raw = enPlus ? undefined : probaFor(pur, detection)
         const pct = raw === undefined ? null : Math.round(raw * 100)
-        const score = detection?.scores?.find((s) => s.code === code)
+        const score = enPlus
+          ? undefined
+          : detection?.scores?.find((s) => s.code === pur)
         const tone = confidenceTone(
           raw === undefined ? 0 : immature ? Math.min(raw, 0.45) : raw,
         )
-        const comptesList = comptesForCode(code)
+        const comptesList = comptesForCode(pur)
+        const memeCode = clesDuCode(codes, pur)
+        // Comptes déjà pris par une AUTRE imputation du même code.
+        const pris = new Set(
+          memeCode
+            .filter((c) => c !== code)
+            .map((c) => comptes[c])
+            .filter(Boolean),
+        )
+        const autreCompteLibre =
+          comptesList.length > memeCode.length &&
+          memeCode.every((c) => comptes[c])
         const estActive = code === active
-        const fixee = fixees?.has(code) ?? false
+        const fixee = !enPlus && (fixees?.has(pur) ?? false)
         const raison = fixee ? 'Votre règle pour ce fournisseur' : score?.raison
         return (
           <ContextMenu key={code}>
@@ -255,10 +287,10 @@ function ImputationList({
                   <div className="flex items-center gap-3">
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate text-sm text-foreground">
-                        {budgetLabel(code)}
+                        {budgetLabel(pur)}
                       </span>
                       <span className="flex items-center gap-1.5 font-mono text-[11px] whitespace-nowrap text-muted-foreground">
-                        {code}
+                        {pur}
                         {/* Numéro du compte retenu, à côté du code (la liste n'en montre que le nom). */}
                         {(comptes[code] || comptesList.length === 1) && (
                           <span>· {comptes[code] || comptesList[0]}</span>
@@ -306,7 +338,12 @@ function ImputationList({
                       </SelectTrigger>
                       <SelectContent position="popper">
                         {comptesList.map((c) => (
-                          <SelectItem key={c} value={c} className="py-1.5">
+                          <SelectItem
+                            key={c}
+                            value={c}
+                            disabled={pris.has(c)}
+                            className="py-1.5"
+                          >
                             <CompteEnLignes compte={c} />
                           </SelectItem>
                         ))}
@@ -319,10 +356,31 @@ function ImputationList({
                   )}
 
                   <ChampMontant
-                    code={code}
+                    code={
+                      memeCode.length > 1 && comptes[code]
+                        ? `${pur} sur le compte ${comptes[code]}`
+                        : pur
+                    }
                     saisie={montants[code] ?? ''}
                     onChange={(v) => onMontantChange(code, v)}
                   />
+                  {/* Même code, autre compte : une imputation de plus, avec son
+                      propre montant (dernière carte du code seulement). */}
+                  {autreCompteLibre && memeCode.at(-1) === code && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 self-start px-1.5 text-xs text-muted-foreground"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onAutreCompte(pur)
+                      }}
+                    >
+                      <Plus className="size-3.5" />
+                      Autre compte
+                    </Button>
+                  )}
                 </div>
               </ContextMenuTrigger>
             </CarteAvecDescription>
@@ -331,8 +389,14 @@ function ImputationList({
                 <X />
                 Retirer l'imputation
               </ContextMenuItem>
-              {onFixer && (
-                <ContextMenuItem onSelect={() => onFixer(code, !fixee)}>
+              {comptesList.length > memeCode.length && (
+                <ContextMenuItem onSelect={() => onAutreCompte(pur)}>
+                  <Plus />
+                  Même code, autre compte
+                </ContextMenuItem>
+              )}
+              {onFixer && !enPlus && (
+                <ContextMenuItem onSelect={() => onFixer(pur, !fixee)}>
                   {fixee ? <PinOff /> : <Pin />}
                   {fixee
                     ? 'Ne plus fixer pour ce fournisseur'
@@ -344,10 +408,10 @@ function ImputationList({
                   <ContextMenuSeparator />
                   <ContextMenuItem
                     variant="destructive"
-                    disabled={banningCode === code}
-                    onSelect={() => onBan(code)}
+                    disabled={banningCode === pur}
+                    onSelect={() => onBan(pur)}
                   >
-                    {banningCode === code ? (
+                    {banningCode === pur ? (
                       <Loader2 className="animate-spin" />
                     ) : (
                       <Ban />
@@ -624,7 +688,9 @@ export function InvoicePanel({
         // même si l'utilisateur ré-édite ensuite l'imputation (compteurs partagés → symétrie).
         // Le nom d'émetteur n'entre PAS dans les nuages : son signal vit dans le modèle
         // séparé émetteur→codes, ce qui garde les nuages propres.
-        const learnedCodes = [...record.codes]
+        // Codes PURS : deux imputations d'un même code (autres comptes) ne sont
+        // qu'un code appris. Comptes et montants restent rangés par imputation.
+        const learnedCodes = codesPurs(record.codes)
         const learnSupplier = canLearn(record.supplierName, record.siren)
         const name = learnSupplier
           ? cleEmetteur(record.supplierName, record.siren, issuers)
@@ -644,7 +710,7 @@ export function InvoicePanel({
         const { deltas, lignes } = sansMot ? sansMots(brut) : brut
         const learnedRefus = [...(record.refuses ?? [])]
         const { parCode: montantsAppris } = montantsDes(
-          learnedCodes,
+          record.codes,
           montantsEffectifs(record),
         )
         const doc: DocumentAppris = {
@@ -864,7 +930,7 @@ export function InvoicePanel({
         code,
       )
       // L'interdiction retire le code : un refus s'il était proposé (étape 5).
-      onPatch({ ...retirerCode(record, code), userEdited: true })
+      onPatch({ ...retirerLeCode(record, code), userEdited: true })
     } catch {
       setBanWarning(true)
     } finally {
@@ -976,6 +1042,15 @@ export function InvoicePanel({
               banningCode={banningCode}
               fixees={fixees}
               onFixer={canBan ? handleFixer : undefined}
+              onAutreCompte={(code) => {
+                const { codes } = ajouterImputation(record, code)
+                onPatch({
+                  ...changerCodes(record, codes),
+                  comptes: fillComptes(codes, record.comptes),
+                  userEdited: true,
+                  imputationActive: codes.at(-1),
+                })
+              }}
               onPiste={(code) => {
                 const codes = [...record.codes, code]
                 onPatch({

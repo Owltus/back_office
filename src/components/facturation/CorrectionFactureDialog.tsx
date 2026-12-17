@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { clesDuJournal } from '#/lib/facturation/cles.ts'
 import { Loader2 } from 'lucide-react'
 
 import { Button } from '#/components/ui/button.tsx'
@@ -111,7 +112,8 @@ export function CorrectionFactureDialog({
   useEffect(() => {
     if (!entree) return
     setNom(displayOf(entree.issuerKey))
-    setCodes([...entree.codes])
+    // Une imputation par clé : un même code peut revenir sur un autre compte.
+    setCodes(clesDuJournal(entree))
     setComptes({ ...(entree.comptes ?? {}) })
     setErreur(null)
     setEnCours(false)
@@ -140,7 +142,7 @@ export function CorrectionFactureDialog({
   const emetteurChange = cle !== (entree.issuerKey ?? '')
   const codesChanges = !memesCodes(
     codes,
-    entree.codes,
+    clesDuJournal(entree),
     comptes,
     entree.comptes ?? {},
   )

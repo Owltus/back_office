@@ -16,6 +16,7 @@
  *   aussi (`lignesLues`, sans clic).
  */
 
+import { codeDe } from '#/lib/facturation/cles.ts'
 import type { LigneApprise } from '#/lib/facturation/cloudService.ts'
 import {
   montantPreRempli,
@@ -160,7 +161,7 @@ function lignesLues(
   dejaMots: number,
 ): LigneApprise[] {
   if (r.codes.length !== 1) return []
-  const code = r.codes[0]
+  const code = codeDe(r.codes[0])
   const out: LigneApprise[] = []
   let mots = dejaMots
   r.previews.forEach((p, page) =>
@@ -199,7 +200,8 @@ export function lignesApprises(
     // Facture à une imputation, total pré-rempli (D2) : pas une ligne cliquée.
     if (pre !== null) {
       out.push({
-        code,
+        // La ligne apprend le CODE, jamais la clé d'une imputation en plus.
+        code: codeDe(code),
         montant: lireMontant(pre),
         mots: {},
         claire: false,
@@ -221,7 +223,8 @@ export function lignesApprises(
       termes.splice(i, 1)
       const d = designationDe(r, cle)
       out.push({
-        code,
+        // La ligne apprend le CODE, jamais la clé d'une imputation en plus.
+        code: codeDe(code),
         montant: z.valeur,
         mots: d?.mots ?? {},
         claire: d?.claire ?? false,
@@ -230,7 +233,8 @@ export function lignesApprises(
     }
     for (const t of termes)
       out.push({
-        code,
+        // La ligne apprend le CODE, jamais la clé d'une imputation en plus.
+        code: codeDe(code),
         montant: t,
         mots: {},
         claire: false,

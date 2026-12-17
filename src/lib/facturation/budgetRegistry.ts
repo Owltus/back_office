@@ -1,3 +1,4 @@
+import { codeDe } from '#/lib/facturation/cles.ts'
 import type { BudgetLine, CompteLine } from '#/lib/facturation/types.ts'
 
 /*
@@ -66,20 +67,24 @@ export const compteLabel = (compte: string): string =>
 export const allBudgetLines = (): BudgetLine[] => LINES
 
 /** Libellé d'un code (identique sur tous ses comptes), ou le code brut si inconnu (repli). */
-export const budgetLabel = (code: string): string => LABEL.get(code) ?? code
+export const budgetLabel = (code: string): string =>
+  LABEL.get(codeDe(code)) ?? codeDe(code)
 
 /** Section comptable d'un code, ou '' si inconnue. */
-export const budgetCategory = (code: string): string => CATEGORY.get(code) ?? ''
+export const budgetCategory = (code: string): string =>
+  CATEGORY.get(codeDe(code)) ?? ''
 
 /** Domaine (1er tag) d'un code, ou '' si inconnu. */
-export const budgetTag = (code: string): string => TAG.get(code) ?? ''
+export const budgetTag = (code: string): string => TAG.get(codeDe(code)) ?? ''
 
 /** Comptes rattachés à un code (ordre du plan). Vide si code inconnu ou legacy sans compte. */
-export const comptesForCode = (code: string): string[] => COMPTES.get(code) ?? []
+export const comptesForCode = (code: string): string[] =>
+  COMPTES.get(codeDe(code)) ?? []
 
 /** Description « en clair » (exemples/fournisseurs) d'un couple. Sans `compte`, renvoie la
  *  1re description trouvée pour le code (repli des appels legacy « par code seul »). */
-export const budgetHint = (code: string, compte = ''): string => {
+export const budgetHint = (cle: string, compte = ''): string => {
+  const code = codeDe(cle)
   if (compte) return HINT.get(imputationKey(code, compte)) ?? ''
   for (const c of comptesForCode(code)) {
     const h = HINT.get(imputationKey(code, c))
@@ -100,7 +105,7 @@ export function missingComptes(
   return codes.filter((code) => {
     const chosen = (comptes[code] ?? '').trim()
     if (chosen) return false
-    return comptesFor(code).length > 1
+    return comptesFor(codeDe(code)).length > 1
   })
 }
 
@@ -120,8 +125,15 @@ export function fillComptes(
       next[code] = prev[code]
       continue
     }
-    const list = comptesForCode(code)
-    const pref = preferred?.(code) ?? ''
+    // Une imputation en plus d'un code (`code#n`) ne reprend jamais un compte
+    // déjà pris par une autre imputation du même code.
+    const pris = new Set(
+      Object.entries(next)
+        .filter(([k, v]) => v && codeDe(k) === codeDe(code))
+        .map(([, v]) => v),
+    )
+    const list = comptesForCode(code).filter((c) => !pris.has(c))
+    const pref = preferred?.(codeDe(code)) ?? ''
     if (pref && list.includes(pref)) next[code] = pref
     else next[code] = list.length === 1 ? list[0] : ''
   }

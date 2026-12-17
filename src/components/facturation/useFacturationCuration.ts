@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 
+import { codesPurs } from '#/lib/facturation/cles.ts'
 import {
   addIssuerDeny,
   addRegleEmetteur,
@@ -258,7 +259,8 @@ export function useFacturationCuration() {
             ? {
                 ...e,
                 issuerKey: correction.issuer || null,
-                codes: [...correction.codes],
+                // Le journal garde les codes purs (voir cles.ts).
+                codes: codesPurs(correction.codes),
                 comptes: { ...correction.comptes },
                 ...(vider ? { deltas: {} } : {}),
               }

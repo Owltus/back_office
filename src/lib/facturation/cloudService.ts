@@ -1,5 +1,6 @@
 import { supabase } from '#/lib/supabase.ts'
 import { log } from '#/lib/log.ts'
+import { codesPurs } from '#/lib/facturation/cles.ts'
 import { STORAGE_TOP_K, type WordPool } from '#/lib/facturation/wordpool.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
 import type { IssuerDenylist } from '#/lib/facturation/issuerDenylist.ts'
@@ -570,7 +571,9 @@ export async function learnInvoiceDocumentV2(entry: {
     p_hash: entry.hash,
     p_issuer: entry.issuer,
     p_display: entry.display,
-    p_codes: entry.codes,
+    // Le journal garde les codes PURS : une imputation en plus d'un code
+    // (`code#n`, voir cles.ts) n'existe que dans les clés des comptes et montants.
+    p_codes: codesPurs(entry.codes),
     p_deltas: entry.deltas,
     p_comptes: entry.comptes,
     p_method: entry.method,
@@ -845,7 +848,7 @@ export async function corrigerLearnedDoc(entry: {
     p_hash: entry.hash,
     p_issuer: entry.issuer,
     p_display: entry.display,
-    p_codes: entry.codes,
+    p_codes: codesPurs(entry.codes),
     p_comptes: entry.comptes,
   })
   if (error) throw error
