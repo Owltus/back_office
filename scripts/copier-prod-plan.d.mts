@@ -24,3 +24,4 @@ export declare function migrationsNonLivrees(
   fichiersLocaux: ReadonlyArray<string>,
   versionProd: string | null,
 ): Array<string>
+export declare function lignesQuiBloquentCopie(porcelain: string): Array<string>

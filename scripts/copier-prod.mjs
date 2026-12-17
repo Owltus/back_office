@@ -27,6 +27,7 @@ import {
   COMPTES,
   REF_PROD,
   argumentsDump,
+  lignesQuiBloquentCopie,
   arretAvantCopie,
   derniereMigration,
   insertionComptes,
@@ -199,7 +200,9 @@ try {
       { accepterEchec: true },
     ).ok,
     mailpitBranche: mailpitBranche(),
-    arbrePropre: lancer(['git', 'status', '--porcelain']).sortie === '',
+    arbrePropre:
+      lignesQuiBloquentCopie(lancer(['git', 'status', '--porcelain']).sortie)
+        .length === 0,
   })
   if (arret) throw new Error(arret)
 

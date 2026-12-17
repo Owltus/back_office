@@ -15,6 +15,7 @@ import {
   lectureComptes,
   migrationsNonLivrees,
   viderNosTables,
+  lignesQuiBloquentCopie,
 } from './copier-prod-plan.mjs'
 
 // Oracle : le plan (étape 14, D21-D23) — sessions et jetons jamais copiés,
@@ -152,6 +153,33 @@ describe('arretAvantCopie', () => {
       ).toBe(a && b && c)
     },
   )
+})
+
+describe('lignesQuiBloquentCopie', () => {
+  it('seul ce qui est sous supabase/ bloque la copie', () => {
+    expect(
+      lignesQuiBloquentCopie(
+        [
+          ' D design/dashboard-mockup.png',
+          ' M src/lib/x.ts',
+          '?? notes.txt',
+          ' M supabase/migrations/20261217130000_a.sql',
+          '?? supabase/migrations/20261218100000_b.sql',
+          'R  supabase/seed.sql -> doc/seed.sql',
+          '?? "supabase/fonction avec espace.sql"',
+          '',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      ' M supabase/migrations/20261217130000_a.sql',
+      '?? supabase/migrations/20261218100000_b.sql',
+      'R  supabase/seed.sql -> doc/seed.sql',
+      '?? "supabase/fonction avec espace.sql"',
+    ])
+    expect(
+      lignesQuiBloquentCopie(' D design/dashboard-mockup.png\r\n'),
+    ).toEqual([])
+  })
 })
 
 describe('valeurs figées', () => {

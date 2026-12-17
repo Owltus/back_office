@@ -100,8 +100,31 @@ export function arretAvantCopie(e) {
   if (!e.mailpitBranche)
     return 'Les fonctions locales n’envoient pas encore vers Mailpit (étape 8) : les vrais destinataires recevraient des e-mails. Copie refusée.'
   if (!e.arbrePropre)
-    return 'Des modifications ne sont pas commitées : la copie rejoue les migrations du dépôt, commitez d’abord.'
+    return 'Des modifications ne sont pas commitées sous supabase/ : la copie rejoue les migrations du dépôt, commitez d’abord.'
   return null
+}
+
+/**
+ * Lignes de `git status --porcelain` qui empêchent la copie. Assoupli le
+ * 2026-12-17 (une image supprimée sous `design/` bloquait la copie : la base
+ * locale restait l'ancienne, sans que l'utilisateur le voie) : la copie ne
+ * rejoue que ce qui est sous `supabase/` (migrations, seed) ; un changement
+ * ailleurs (code, notes, images) ne la touche pas.
+ *
+ * @param {string} porcelain
+ * @returns {Array<string>}
+ */
+export function lignesQuiBloquentCopie(porcelain) {
+  return porcelain
+    .split(/\r?\n/)
+    .filter((l) => l.trim())
+    .filter((l) =>
+      l
+        .slice(3)
+        .split(' -> ')
+        .map((c) => c.trim().replace(/^"|"$/g, '').replace(/\\/g, '/'))
+        .some((c) => c.startsWith('supabase/')),
+    )
 }
 
 /** Arguments du dump des données de la prod. */

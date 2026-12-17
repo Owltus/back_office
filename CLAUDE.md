@@ -30,7 +30,9 @@ la prod se met à jour en UNE commande.
 `start.bat` = LE script de démarrage (2026-10-14, demande utilisateur : un
 seul script) : Docker Desktop → base locale (réessais, fonctions relancées
 après une coupure) → copie de la prod (O/N, OUI par défaut au bout de
-10 s ; `copier-prod.mjs --confirme` ; un échec n'empêche pas de démarrer) →
+10 s ; `copier-prod.mjs --confirme` ; un échec n'empêche pas de démarrer ;
+seul un changement non commité sous `supabase/` l'empêche, depuis le
+2026-12-17 : une image supprimée sous `design/` la bloquait sans bruit) →
 `pnpm dev`. `copier-prod.bat` est supprimé ; `livrer.bat` reste À PART
 (sens inverse, geste volontaire). ⚠ Le hook refuse que l'assistant lance
 `start.bat` (il lit la prod, et son « oui » part tout seul) : l'assistant
