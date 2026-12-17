@@ -32,6 +32,21 @@ export interface Notice {
 
 /** Messages à afficher pour une facture, le plus important d'abord. En pratique un seul. */
 export function invoiceNotices(record: InvoiceRecord): Notice[] {
+  const notices = noticesDeLaFacture(record)
+  // PDF déposé déjà tamponné : dit en tête, tant que la facture est à traiter.
+  return record.tamponRetire && record.status === 'ready' && !record.learned
+    ? [
+        {
+          id: 'tampon-retire',
+          tone: 'info',
+          text: 'Ancien tampon et surlignages retirés : c’est la facture d’origine.',
+        },
+        ...notices,
+      ]
+    : notices
+}
+
+function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
   if (record.status === 'processing')
     return [
       {
@@ -98,12 +113,12 @@ export function invoiceNotices(record: InvoiceRecord): Notice[] {
       },
     ]
 
-  if (record.duplicate)
+  if (record.duplicate && !record.correction)
     return [
       {
         id: 'duplicate',
         tone: 'warn',
-        text: 'Cette facture a déjà été tamponnée. La tamponner à nouveau ne la réapprendra pas.',
+        text: 'Cette facture a déjà été tamponnée. Pour refaire ses imputations, choisissez « Corriger cette facture ».',
       },
     ]
 
@@ -157,10 +172,16 @@ export function invoiceNotices(record: InvoiceRecord): Notice[] {
   // Facture prête : on dit ce que le tampon va retenir.
   return [
     ...rangement,
-    {
-      id: 'will-learn',
-      tone: 'ok',
-      text: `L'imputation sera mémorisée pour ${record.supplierName.trim()}.`,
-    },
+    record.correction
+      ? {
+          id: 'will-learn',
+          tone: 'ok',
+          text: 'Correction : au tampon, cette facture remplacera ce qu’elle avait appris.',
+        }
+      : {
+          id: 'will-learn',
+          tone: 'ok',
+          text: `L'imputation sera mémorisée pour ${record.supplierName.trim()}.`,
+        },
   ]
 }

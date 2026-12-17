@@ -1,6 +1,7 @@
 import { supabase } from '#/lib/supabase.ts'
 import { FACTURES_MEMOIRE, memoireLignes } from '#/lib/facturation/rangement.ts'
 import { log } from '#/lib/log.ts'
+import type { EntreeApprise } from '#/lib/facturation/correction.ts'
 import { codesPurs } from '#/lib/facturation/cles.ts'
 import { STORAGE_TOP_K, type WordPool } from '#/lib/facturation/wordpool.ts'
 import type { IssuerCodes } from '#/lib/facturation/issuerCodes.ts'
@@ -584,6 +585,59 @@ export async function learnInvoiceDocumentV2(entry: {
   })
   if (error) throw error
   return data === true
+}
+
+/** Comme `learnInvoiceDocumentV2`, mais l'ancien apprentissage du même document
+ *  est d'abord oublié, dans la même transaction (`facturation_reapprendre_document`) :
+ *  le tampon d'une facture CORRIGÉE remplace ce qu'elle avait appris. */
+export async function reapprendreDocument(
+  entry: Parameters<typeof learnInvoiceDocumentV2>[0],
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc(
+    'facturation_reapprendre_document',
+    {
+      p_hash: entry.hash,
+      p_issuer: entry.issuer,
+      p_display: entry.display,
+      p_codes: codesPurs(entry.codes),
+      p_deltas: entry.deltas,
+      p_comptes: entry.comptes,
+      p_method: entry.method,
+      p_lignes: entry.lignes,
+      p_refus: entry.refus,
+      p_montants: entry.montants,
+    },
+  )
+  if (error) throw error
+  return data === true
+}
+
+/** Ce que le journal a gardé d'UNE facture (pour la rouvrir et la corriger), ou
+ *  `null` si elle n'y est plus. Propage l'erreur. */
+export async function fetchEntreeApprise(
+  hash: string,
+): Promise<EntreeApprise | null> {
+  const { data, error } = await supabase
+    .from(JOURNAL_TABLE)
+    .select('codes, comptes, montants, lignes')
+    .eq('hash', hash)
+    .limit(1)
+  if (error) throw error
+  const r = (data ?? [])[0] as
+    | {
+        codes: string[] | null
+        comptes: Record<string, string> | null
+        montants: Record<string, number> | null
+        lignes: unknown[] | null
+      }
+    | undefined
+  if (!r) return null
+  return {
+    codes: r.codes ?? [],
+    comptes: r.comptes ?? {},
+    montants: r.montants ?? {},
+    lignes: Array.isArray(r.lignes) ? r.lignes : null,
+  }
 }
 
 /** Taille d'un lot d'émetteurs dans un filtre `in` (longueur d'URL). */

@@ -215,6 +215,12 @@ export interface InvoiceRecord {
   montants?: Record<string, string>
   /** Montants cliqués sur l'aperçu : zone (« page:rang ») → code auquel elle est ajoutée. */
   choixMontants?: Record<string, string>
+  /** Facture déjà apprise rouverte pour être corrigée : son tampon REMPLACERA
+   *  l'ancien apprentissage (`correction.ts`). */
+  correction?: boolean
+  /** PDF déposé déjà tamponné par l'app : son tampon et ses surlignages ont été
+   *  retirés au dépôt (`sansTampon.ts`), c'est la facture d'origine. */
+  tamponRetire?: boolean
   /** Fournisseur reconnu à son empreinte, faute de nom ou de SIREN lu
    *  (`empreinte.ts`). */
   emetteurEmpreinte?: string

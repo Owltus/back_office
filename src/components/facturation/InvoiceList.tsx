@@ -88,7 +88,9 @@ export function InvoiceList({
               <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-muted">
                 <Thumb record={r} />
                 {r.stamped && <ValidatedStamp />}
-                {r.duplicate && !r.stamped && <DuplicateStamp />}
+                {r.duplicate && !r.stamped && !r.correction && (
+                  <DuplicateStamp />
+                )}
               </div>
               <span className="truncate text-xs font-medium text-foreground">
                 {r.fileName}

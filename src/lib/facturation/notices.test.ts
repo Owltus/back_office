@@ -216,9 +216,42 @@ describe('invoiceNotices — chaque branche', () => {
       {
         id: 'duplicate',
         tone: 'warn',
-        text: 'Cette facture a déjà été tamponnée. La tamponner à nouveau ne la réapprendra pas.',
+        text: 'Cette facture a déjà été tamponnée. Pour refaire ses imputations, choisissez « Corriger cette facture ».',
       },
     ])
+  })
+  it('facture rouverte pour correction → dit que le tampon remplacera l’apprentissage', () => {
+    const notices = invoiceNotices(
+      baseRecord({
+        codes: ['MONO01'],
+        comptes: {},
+        duplicate: true,
+        correction: true,
+      }),
+    )
+    expect(notices.map((n) => n.id)).not.toContain('duplicate')
+    expect(notices.at(-1)).toEqual({
+      id: 'will-learn',
+      tone: 'ok',
+      text: 'Correction : au tampon, cette facture remplacera ce qu’elle avait appris.',
+    })
+  })
+
+  it('PDF déposé déjà tamponné → le dit en tête, puis le doublon', () => {
+    const notices = invoiceNotices(
+      baseRecord({
+        codes: ['MONO01'],
+        comptes: {},
+        duplicate: true,
+        tamponRetire: true,
+      }),
+    )
+    expect(notices.map((n) => n.id)).toEqual(['tampon-retire', 'duplicate'])
+    expect(
+      invoiceNotices(baseRecord({ tamponRetire: true, learned: true })).map(
+        (n) => n.id,
+      ),
+    ).toEqual(['learned'])
   })
 
   it('imputation improbable pour cet émetteur (guidage famille) → avertissement doux', () => {

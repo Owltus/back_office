@@ -7,6 +7,7 @@ import {
   Download,
   ListPlus,
   Loader2,
+  PencilLine,
   Pin,
   PinOff,
   Plus,
@@ -50,6 +51,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '#/components/ui/context-menu.tsx'
+import { preparerCorrection } from '#/lib/facturation/correction.ts'
 import { nomEtPrecision } from '#/lib/facturation/imputationFormat.ts'
 import {
   estFournisseurLivre,
@@ -59,8 +61,10 @@ import {
 import { canLearn } from '#/lib/facturation/detect.ts'
 import {
   fetchReglesEmetteur,
+  fetchEntreeApprise,
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
+  reapprendreDocument,
   marquerSansMots,
   nommerLearnedDoc,
   retenirEmplacementTampon,
@@ -593,6 +597,8 @@ export function InvoicePanel({
   const [stampError, setStampError] = useState<string | null>(null)
   const [learnWarning, setLearnWarning] = useState(false)
   const [undoing, setUndoing] = useState(false)
+  const [ouvrantCorrection, setOuvrantCorrection] = useState(false)
+  const [correctionWarning, setCorrectionWarning] = useState(false)
   const [banningCode, setBanningCode] = useState<string | null>(null)
   const [banWarning, setBanWarning] = useState(false)
   const queryClient = useQueryClient()
@@ -686,7 +692,8 @@ export function InvoicePanel({
         !record.learned &&
         record.codes.length > 0 &&
         record.hash &&
-        !journalHasHash(record.hash)
+        // Une facture CORRIGÉE est au journal : son tampon la réapprend.
+        (record.correction || !journalHasHash(record.hash))
       ) {
         // INSTANTANÉ figé ICI : le désapprentissage retirera EXACTEMENT ces codes/émetteur,
         // même si l'utilisateur ré-édite ensuite l'imputation (compteurs partagés → symétrie).
@@ -730,7 +737,10 @@ export function InvoicePanel({
           // nuages/émetteur + lignes, refus, montants, gardés par le hash. Un rejeu ou
           // deux onglets ne comptent qu'une fois. Renvoie false si le hash était déjà
           // présent (doublon) → aucun incrément.
-          const learned = await learnInvoiceDocumentV2({
+          const apprendre = record.correction
+            ? reapprendreDocument
+            : learnInvoiceDocumentV2
+          const learned = await apprendre({
             hash: record.hash,
             issuer: name,
             display,
@@ -742,7 +752,24 @@ export function InvoicePanel({
             refus: learnedRefus,
             montants: montantsAppris,
           })
-          if (learned) {
+          if (learned && record.correction) {
+            // L'ancien apprentissage a été retiré par la base : les caches sont
+            // relus (un patch n'ajouterait que le nouveau).
+            relireApprentissage(queryClient)
+            onPatch({
+              learned: true,
+              duplicate: false,
+              correction: false,
+              learnedCodes,
+              learnedIssuer: name || null,
+              learnedRefus,
+              learnedDoc: undefined,
+            })
+            if (record.fileName)
+              nommerLearnedDoc(record.hash, record.fileName).catch(
+                (err: unknown) => log.warn('facturation', err),
+              )
+          } else if (learned) {
             const learnedIssuer = name || null
             // Patchs optimistes des caches (règle de la base), sans relecture —
             // appliqués UNIQUEMENT si l'apprentissage a réellement eu lieu.
@@ -856,6 +883,28 @@ export function InvoicePanel({
         })
       })
       .catch((err: unknown) => log.warn('facturation', err))
+  }
+
+  // Corriger un doublon : la facture se rouvre dans l'état où elle avait été
+  // apprise (`correction.ts`) ; son tampon remplacera cet apprentissage. Plus au
+  // journal (oubliée ailleurs) : c'est une facture nouvelle.
+  async function handleCorriger() {
+    if (!record.hash) return
+    setOuvrantCorrection(true)
+    setCorrectionWarning(false)
+    try {
+      const entree = await fetchEntreeApprise(record.hash)
+      onPatch(
+        entree
+          ? preparerCorrection(record, entree)
+          : { duplicate: false, correction: false },
+      )
+    } catch (err) {
+      log.warn('facturation', err)
+      setCorrectionWarning(true)
+    } finally {
+      setOuvrantCorrection(false)
+    }
   }
 
   // Annuler l'apprentissage d'une facture apprise DANS LA SÉANCE (juste tamponnée) :
@@ -1115,6 +1164,30 @@ export function InvoicePanel({
           <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             <AlertTriangle className="size-3.5 shrink-0" />
             Interdiction non enregistrée (droits ou base indisponibles).
+          </div>
+        )}
+
+        {/* Doublon → la rouvrir dans l'état de son apprentissage pour la corriger. */}
+        {record.duplicate && !record.correction && !record.learned && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleCorriger()}
+            disabled={ouvrantCorrection}
+            className="w-full"
+          >
+            {ouvrantCorrection ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <PencilLine className="size-4" />
+            )}
+            Corriger cette facture
+          </Button>
+        )}
+        {correctionWarning && (
+          <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <AlertTriangle className="size-3.5 shrink-0" />
+            Impossible de rouvrir cette facture (base indisponible). Réessayez.
           </div>
         )}
 

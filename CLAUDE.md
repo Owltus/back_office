@@ -3731,6 +3731,27 @@ les mots disent ce qui est vrai. »
   fausse ; Fruidis 22 à 28 mots, 1 au plus chez un autre. pgTAP
   `06_facturation_empreinte`.
 
+- **CORRIGER UNE FACTURE DÉJÀ APPRISE (2026-12-17, demande utilisateur : une
+  responsable a trouvé des erreurs, désapprendre puis refaire « tournait en
+  rond »)**. (1) Un PDF déjà tamponné par l'app redevient la facture d'origine
+  AU DÉPÔT (`sansTampon.ts`, pdf-lib) : `buildStampedPdf` laisse le contenu d'une
+  page intact et l'entoure de `[q, …origine…, Q, …ajouts…]` (surlignages, puis le
+  tampon dans le calque « Tampon ») ; on garde l'origine, on retire le calque.
+  Seulement si le document a un calque « Tampon » et si la page a cette forme ;
+  « X-tampon.pdf » redevient « X.pdf », message « Ancien tampon et surlignages
+  retirés ». Mesuré sur les 24 factures tamponnées de la décade du 20/12 : 24
+  retrouvent EXACTEMENT l'empreinte de leur entrée au journal (même texte), aucune
+  des 17 originales n'est touchée. ⚠ Une facture SCANNÉE (empreinte des octets)
+  ne se retrouve pas ainsi : toutes celles de la prod sont natives. (2) Doublon →
+  bouton « Corriger cette facture » : rouverte dans l'état appris
+  (`correction.ts` : imputations et comptes du journal, lignes cliquées
+  resurlignées par leurs mots comme le rangement, sinon montants appris ;
+  `userEdited`), et son tampon REMPLACE l'apprentissage en UNE transaction
+  (`public.facturation_reapprendre_document`, migration `20261217120000` =
+  oubli exact puis `learn_document_v2`, gestion seule ; pgTAP
+  `06_facturation_reapprendre` : une erreur laisse l'ancien intact, le résultat
+  égale l'apprentissage direct de la bonne imputation). Caches relus après.
+
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
 Six relectures en parallèle (auth, RepJour, PDJ/Parking/Literie,

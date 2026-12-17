@@ -282,16 +282,33 @@ async function processInvoice(
   chargerSavoirGlobal: () => Promise<SavoirGlobal>,
 ) {
   try {
+    // Un PDF déjà tamponné par l'app redevient la facture d'origine : tampon et
+    // surlignages retirés (`sansTampon.ts`), donc la même empreinte, reconnue
+    // comme doublon et corrigeable. pdf-lib chargé seulement maintenant.
+    let file = record.file
+    const { nomSansTampon, retirerTampon } =
+      await import('#/lib/facturation/sansTampon.ts')
+    const net = await retirerTampon(await file.arrayBuffer())
+    if (net) {
+      file = new File([new Uint8Array(net)], nomSansTampon(file.name), {
+        type: 'application/pdf',
+      })
+      patchInvoice(record.id, {
+        file,
+        fileName: file.name,
+        tamponRetire: true,
+      })
+    }
     // pdf.js (+ Tesseract au besoin) chargés seulement maintenant.
     const { extractPdf } = await import('#/lib/facturation/extract.ts')
-    const res = await extractPdf(record.file)
+    const res = await extractPdf(file)
     // Modèle lu APRÈS la lecture du PDF (plan facturation-seance-tampon,
     // étape 1) : une facture restée en file pendant qu'on en tamponnait
     // d'autres profite de ce qui vient d'être appris.
     let modele = lireModele()
     // Empreinte du document (natif → texte, OCR → octets) : identifie le PDF pour la détection
     // de doublon (déjà appris ?) et le journal d'apprentissage.
-    const hash = await hashDocument(res.method, res.text, record.file)
+    const hash = await hashDocument(res.method, res.text, file)
     // Doublon : ce document est-il déjà au journal ? Une lecture ciblée sur
     // cette empreinte (jamais le journal complet). Une erreur de lecture rend
     // le fichier en erreur : un doublon non vérifié ne passe pas pour nouveau.
