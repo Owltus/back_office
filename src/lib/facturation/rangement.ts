@@ -168,6 +168,9 @@ export function rangerLignes(
   proposes: readonly string[],
   memoire: readonly LigneMemoire[],
   permis: (code: string) => boolean = () => true,
+  /** Ranger même si la facture finit à une seule imputation (la rouvrir dans
+   *  l'état appris : ses lignes cliquées resurlignées). */
+  uneSuffit = false,
 ): Rangement | null {
   if (!memoire.length) return null
   const produits = zonesProduits(r)
@@ -192,7 +195,7 @@ export function rangerLignes(
   if (ranges.length < produits.length)
     for (const c of proposes.map(codeDe))
       if (!codes.includes(c) && permis(c)) codes.push(c)
-  if (codes.length < 2) return null
+  if (codes.length < (uneSuffit ? 1 : 2)) return null
   let etat = { montants: {} as Record<string, string>, choix: {} }
   for (const x of ranges) etat = basculerZone(etat, x.cle, x.valeur, x.code)
   return {

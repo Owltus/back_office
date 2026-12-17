@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { preparerCorrection } from '#/lib/facturation/correction.ts'
+import { etatAppris, preparerCorrection } from '#/lib/facturation/correction.ts'
 import { lireMontant } from '#/lib/facturation/montant.ts'
 import type { PagePreview } from '#/lib/facturation/types.ts'
 import { countTokens } from '#/lib/facturation/wordpool.ts'
@@ -87,6 +87,25 @@ describe('corriger une facture déjà apprise', () => {
     expect(p.comptes).toEqual({ DIVERS: '6000' })
     expect(lireMontant(p.montants?.DIVERS)).toBe(50.5)
     expect(p.choixMontants).toEqual({})
+  })
+
+  it('doublon au dépôt : l’état appris sans correction, lignes cliquées surlignées même à une imputation', () => {
+    const p = etatAppris(
+      { previews, comptes: {} },
+      {
+        codes: ['FOOD'],
+        comptes: { FOOD: '6072' },
+        montants: { FOOD: 38.1 },
+        lignes: [
+          ligne('Pomme golden categorie un', 'FOOD', 30),
+          ligne('Tomate cerise barquette', 'FOOD', 8.1),
+        ],
+      },
+    )
+    expect(p.correction).toBeUndefined()
+    expect(p.codes).toEqual(['FOOD'])
+    expect(lireMontant(p.montants?.FOOD)).toBeCloseTo(38.1)
+    expect(Object.values(p.choixMontants ?? {})).toEqual(['FOOD', 'FOOD'])
   })
 
   it('une imputation en plus d’un même code (autre compte) est gardée', () => {

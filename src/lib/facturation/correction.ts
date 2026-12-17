@@ -29,8 +29,20 @@ export function preparerCorrection(
   r: Pick<InvoiceRecord, 'previews' | 'comptes'>,
   e: EntreeApprise,
 ): Partial<InvoiceRecord> {
+  return { ...etatAppris(r, e), correction: true }
+}
+
+/** La facture telle qu'elle a été apprise (imputations, comptes, montants,
+ *  lignes cliquées resurlignées), SANS l'ouvrir à la correction : c'est ainsi
+ *  qu'un doublon s'affiche au dépôt (2026-12-17, demande utilisateur : « c'est
+ *  un doublon, tu as toutes les informations pour le faire de la même
+ *  manière »), tampon rempli. */
+export function etatAppris(
+  r: Pick<InvoiceRecord, 'previews' | 'comptes'>,
+  e: EntreeApprise,
+): Partial<InvoiceRecord> {
   const cles = clesDuJournal(e)
-  const rangement = rangerLignes(r, cles, memoireLignes([e]))
+  const rangement = rangerLignes(r, cles, memoireLignes([e]), () => true, true)
   const codes = [...(rangement?.codes ?? [])]
   for (const c of cles) if (!codes.includes(c)) codes.push(c)
   // Montants : les lignes surlignées d'abord ; une imputation qui n'en a pas
@@ -45,7 +57,6 @@ export function preparerCorrection(
     if (compte) comptes[c] = compte
   }
   return {
-    correction: true,
     // Rouverte à la main : la séance ne la recalcule plus.
     userEdited: true,
     codes,
@@ -53,5 +64,6 @@ export function preparerCorrection(
     montants,
     choixMontants: rangement?.choixMontants ?? {},
     rangees: {},
+    aTrancher: {},
   }
 }

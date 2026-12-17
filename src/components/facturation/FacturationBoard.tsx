@@ -36,6 +36,7 @@ import { GalaxyCard } from '#/components/facturation/GalaxyCard.tsx'
 import {
   fetchEmplacements,
   fetchEmpreinteEmetteur,
+  fetchEntreeApprise,
   fetchHashesConnus,
   fetchVersionParPdf,
   fetchVersions,
@@ -116,6 +117,7 @@ import {
   imputationActive,
 } from '#/lib/facturation/zonesMontants.ts'
 import { permisRangement, rangerLignes } from '#/lib/facturation/rangement.ts'
+import { etatAppris } from '#/lib/facturation/correction.ts'
 import { choixAffiches, zonePreRemplie } from '#/lib/facturation/imputations.ts'
 import {
   addInvoices,
@@ -400,6 +402,25 @@ async function processInvoice(
       { ...modele, savoirs, savoirGlobal },
     )
     const codes = rangement?.codes ?? d.codes
+    const comptes = fillComptes(codes, {}, (code) =>
+      preferredCompte(
+        issuerMemory,
+        cleEmetteur(known?.display ?? '', siren, issuers),
+        code,
+      ),
+    )
+    // Doublon : affiché tel qu'il a été appris (imputations, montants, lignes
+    // surlignées, tampon rempli), pas tel que la détection le proposerait.
+    const appris = connus.has(hash)
+      ? await fetchEntreeApprise(hash)
+          .then((e) =>
+            e ? etatAppris({ previews: res.previews, comptes }, e) : null,
+          )
+          .catch((err: unknown) => {
+            log.warn('facturation', err)
+            return null
+          })
+      : null
     patchInvoice(record.id, {
       status: 'ready',
       method: res.method,
@@ -417,13 +438,8 @@ async function processInvoice(
       }),
       // Compte : compte HABITUEL de l'émetteur (mémoire) s'il existe pour ce code, sinon compte
       // unique du code, sinon à choisir (couple code+compte).
-      comptes: fillComptes(codes, {}, (code) =>
-        preferredCompte(
-          issuerMemory,
-          cleEmetteur(known?.display ?? '', siren, issuers),
-          code,
-        ),
-      ),
+      comptes,
+      ...appris,
       hash,
       siren,
       emetteurEmpreinte,

@@ -3767,7 +3767,10 @@ les mots disent ce qui est vrai. »
   `copie`. Jamais effacées, même si l'apprentissage est oublié. Au dépôt,
   l'empreinte des octets retrouve la facture ET sa version (scans compris) ;
   message « Tamponnée 3 fois… Ce PDF est sa version 2 : la version 3 fait
-  foi. » (`versions.ts`) ; Historique : « N passages au tampon ». Bouton
+  foi. » (`versions.ts`) ; Historique : « N passages au tampon ». Un DOUBLON
+  s'ouvre au dépôt TEL QU'IL A ÉTÉ APPRIS (`etatAppris`, correction.ts :
+  imputations, montants, lignes cliquées resurlignées même à une seule
+  imputation, tampon rempli), pas d'après la détection. Bouton
   « Corriger cette facture » en ROUGE (décision utilisateur). pgTAP
   `06_facturation_versions`.
 
