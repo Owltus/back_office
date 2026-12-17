@@ -3842,7 +3842,12 @@ les mots disent ce qui est vrai. »
   un nombre ne se cherche qu'en début de mot. Accents et majuscules ignorés,
   Échap vide la recherche. Numéros et totaux lus en UNE requête
   (`fetchEntetesHistorique`, clé `entetes` sous `numeros`, relue après un
-  tampon) ; le numéro s'affiche aussi sur chaque carte.
+  tampon). CARTE (même jour, demande utilisateur) : sous le fournisseur le
+  NUMÉRO, à droite « Facture du jj/mm/aaaa » et le total HT de la facture
+  (somme des imputations à défaut) ; numéro ou date inconnus = place VIDE,
+  jamais le fichier ni l'heure du tampon à la place (décision utilisateur).
+  Dépliée : N° de facture, Date de la facture, Total HT, Total TTC (vides si
+  inconnus), Tamponnée le, Fichier.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

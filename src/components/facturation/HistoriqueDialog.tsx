@@ -328,7 +328,9 @@ export function HistoriqueDialog({
                   <span className="h-px flex-1 bg-primary/20" />
                 </div>
                 {m.entries.map((e) => {
-                  const totalFacture = totalDe(e)
+                  const entete = entetes?.[e.hash]
+                  // Le total HT de la facture ; la somme des imputations à défaut.
+                  const totalHt = entete ? entete.ht : totalDe(e)
                   const ouverte = ouvertes.has(e.hash)
                   const idContenu = `historique-${e.hash}`
                   const carte = (
@@ -353,25 +355,25 @@ export function HistoriqueDialog({
                           <h4 className="truncate text-base font-semibold text-foreground">
                             {displayOf(e.issuerKey ?? '')}
                           </h4>
-                          {(entetes?.[e.hash]?.numero || e.nomFichier) && (
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground/80">
-                              {entetes?.[e.hash]?.numero && (
-                                <span className="text-muted-foreground">
-                                  N° {entetes[e.hash].numero}
-                                  {e.nomFichier && ' · '}
-                                </span>
-                              )}
-                              {e.nomFichier}
-                            </p>
-                          )}
+                          {/* Le numéro de la facture ; inconnu, la place reste
+                              vide (décision utilisateur : rien à la place). */}
+                          <p className="mt-0.5 min-h-4 truncate text-xs text-muted-foreground">
+                            {entete?.numero ? `N° ${entete.numero}` : ''}
+                          </p>
                         </div>
                         <div className="ml-auto shrink-0 text-right">
-                          <p className="text-xs text-muted-foreground tabular-nums">
-                            {dateCourte(e.learnedAt)}
+                          {/* La date de la facture ; inconnue, la place reste vide. */}
+                          <p className="min-h-4 text-xs text-muted-foreground tabular-nums">
+                            {entete?.date
+                              ? `Facture du ${jourFr(entete.date)}`
+                              : ''}
                           </p>
-                          {totalFacture !== null && (
+                          {totalHt !== null && (
                             <p className="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
-                              {formatMontant(totalFacture)}
+                              {formatMontant(totalHt)}{' '}
+                              <span className="text-xs font-normal text-muted-foreground">
+                                HT
+                              </span>
                             </p>
                           )}
                         </div>
@@ -433,7 +435,13 @@ export function HistoriqueDialog({
                           })}
                         </ul>
                       )}
-                      {ouverte && <VersionsDe hash={e.hash} />}
+                      {ouverte && (
+                        <VersionsDe
+                          hash={e.hash}
+                          tamponneeLe={e.learnedAt}
+                          fichier={e.nomFichier ?? null}
+                        />
+                      )}
                     </article>
                   )
                   if (!canManage) return <div key={e.hash}>{carte}</div>
@@ -489,42 +497,66 @@ export function HistoriqueDialog({
 /** « Décembre 2026 », heure de Paris. */
 /** Les passages de la facture au tampon, quand il y en a eu plusieurs : chaque
  *  version avec sa date et ses imputations (`versions.ts`). Lu à l'ouverture. */
-function VersionsDe({ hash }: { hash: string }) {
+function VersionsDe({
+  hash,
+  tamponneeLe,
+  fichier,
+}: {
+  hash: string
+  tamponneeLe: string
+  fichier: string | null
+}) {
   const { data } = useQuery({
     queryKey: facturationKeys.versions(hash),
     queryFn: () => fetchVersions(hash),
   })
   if (!data) return null
   const entete = enteteActuel(data)
-  const enTete = entete && (
+  const enTete = (
     <section className="border-t border-border px-4 py-2.5 text-xs">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
         <div className="min-w-0">
           <dt className="text-muted-foreground">N° de facture</dt>
-          <dd className="truncate text-foreground/90">{entete.numero}</dd>
+          <dd className="min-h-4 truncate text-foreground/90 select-all">
+            {entete?.numero ?? ''}
+          </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Date</dt>
-          <dd className="tabular-nums text-foreground/90">
-            {entete.date.split('-').reverse().join('/')}
+          <dt className="text-muted-foreground">Date de la facture</dt>
+          <dd className="min-h-4 tabular-nums text-foreground/90">
+            {entete?.date ? jourFr(entete.date) : ''}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Total HT</dt>
-          <dd className="tabular-nums text-foreground/90">
-            {formatMontant(entete.ht)}
+          <dd className="min-h-4 tabular-nums text-foreground/90">
+            {entete ? formatMontant(entete.ht) : ''}
           </dd>
         </div>
         <div>
           <dt className="text-muted-foreground">Total TTC</dt>
-          <dd className="tabular-nums text-foreground/90">
-            {formatMontant(entete.ttc)}
+          <dd className="min-h-4 tabular-nums text-foreground/90">
+            {entete ? formatMontant(entete.ttc) : ''}
           </dd>
         </div>
+        <div>
+          <dt className="text-muted-foreground">Tamponnée le</dt>
+          <dd className="tabular-nums text-foreground/90">
+            {dateCourte(tamponneeLe)}
+          </dd>
+        </div>
+        {fichier && (
+          <div className="col-span-2 min-w-0 sm:col-span-3">
+            <dt className="text-muted-foreground">Fichier</dt>
+            <dd className="truncate text-foreground/90" title={fichier}>
+              {fichier}
+            </dd>
+          </div>
+        )}
       </dl>
     </section>
   )
-  if (data.length < 2) return enTete || null
+  if (data.length < 2) return enTete
   const derniere = data[data.length - 1].version
   return (
     <>
@@ -569,6 +601,11 @@ function VersionsDe({ hash }: { hash: string }) {
       </section>
     </>
   )
+}
+
+/** « 08/12/2026 » d'un jour « 2026-12-08 ». */
+function jourFr(jour: string): string {
+  return jour.split('-').reverse().join('/')
 }
 
 function nomDuMois(iso: string): string {
