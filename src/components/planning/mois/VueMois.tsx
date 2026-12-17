@@ -298,31 +298,34 @@ export function VueMois({
     echec: string,
     touche?: { salarieId: number; jour: number },
     optimiste?: (d: DonneesShifts) => DonneesShifts,
+    referentielAussi = false,
   ) =>
     // Toute écriture de la grille est annulable (Ctrl+Z, 2026-11-18) : les
     // semaines du mois affiché sont relues avant et après, et cette lecture
     // d'après met l'écran à jour (rien d'autre n'est relu, 2026-12-15).
-    grille.ecrire(action, echec, { optimiste }).then((r) => {
-      if (!r.ok) {
-        notifier(r.message ?? echec, 'danger')
-        return
-      }
-      if (!touche) return
-      const alertes = (semaineFraiche(lundi)?.affectations ?? [])
-        .filter(
-          (a) => a.salarie_id === touche.salarieId && a.jour === touche.jour,
-        )
-        .flatMap((a) => a.alertes)
-      const loi = alertes.find((a) => a.nature === 'loi')
-      if (loi) {
-        notifier(
-          <span>
-            <strong>Règle HCR :</strong> {loi.message}
-          </span>,
-          'danger',
-        )
-      } else if (alertes[0]) notifier(alertes[0].message, 'attention')
-    })
+    grille
+      .ecrire(action, echec, { optimiste, referentiel: referentielAussi })
+      .then((r) => {
+        if (!r.ok) {
+          notifier(r.message ?? echec, 'danger')
+          return
+        }
+        if (!touche) return
+        const alertes = (semaineFraiche(lundi)?.affectations ?? [])
+          .filter(
+            (a) => a.salarie_id === touche.salarieId && a.jour === touche.jour,
+          )
+          .flatMap((a) => a.alertes)
+        const loi = alertes.find((a) => a.nature === 'loi')
+        if (loi) {
+          notifier(
+            <span>
+              <strong>Règle HCR :</strong> {loi.message}
+            </span>,
+            'danger',
+          )
+        } else if (alertes[0]) notifier(alertes[0].message, 'attention')
+      })
 
   /** Ce qui occupe le mois, dit par son nom (le mot « calcul » est réservé
    * au calcul). */
@@ -1597,6 +1600,10 @@ export function VueMois({
               l,
               () => verrouiller(l, !verrouillee),
               "Le verrou n'a pas pu changer",
+              undefined,
+              undefined,
+              // Le verrou vit dans les réglages : ils sont relus.
+              true,
             )
           }}
         />

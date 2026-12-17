@@ -152,11 +152,8 @@ export function caseDe(
           (bilan.jfr_proposes ?? []).includes(jour)),
     }
   }
-  // Repos obligé (2026-11-04) : montré « Repos » avec sa raison, en
-  // proposition ; rien sur une semaine verrouillée.
-  const raison = raisonOblige(bilan, jour)
-  if (raison && !sem.verrouillee && !jourDeRepos(bilan, jour))
-    return { type: 'repos', fixe: false, proposition: true, raison }
+  // Repos obligé : plus dessiné comme un repos (2026-12-17, voir
+  // `statutDuJour`) ; la case est vide, sa raison dite au survol.
   if (!jourDeRepos(bilan, jour)) return null
   const fixe = bilan.repos_fixes.includes(jour)
   // Déduit d'une semaine remplie : une proposition, comme un shift proposé.

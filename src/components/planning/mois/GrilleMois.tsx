@@ -83,6 +83,7 @@ import {
   validationDeCase,
 } from '#/components/planning/mois/mois.ts'
 import { clicOuDoubleClic } from '#/components/planning/doubleClic.ts'
+import { raisonOblige } from '#/components/planning/semaine/edition.ts'
 import { estJfr, jourMois } from '#/lib/planning/feries.ts'
 import type { CaseMois, EtatSemaine } from '#/components/planning/mois/mois.ts'
 import { useMoments } from '#/components/planning/hooks/useMoments.ts'
@@ -202,6 +203,15 @@ export function GrilleMois({
     cases.has(`${sid}|${date}`)
       ? (cases.get(`${sid}|${date}`) ?? null)
       : caseDe(semaines, motifs, sid, date)
+  // Raison d'un repos obligé sur une case vide (2026-12-17) : dite au survol,
+  // la case n'est plus dessinée comme un repos.
+  const obligeDe = (sid: number, date: string) => {
+    const { lundi, jour } = reperer(date)
+    const sem = semaines.get(lundi)
+    if (!sem || sem.verrouillee) return undefined
+    const b = sem.bilan.find((x) => x.salarie_id === sid)
+    return b ? raisonOblige(b, jour) : undefined
+  }
 
   const horaireDe = (id: number | null) =>
     id === null ? undefined : horaires.find((h) => h.id === id)
@@ -513,6 +523,7 @@ export function GrilleMois({
                     mois={mois}
                     jours={jours}
                     lire={lire}
+                    obligeDe={obligeDe}
                     alertes={(lignes.contratsDe.get(s.id) ?? [s]).flatMap((c) =>
                       alertesDe(c.id),
                     )}
@@ -574,6 +585,7 @@ function LigneMois({
   mois,
   jours,
   lire,
+  obligeDe,
   alertes,
   horaireDe,
   couleurDe,
@@ -594,6 +606,7 @@ function LigneMois({
   mois: string
   jours: string[]
   lire: (sid: number, date: string) => CaseMois | null
+  obligeDe?: (sid: number, date: string) => string | undefined
   alertes: AlerteOut[]
   horaireDe: (id: number | null) => Horaire | undefined
   couleurDe: (a: ShiftOut) => string
@@ -797,9 +810,10 @@ function LigneMois({
     const shift = c?.type === 'shift' ? c.shift : undefined
     const h = shift ? horaireDe(shift.type_shift_id) : undefined
     const quand = dateLongue(date)
+    const oblige = shift ? undefined : obligeDe?.(sid(date), date)
     const resume = shift
       ? `${quand} · ${!h ? 'Horaire spécifique ' : h.periode ? `${libelleMoment(h.periode, moments)} ` : ''}${heureAffichee(shift.debut)}–${heureAffichee(shift.fin)}${s.forfait_jours ? '' : ` · ${heures(shift.duree)}`} · ${shift.epinglee ? 'validé' : 'proposition'}`
-      : `${quand} · Non attribué`
+      : `${quand} · Non attribué${oblige ? ` · repos conseillé : ${oblige}` : ''}`
     // « 09:00–17:45 au lieu de 07:00–15:45 » : la place tenue imposait un
     // autre horaire du cycle.
     const auLieuDe = shift

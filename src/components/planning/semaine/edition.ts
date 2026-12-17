@@ -172,20 +172,10 @@ export function statutDuJour(
       genre: m && estEcole(m) ? 'ecole' : 'absence',
     }
   }
-  // Repos obligé (2026-11-04) : un jour qu'aucun service ne peut tenir.
-  // Montré « Repos » avec sa raison, en proposition. Rien sur une semaine
-  // verrouillée : le planning y est réalisé.
-  const raison = raisonOblige(bilan, jour)
-  if (raison && !verrouillee && !jourDeRepos(bilan, jour))
-    return {
-      nom: 'Repos',
-      couleur: NEUTRE,
-      fixe: false,
-      repos: true,
-      proposition: true,
-      raison,
-      genre: 'repos',
-    }
+  // Repos obligé (2026-11-04) : plus dessiné comme un repos depuis le
+  // 2026-12-17 (décision utilisateur : en saisie à la main, « Vider » un
+  // repos doit laisser la case vide). La raison reste dite au survol de la
+  // case vide (`raisonOblige`) et le calcul évite toujours ce jour.
   // Repos seulement s'il est officiel (semaine type) : sinon « non attribué ».
   if (!jourDeRepos(bilan, jour)) return null
   const fixe = bilan.repos_fixes.includes(jour)
@@ -218,16 +208,12 @@ export function validationRepos(
 }
 
 /** Jours de repos à écrire par « Valider » : un repos déduit sur un congé
- * en trop, ou un repos obligé sur un jour vide (2026-11-04). */
+ * en trop. Plus de repos obligé sur un jour vide (2026-12-17) : la case est
+ * vide, valider n'y écrit rien. */
 function joursAValider(b: BilanOut): number[] {
-  return [
-    ...new Set([
-      ...b.repos_deduits.filter((j) => j in b.absences),
-      ...(b.repos_obliges ?? [])
-        .map((o) => o.jour)
-        .filter((j) => !(j in b.absences) && !b.repos_fixes.includes(j)),
-    ]),
-  ].sort((x, y) => x - y)
+  return [...new Set([...b.repos_deduits.filter((j) => j in b.absences)])].sort(
+    (x, y) => x - y,
+  )
 }
 
 /** Repos déduits à écrire validés par « Valider » : toute la semaine, ou un

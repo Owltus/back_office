@@ -194,30 +194,20 @@ describe('repos validés comme les shifts (2026-10-31)', () => {
     nature: 'repos',
   }
   const motifs = [...MOTIFS, repos]
-  it('repos obligé (2026-11-04) : Repos avec sa raison, en proposition, à valider', () => {
+  it('repos obligé (2026-12-17) : la case reste vide, rien à valider', () => {
+    // Décision utilisateur : en saisie à la main, « Vider » un repos doit
+    // laisser la case vide ; le repos obligé n'est plus dessiné.
     const oblige = [{ jour: 3, raison: 'sinon 8 jours de travail' }]
     const b = bilan({ repos_obliges: oblige })
-    expect(statutDuJour(b, 3, motifs)).toMatchObject({
-      nom: 'Repos',
-      proposition: true,
-      raison: 'sinon 8 jours de travail',
-    })
-    expect(validationRepos(b, 3, motifs)).toEqual({
-      valide: false,
-      deduit: true,
-    })
+    expect(statutDuJour(b, 3, motifs)).toBeNull()
+    expect(validationRepos(b, 3, motifs)).toBeNull()
     const semaine = {
       affectations: [],
       bilan: [b],
       verrouillee: false,
     } as unknown as SemaineOut
-    expect(reposAValider(semaine)).toEqual([
-      { salarie_id: b.salarie_id, jour: 3 },
-    ])
-    expect(reposProposesParJour(semaine)[3]).toBe(1)
-    // Semaine verrouillée : rien de proposé.
-    expect(statutDuJour(b, 3, motifs, true)).toBeNull()
-    expect(reposAValider({ ...semaine, verrouillee: true })).toEqual([])
+    expect(reposAValider(semaine)).toEqual([])
+    expect(reposProposesParJour(semaine)[3]).toBe(0)
     // Déjà posé : le repos garde sa raison, rien à réécrire.
     const pose = bilan({
       repos_obliges: oblige,
