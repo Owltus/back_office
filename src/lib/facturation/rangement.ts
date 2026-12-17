@@ -4,12 +4,20 @@
  * surligner et les imputer comme il faut »). Logique PURE.
  *
  * Chaque ligne de produit de la facture (`zonesProduits`) est rangée là où la
- * personne a rangé la MÊME ligne chez ce fournisseur la dernière fois : sa
- * mémoire, ce sont les montants qu'elle a CLIQUÉS sur ses factures tamponnées
- * (journal, `lignes`, provenance « clique »). Deux désignations sont la même
- * ligne quand elles partagent au moins `RESSEMBLANCE_MIN` de leurs mots
- * (« pomme gala cat 1 » et « pomme gala cat 2 ») ; la plus ressemblante gagne,
- * la plus récente à égalité.
+ * personne a rangé la MÊME ligne chez ce fournisseur : sa mémoire, ce sont les
+ * montants qu'elle a CLIQUÉS sur ses factures tamponnées (journal, `lignes`,
+ * provenance « clique »). Deux désignations sont la même ligne quand elles
+ * partagent au moins `RESSEMBLANCE_MIN` de leurs mots (« pomme gala cat 1 » et
+ * « pomme gala cat 2 »).
+ *
+ * LA MAJORITÉ DÉCIDE (2026-12-17, signalement utilisateur : les jus du Fourgon
+ * rangés en Achats PDJ le 10/12 puis cliqués en Food ALC le 16/12, et toutes les
+ * factures suivantes en Food ALC) : chaque fois que la ligne a été rangée compte
+ * pour une voix ; l'imputation qui en a le plus gagne. À égalité, la ligne n'est
+ * PAS rangée (`aTrancher`) et l'écran le dit : une seule facture mal rangée ne
+ * se recopie plus sur les suivantes, et ce qu'on tranche ensuite fait la
+ * majorité. Corriger la facture fautive (« Corriger cette facture ») retire sa
+ * voix.
  *
  * Le rangement s'écrit EXACTEMENT comme des clics (`basculerZone`) : surligné à
  * la couleur de son imputation, montant ajouté, corrigeable d'un clic, appris au
@@ -84,24 +92,42 @@ export function ressemblance(a: readonly string[], b: readonly string[]) {
   return tous ? communs / tous : 0
 }
 
-/** Code de la ligne la plus ressemblante de la mémoire (la plus récente à
- *  égalité), ou `null` sous `RESSEMBLANCE_MIN`. */
+/** Avis de la mémoire sur une ligne : les lignes de la mémoire qui lui
+ *  ressemblent le plus (au moins `RESSEMBLANCE_MIN`) votent pour leur code, la
+ *  majorité gagne. `code` est `null` sans voix ou à égalité ; `partages` liste alors les
+ *  codes à égalité (la ligne a été rangée différemment selon les factures).
+ *  `permis` écarte une imputation interdite AVANT le vote. */
+export function avisLigne(
+  mots: Record<string, number>,
+  memoire: readonly LigneMemoire[],
+  permis: (code: string) => boolean = () => true,
+): { code: string | null; partages: string[] } {
+  const cles = Object.keys(mots)
+  const voix = new Map<string, number>()
+  if (!cles.length) return { code: null, partages: [] }
+  // Seules les lignes LES PLUS ressemblantes votent : « pomme gala » ne prend
+  // pas la voix de « pomme gala catégorie ».
+  const scores = memoire
+    .filter((l) => permis(l.code))
+    .map((l) => ({ code: l.code, s: ressemblance(cles, l.mots) }))
+  const meilleur = Math.max(0, ...scores.map((x) => x.s))
+  if (meilleur >= RESSEMBLANCE_MIN)
+    for (const x of scores)
+      if (x.s >= meilleur - 1e-9) voix.set(x.code, (voix.get(x.code) ?? 0) + 1)
+  if (!voix.size) return { code: null, partages: [] }
+  const max = Math.max(...voix.values())
+  const tete = [...voix].filter(([, n]) => n === max).map(([c]) => c)
+  return tete.length === 1
+    ? { code: tete[0], partages: [] }
+    : { code: null, partages: tete.sort() }
+}
+
+/** Code que la mémoire donne à une ligne (majorité des voix), ou `null`. */
 export function codeDeLigne(
   mots: Record<string, number>,
   memoire: readonly LigneMemoire[],
 ): string | null {
-  const cles = Object.keys(mots)
-  if (!cles.length) return null
-  let meilleur: string | null = null
-  let score = 0
-  for (const l of memoire) {
-    const s = ressemblance(cles, l.mots)
-    if (s > score) {
-      score = s
-      meilleur = l.code
-    }
-  }
-  return score >= RESSEMBLANCE_MIN ? meilleur : null
+  return avisLigne(mots, memoire).code
 }
 
 /** Imputations que le rangement peut donner chez ce fournisseur : les mêmes
@@ -126,6 +152,9 @@ export interface Rangement {
   choixMontants: Record<string, string>
   /** Montants rangés d'office : clé → imputation reçue. */
   rangees: Record<string, string>
+  /** Lignes laissées à ranger parce que le fournisseur les a rangées
+   *  différemment selon les factures : clé → imputations à égalité. */
+  aTrancher: Record<string, string[]>
 }
 
 /**
@@ -143,17 +172,22 @@ export function rangerLignes(
   if (!memoire.length) return null
   const produits = zonesProduits(r)
   const ranges: { cle: string; valeur: number; code: string }[] = []
+  const aTrancher: Record<string, string[]> = {}
   for (const { cle, zone } of produits) {
-    const code = codeDeLigne(zone.designation?.mots ?? {}, memoire)
-    if (code && permis(code)) ranges.push({ cle, valeur: zone.valeur, code })
+    const avis = avisLigne(zone.designation?.mots ?? {}, memoire, permis)
+    if (avis.code) ranges.push({ cle, valeur: zone.valeur, code: avis.code })
+    else if (avis.partages.length) aTrancher[cle] = avis.partages
   }
-  if (!ranges.length) return null
+  if (!ranges.length && !Object.keys(aTrancher).length) return null
   const somme = new Map<string, number>()
   for (const x of ranges)
     somme.set(x.code, (somme.get(x.code) ?? 0) + Math.abs(x.valeur))
   const codes = [...somme.keys()].sort(
     (a, b) => somme.get(b)! - somme.get(a)! || a.localeCompare(b),
   )
+  // Une ligne à trancher : ses imputations sont prêtes, il reste à cliquer.
+  for (const cs of Object.values(aTrancher))
+    for (const c of cs) if (!codes.includes(c)) codes.push(c)
   // Des lignes restent : les imputations proposées peuvent les recevoir.
   if (ranges.length < produits.length)
     for (const c of proposes.map(codeDe))
@@ -166,6 +200,7 @@ export function rangerLignes(
     montants: etat.montants,
     choixMontants: etat.choix,
     rangees: { ...etat.choix },
+    aTrancher,
   }
 }
 

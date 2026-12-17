@@ -230,6 +230,9 @@ export interface InvoiceRecord {
   emetteurEmpreinte?: string
   /** Montants rangés d'office d'après la mémoire du fournisseur (`rangement.ts`),
    *  tant que la personne n'a rien touché. */
+  /** Lignes laissées à ranger : le fournisseur les a rangées différemment
+   *  selon les factures (clé → imputations à égalité, `rangement.ts`). */
+  aTrancher?: Record<string, string[]>
   rangees?: Record<string, string>
   /** Imputation qui reçoit les montants cliqués sur l'aperçu (défaut : la première). */
   imputationActive?: string

@@ -92,6 +92,7 @@ describe('miseAJourSeance', () => {
       montants: { FRUIT: '12,40', BOIS: '8,10' },
       choixMontants: { '0:0': 'FRUIT', '0:1': 'BOIS' },
       rangees: { '0:0': 'FRUIT', '0:1': 'BOIS' },
+      aTrancher: {},
     }
     const p = miseAJourSeance(
       ouverte({ supplierName: 'Martin', codes: ['FRUIT'] }),

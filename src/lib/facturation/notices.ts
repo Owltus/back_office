@@ -10,6 +10,7 @@
  * panneau de droite, près du bouton qui les déclenche.
  */
 
+import { budgetLabel } from '#/lib/facturation/budgetRegistry.ts'
 import { phraseVersions } from '#/lib/facturation/versions.ts'
 import { rangeesEnPlace, resteARanger } from '#/lib/facturation/rangement.ts'
 import { canLearn } from '#/lib/facturation/detect.ts'
@@ -167,6 +168,23 @@ function noticesDeLaFacture(record: InvoiceRecord): Notice[] {
           ? `1 ligne rangée comme sur les factures précédentes de ${record.supplierName.trim()}. À vérifier.`
           : `${rangees} lignes rangées comme sur les factures précédentes de ${record.supplierName.trim()}. À vérifier.`,
     })
+  // Lignes que le fournisseur a rangées différemment selon les factures.
+  const partagees = Object.entries(record.aTrancher ?? {}).filter(
+    ([cle]) => record.choixMontants?.[cle] === undefined,
+  )
+  if (partagees.length) {
+    const noms = [...new Set(partagees.flatMap(([, cs]) => cs))]
+      .map((c) => budgetLabel(c))
+      .join(' ou ')
+    rangement.push({
+      id: 'a-trancher',
+      tone: 'warn',
+      text:
+        partagees.length === 1
+          ? `1 ligne a été rangée tantôt en ${noms} sur les factures précédentes. Cliquez son montant pour choisir : votre choix comptera pour les prochaines.`
+          : `${partagees.length} lignes ont été rangées tantôt en ${noms} sur les factures précédentes. Cliquez leurs montants pour choisir : votre choix comptera pour les prochaines.`,
+    })
+  }
   const reste = resteARanger(record)
   if (reste?.lignes)
     rangement.push({

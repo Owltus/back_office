@@ -31,6 +31,7 @@ type Ouverte = Pick<
   | 'montants'
   | 'choixMontants'
   | 'rangees'
+  | 'aTrancher'
 >
 
 /** Ce qu'il faut patcher sur la facture, ou null si rien ne change (jamais de
@@ -57,10 +58,15 @@ export function miseAJourSeance(
     patch.montants = n.rangement.montants
     patch.choixMontants = n.rangement.choixMontants
     patch.rangees = n.rangement.rangees
-  } else if (Object.keys(r.rangees ?? {}).length) {
+    patch.aTrancher = n.rangement.aTrancher
+  } else if (
+    Object.keys(r.rangees ?? {}).length ||
+    Object.keys(r.aTrancher ?? {}).length
+  ) {
     patch.montants = {}
     patch.choixMontants = {}
     patch.rangees = {}
+    patch.aTrancher = {}
   }
   // Ne garder que ce qui change.
   for (const cle of Object.keys(patch) as (keyof typeof patch &

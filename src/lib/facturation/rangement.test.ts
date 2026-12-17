@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { lignesApprises } from '#/lib/facturation/designations.ts'
 import {
   RESSEMBLANCE_MIN,
+  avisLigne,
   codeDeLigne,
   memoireLignes,
   permisRangement,
@@ -86,10 +87,11 @@ describe('mémoire des lignes', () => {
     expect(ressemblance([], [])).toBe(0)
   })
 
-  it('la ligne la plus ressemblante décide, la plus récente à égalité, rien sous le seuil', () => {
+  it('les lignes les plus ressemblantes votent, la majorité gagne, rien sous le seuil', () => {
     const m = memoire(
       ['pomme gala categorie', 'SNACK'],
       ['pomme gala categorie', 'PDJ'],
+      ['pomme gala categorie', 'SNACK'],
       ['pomme gala', 'FRUIT'],
     )
     expect(codeDeLigne(countTokens('pomme gala categorie'), m)).toBe('SNACK')
@@ -103,6 +105,49 @@ describe('mémoire des lignes', () => {
         memoire(['pomme gala categorie bio', 'FRUIT']),
       ),
     ).toBe('FRUIT')
+  })
+})
+
+describe('une ligne rangée différemment selon les factures', () => {
+  // Le Fourgon : les jus en Achats PDJ le 10/12, cliqués en Food ALC le 16/12.
+  const m = memoire(
+    ['jus pomme fruits rouges', 'FOOD'],
+    ['jus pomme fruits rouges', 'PDJ'],
+  )
+
+  it('à égalité : rien rangé, les deux imputations dites', () => {
+    expect(avisLigne(countTokens('jus pomme fruits rouges'), m)).toEqual({
+      code: null,
+      partages: ['FOOD', 'PDJ'],
+    })
+  })
+
+  it('le choix suivant fait la majorité', () => {
+    const apres = [...m, ...memoire(['jus pomme fruits rouges', 'PDJ'])]
+    expect(codeDeLigne(countTokens('jus pomme fruits rouges'), apres)).toBe(
+      'PDJ',
+    )
+  })
+
+  it('une imputation interdite ne vote pas', () => {
+    expect(
+      avisLigne(countTokens('jus pomme fruits rouges'), m, (c) => c !== 'FOOD'),
+    ).toEqual({ code: 'PDJ', partages: [] })
+  })
+
+  it('la facture : la ligne à trancher reste à cliquer, ses deux imputations prêtes', () => {
+    const r = rangerLignes(
+      { previews: [facture] },
+      [],
+      memoire(
+        ['pomme gala categorie', 'FRUIT'],
+        ['pomme gala categorie', 'SNACK'],
+        ['jus orange bouteille', 'BOIS'],
+      ),
+    )!
+    expect(r.choixMontants['0:0']).toBeUndefined()
+    expect(r.aTrancher['0:0']).toEqual(['FRUIT', 'SNACK'])
+    expect(r.codes).toEqual(['BOIS', 'FRUIT', 'SNACK'])
   })
 })
 
@@ -120,6 +165,7 @@ describe('rangement d une facture', () => {
       montants: { FRUIT: '12,40 + 30,00', BOIS: '8,10' },
       choixMontants: { '0:0': 'FRUIT', '0:1': 'BOIS', '0:2': 'FRUIT' },
       rangees: { '0:0': 'FRUIT', '0:1': 'BOIS', '0:2': 'FRUIT' },
+      aTrancher: {},
     })
   })
 

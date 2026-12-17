@@ -267,6 +267,24 @@ describe('invoiceNotices — chaque branche', () => {
     expect(ids[0]).toBe('apprentissage-annule')
   })
 
+  it('ligne rangée différemment selon les factures → le dit, jusqu’au clic', () => {
+    const r = baseRecord({
+      codes: ['MONO01', 'MONO02'],
+      comptes: {},
+      supplierName: 'Martin',
+      aTrancher: { '0:0': ['MONO01', 'MONO02'] },
+    })
+    const n = invoiceNotices(r).find((x) => x.id === 'a-trancher')
+    expect(n?.text).toMatch(
+      /^1 ligne a été rangée tantôt en .+ ou .+ sur les factures précédentes\. Cliquez son montant pour choisir/,
+    )
+    expect(
+      invoiceNotices({ ...r, choixMontants: { '0:0': 'MONO01' } }).some(
+        (x) => x.id === 'a-trancher',
+      ),
+    ).toBe(false)
+  })
+
   it('PDF déposé déjà tamponné → le dit en tête, puis le doublon', () => {
     const notices = invoiceNotices(
       baseRecord({

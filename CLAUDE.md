@@ -3701,8 +3701,12 @@ les mots disent ce qui est vrai. »
   ni récapitulatif ni mention légale, pas au-dessus du total HT) va à l'imputation
   où la personne a CLIQUÉ la même ligne chez ce fournisseur (colonne `lignes` de
   ses 40 dernières factures du journal, lue avec `fetchSavoirEmetteur` ; même
-  ligne = 60 % de mots communs, la plus récente à égalité ; clics douteux
-  exclus). Mêmes limites que la détection (`permisRangement` : interdiction,
+  ligne = 60 % de mots communs ; clics douteux exclus). LA MAJORITÉ DÉCIDE
+  (même jour, signalement utilisateur : jus du Fourgon en Achats PDJ le 10/12,
+  cliqués en Food ALC le 16/12, recopiés ensuite en Food ALC) : les lignes les
+  plus ressemblantes votent ; à égalité, rien n'est rangé, les deux
+  imputations sont prêtes et l'écran le dit (`aTrancher`, avis « a-trancher »).
+  Banc : 6 → 5 lignes fausses, 33 → 32 justes. Mêmes limites que la détection (`permisRangement` : interdiction,
   deux refus de suite, règle « Toujours pour ce fournisseur ») ; une imputation
   ajoutée compte comme proposée (la retirer est un refus). Le patch après un
   tampon garde la mémoire puis la relit. Écrit comme des clics

@@ -413,6 +413,7 @@ async function processInvoice(
         montants: rangement.montants,
         choixMontants: rangement.choixMontants,
         rangees: rangement.rangees,
+        aTrancher: rangement.aTrancher,
       }),
       // Compte : compte HABITUEL de l'émetteur (mémoire) s'il existe pour ce code, sinon compte
       // unique du code, sinon à choisir (couple code+compte).
