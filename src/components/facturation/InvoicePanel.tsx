@@ -66,6 +66,7 @@ import {
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
   noterEntete,
+  noterXml,
   noterVersionPdf,
   reapprendreDocument,
   marquerSansMots,
@@ -845,10 +846,14 @@ export function InvoicePanel({
         const h = record.hash
         // Puis l'en-tête (numéro, date, totaux) sur cette même version.
         const entete = enteteAEnregistrer(record)
+        const xml = record.xmlFacture
         hashBytes(new Uint8Array(pdfTamponne).buffer)
           .then((e) => noterVersionPdf(h, e))
           .catch((err: unknown) => log.warn('facturation', err))
           .then(() => (entete ? noterEntete(h, entete) : null))
+          .catch((err: unknown) => log.warn('facturation', err))
+          // Puis tout le XML, rangé, pour plus tard (rien ne le lit encore).
+          .then(() => (xml ? noterXml(h, xml) : null))
           .then(() =>
             Promise.all([
               queryClient.invalidateQueries({

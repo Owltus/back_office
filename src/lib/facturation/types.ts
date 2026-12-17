@@ -244,6 +244,11 @@ export interface InvoiceRecord {
    *  une case est retouchée ; `null` sans XML. */
   enteteXmlOrigine?:
     import('#/lib/facturation/entete.ts').EnteteXmlOrigine | null
+  /** XML de la facture électronique (pièces jointes en base64 vidées), gardé
+   *  en base au tampon avec ses données rangées (`facturXDonnees.ts`). */
+  xmlFacture?: string
+  /** SIREN du vendeur donné par le XML (il fait foi sur celui lu dans le texte). */
+  sirenXml?: string
   /** La facture électronique est un avoir. */
   avoir?: boolean
   /** Lignes laissées à ranger : le fournisseur les a rangées différemment

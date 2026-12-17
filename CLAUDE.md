@@ -3812,6 +3812,21 @@ les mots disent ce qui est vrai. »
   la file, sous une AUTRE empreinte : avertissement `doublon-numero` en tête
   des messages (`doublonNumero.ts`), JAMAIS un blocage ; le doublon par
   empreinte reste la preuve et passe avant.
+  ÉMETTEUR DU XML (même jour, demande utilisateur) : le SIREN du vendeur donné
+  par le XML fait foi (`sirenEmetteur(…, sirenXml)`, jamais celui de l'hôtel,
+  gardé sur la facture pour la séance) ; un fournisseur INCONNU reçoit le nom
+  OFFICIEL du XML, un connu garde son nom appris (sa clé ne bouge pas).
+  RÉSERVE DE DONNÉES (même jour, demande utilisateur : « un maximum de données
+  organisées, on les utilisera plus tard ») : au tampon, le XML entier (pièces
+  jointes en base64 vidées, `xmlAGarder`) et sa forme rangée
+  (`facturXDonnees.ts`, `lireDonneesFacture`, `VERSION_DONNEES` : document,
+  vendeur, acheteur, livraison, références, paiement et IBAN, échéance,
+  période, TVA par taux, remises et frais, totaux, lignes avec quantités, prix,
+  codes, lots / DLUO) vont dans `facturation_xml` (une ligne par facture,
+  remplacée au tampon suivant ; LECTURE GESTION SEULE, IBAN et contacts ;
+  RPC `facturation_noter_xml`, migration `20261217160000`). RIEN ne la lit
+  encore. Vérifié sur les 15 factures électroniques réelles : somme des lignes
+  = total des lignes, TVA par taux = TVA totale, pour toutes.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 

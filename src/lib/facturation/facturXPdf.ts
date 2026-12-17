@@ -55,11 +55,11 @@ function piecesJointes(doc: PDFDocument): Map<string, PDFRawStream> {
   return out
 }
 
-/** La facture électronique portée par le PDF, ou `null` (pas de XML, XML
- *  illisible, PDF chiffré). Ne lève jamais. */
-export async function lireFacturXPdf(
+/** Le texte du XML de la facture électronique joint au PDF, ou `null` (pas de
+ *  XML, PDF illisible ou chiffré). Ne lève jamais. */
+export async function lireXmlPdf(
   octets: ArrayBuffer | Uint8Array,
-): Promise<FactureXml | null> {
+): Promise<string | null> {
   try {
     const doc = await PDFDocument.load(octets, {
       ignoreEncryption: true,
@@ -68,9 +68,16 @@ export async function lireFacturXPdf(
     const pieces = piecesJointes(doc)
     const nom = choisirPieceXml([...pieces.keys()])
     if (!nom) return null
-    const xml = decoderXml(decodePDFRawStream(pieces.get(nom)!).decode())
-    return lireFactureXml(xml)
+    return decoderXml(decodePDFRawStream(pieces.get(nom)!).decode())
   } catch {
     return null
   }
+}
+
+/** La facture électronique portée par le PDF, ou `null`. Ne lève jamais. */
+export async function lireFacturXPdf(
+  octets: ArrayBuffer | Uint8Array,
+): Promise<FactureXml | null> {
+  const xml = await lireXmlPdf(octets)
+  return xml === null ? null : lireFactureXml(xml)
 }

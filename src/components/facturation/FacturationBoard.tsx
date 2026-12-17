@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { lireFactureXml } from '#/lib/facturation/facturX.ts'
+import { xmlAGarder } from '#/lib/facturation/facturXDonnees.ts'
 import {
   doublonParNumero,
   normaliserNumero,
@@ -179,8 +181,16 @@ interface Modele {
 
 /** SIREN de l'émetteur parmi ceux lus sur la facture (étape 2 du plan
  *  facturation-seance-tampon) : jamais celui de l'hôtel. */
-const sirenEmetteur = (text: string, m: Modele): string | undefined =>
-  choisirSiren(extractSirens(text), m.issuers, text, m.sirensHotel)
+const sirenEmetteur = (
+  text: string,
+  m: Modele,
+  /** SIREN du vendeur donné par le XML de la facture électronique : il fait
+   *  foi (jamais celui de l'hôtel). */
+  sirenXml?: string,
+): string | undefined =>
+  sirenXml && !m.sirensHotel?.has(sirenXml)
+    ? sirenXml
+    : choisirSiren(extractSirens(text), m.issuers, text, m.sirensHotel)
 
 const SAVOIR_VIDE = savoirGlobalVide()
 
@@ -310,8 +320,9 @@ async function processInvoice(
       },
     )
     // Facture électronique : son XML (numéro, date, totaux) fait foi.
-    const { lireFacturXPdf } = await import('#/lib/facturation/facturXPdf.ts')
-    const factureXml = await lireFacturXPdf(octets.slice(0))
+    const { lireXmlPdf } = await import('#/lib/facturation/facturXPdf.ts')
+    const xmlBrut = await lireXmlPdf(octets.slice(0))
+    const factureXml = xmlBrut === null ? null : lireFactureXml(xmlBrut)
     const net = await retirerTampon(octets)
     if (net) {
       file = new File([new Uint8Array(net)], nomSansTampon(file.name), {
@@ -357,7 +368,8 @@ async function processInvoice(
     // SIREN lu sur la facture (SIRET/SIREN validé Luhn) : identité émetteur fiable, calculée
     // UNE fois ici puis portée par le record → clé canonique cohérente pour reconnaître,
     // apprendre et curer. undefined si aucun numéro valide (repli nom).
-    let siren = sirenEmetteur(res.text, modele)
+    const sirenXml = factureXml?.vendeur.siren ?? undefined
+    let siren = sirenEmetteur(res.text, modele, sirenXml)
     // Pré-remplissage de l'émetteur, par priorité : émetteur DÉJÀ appris (reconnu par SIREN
     // d'abord, sinon par son nom dans le texte) > fournisseur de la liste livrée > vide
     // (jamais deviné). Résolu AVANT la détection : son histoire décide.
@@ -399,7 +411,7 @@ async function processInvoice(
     // Modèle RELU après ces attentes : ce qui a été lu ou appris entre-temps n'a
     // pas touché cette facture (encore « en lecture »), elle le manquerait.
     modele = lireModele()
-    siren = sirenEmetteur(res.text, modele)
+    siren = sirenEmetteur(res.text, modele, sirenXml)
     known = emetteurDeFacture(
       { text: res.text, siren, emetteurEmpreinte },
       modele.issuers,
@@ -461,7 +473,12 @@ async function processInvoice(
       duplicate: connus.has(hash),
       versions,
       versionDeposee: parPdf?.version,
-      supplierName: nom ?? '',
+      // Fournisseur déjà connu : son nom tel qu'il a été appris (sa clé ne
+      // bouge pas) ; sinon le nom OFFICIEL donné par le XML.
+      supplierName: nom ?? factureXml?.vendeur.nom ?? '',
+      sirenXml,
+      // Le XML entier, gardé en base au tampon (`facturXDonnees.ts`).
+      xmlFacture: factureXml && xmlBrut ? xmlAGarder(xmlBrut) : undefined,
       // En-tête : celui du dernier passage au tampon (doublon), sinon le XML
       // de la facture électronique, sinon ce qui est lu sur la page.
       ...enteteAuDepot(
@@ -720,7 +737,7 @@ export function FacturationBoard() {
         sirensHotel,
       }
       // SIREN rechoisi : celui de l'hôtel, connu en cours de séance, est écarté.
-      const siren = sirenEmetteur(r.text, m)
+      const siren = sirenEmetteur(r.text, m, r.sirenXml)
       // Histoire de ce fournisseur pas encore lue : la demander (`emetteurDetecte`)
       // et attendre, au lieu d'annoncer une lecture échouée.
       const cle = emetteurDeFacture({ ...r, siren }, issuers)?.name

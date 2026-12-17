@@ -1,4 +1,5 @@
 import { supabase } from '#/lib/supabase.ts'
+import { lireDonneesFacture } from '#/lib/facturation/facturXDonnees.ts'
 import type { FactureNumerotee } from '#/lib/facturation/doublonNumero.ts'
 import { FACTURES_MEMOIRE, memoireLignes } from '#/lib/facturation/rangement.ts'
 import { log } from '#/lib/log.ts'
@@ -1178,4 +1179,18 @@ export async function fetchNumerosEmetteur(
     })
   }
   return out
+}
+
+/** Le XML de la facture électronique et ses données rangées, gardés pour plus
+ *  tard (`facturation_xml`, une ligne par facture, remplacée au tampon
+ *  suivant). Rien ne les lit encore. */
+export async function noterXml(hash: string, xml: string): Promise<void> {
+  const donnees = lireDonneesFacture(xml)
+  if (!donnees) return
+  const { error } = await supabase.rpc('facturation_noter_xml', {
+    p_hash: hash,
+    p_donnees: donnees,
+    p_xml: xml,
+  })
+  if (error) throw error
 }
