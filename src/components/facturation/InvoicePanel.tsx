@@ -847,9 +847,15 @@ export function InvoicePanel({
           .catch((err: unknown) => log.warn('facturation', err))
           .then(() => (entete ? noterEntete(h, entete) : null))
           .then(() =>
-            queryClient.invalidateQueries({
-              queryKey: facturationKeys.versions(h),
-            }),
+            Promise.all([
+              queryClient.invalidateQueries({
+                queryKey: facturationKeys.versions(h),
+              }),
+              // Le numéro de cette facture compte désormais pour les doublons.
+              queryClient.invalidateQueries({
+                queryKey: ['facturation', 'numeros'],
+              }),
+            ]),
           )
           .catch((err: unknown) => log.warn('facturation', err))
       }

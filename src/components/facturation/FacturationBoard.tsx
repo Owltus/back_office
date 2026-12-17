@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  doublonParNumero,
+  normaliserNumero,
+  phraseDoublonNumero,
+} from '#/lib/facturation/doublonNumero.ts'
 import { enteteAuDepot, enteteLu } from '#/lib/facturation/entete.ts'
 import { enteteActuel } from '#/lib/facturation/versions.ts'
 import { useStore } from '@tanstack/react-store'
@@ -42,6 +47,7 @@ import {
   fetchHashesConnus,
   fetchVersionParPdf,
   fetchVersions,
+  fetchNumerosEmetteur,
 } from '#/lib/facturation/cloudService.ts'
 import {
   cleTampon,
@@ -819,6 +825,46 @@ export function FacturationBoard() {
 
   const selected = records.find((r) => r.id === selectedId) ?? null
 
+  // Doublon par NUMÉRO (surcouche du doublon par empreinte) : même fournisseur
+  // et même numéro qu'une facture déjà tamponnée, ou qu'une autre de la file.
+  // Un avertissement, jamais un blocage.
+  const cleSelection =
+    selected && selected.status === 'ready' && !selected.duplicate
+      ? cleEmetteur(selected.supplierName, selected.siren, issuers)
+      : ''
+  const numerosQ = useQuery({
+    queryKey: facturationKeys.numeros(cleSelection),
+    queryFn: () => fetchNumerosEmetteur(cleSelection),
+    enabled:
+      cleSelection !== '' && normaliserNumero(selected?.numeroFacture) !== '',
+    staleTime: 60_000,
+  })
+  const doublonNumero = useMemo(() => {
+    if (!selected || !cleSelection) return null
+    const versFile = (r: InvoiceRecord) => ({
+      id: r.id,
+      hash: r.hash,
+      issuer:
+        r.status === 'ready'
+          ? cleEmetteur(r.supplierName, r.siren, issuers)
+          : '',
+      numero: r.numeroFacture,
+      nomFichier: r.fileName,
+    })
+    const d = doublonParNumero(
+      versFile(selected),
+      numerosQ.data ?? [],
+      records.filter((r) => !r.duplicate).map(versFile),
+    )
+    return d
+      ? phraseDoublonNumero(
+          d,
+          selected.numeroFacture ?? '',
+          selected.supplierName,
+        )
+      : null
+  }, [selected, cleSelection, numerosQ.data, records, issuers])
+
   // Anomalies de l'émetteur SÉLECTIONNÉ (outliers) → pastille orange sur l'engrenage.
   // Contextuel : le badge suit l'émetteur affiché, comme le modal de contrôle.
   const anomalyCount = useMemo(() => {
@@ -1093,7 +1139,9 @@ export function FacturationBoard() {
               <CenterPlaceholder record={selected} />
             )}
           </div>
-          {selected && <InvoiceNotices record={selected} />}
+          {selected && (
+            <InvoiceNotices record={selected} doublonNumero={doublonNumero} />
+          )}
         </section>
 
         {/* COLONNE DROITE : galaxie (prévisualisation) au-dessus de l'imputation. */}

@@ -1,4 +1,5 @@
 import { supabase } from '#/lib/supabase.ts'
+import type { FactureNumerotee } from '#/lib/facturation/doublonNumero.ts'
 import { FACTURES_MEMOIRE, memoireLignes } from '#/lib/facturation/rangement.ts'
 import { log } from '#/lib/log.ts'
 import type { EntreeApprise } from '#/lib/facturation/correction.ts'
@@ -1142,4 +1143,39 @@ export async function forgetLearnedDoc(hash: string): Promise<boolean | null> {
   if (error) throw error
   const v: unknown = data
   return typeof v === 'boolean' ? v : null
+}
+
+/** Factures déjà tamponnées d'UN fournisseur qui portent un numéro (dernière
+ *  version de chacune), pour le doublon par numéro. Propage l'erreur. */
+export async function fetchNumerosEmetteur(
+  issuer: string,
+): Promise<FactureNumerotee[]> {
+  const { data, error } = await supabase
+    .from('facturation_versions')
+    .select('hash, version, issuer, numero, created_at, nom_fichier')
+    .eq('issuer', issuer)
+    .not('numero', 'is', null)
+    .order('version', { ascending: false })
+    .limit(500)
+  if (error) throw error
+  const vu = new Set<string>()
+  const out: FactureNumerotee[] = []
+  for (const r of (data ?? []) as {
+    hash: string
+    issuer: string
+    numero: string
+    created_at: string
+    nom_fichier: string | null
+  }[]) {
+    if (vu.has(r.hash)) continue
+    vu.add(r.hash)
+    out.push({
+      hash: r.hash,
+      issuer: r.issuer,
+      numero: r.numero,
+      tamponneeLe: r.created_at,
+      nomFichier: r.nom_fichier,
+    })
+  }
+  return out
 }

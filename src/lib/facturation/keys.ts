@@ -26,6 +26,8 @@ export const facturationKeys = {
   journal: () => ['facturation', 'journal'] as const,
   /** Versions d'UNE facture (chaque passage au tampon, `versions.ts`). */
   versions: (hash: string) => ['facturation', 'versions', hash] as const,
+  /** Numéros des factures déjà tamponnées d'un fournisseur (`doublonNumero.ts`). */
+  numeros: (issuer: string) => ['facturation', 'numeros', issuer] as const,
   budgetLines: () => ['facturation', 'budgetLines'] as const,
   comptes: () => ['facturation', 'comptes'] as const,
   /** Emplacements du tampon : préfixe de toutes les lectures (patch après un

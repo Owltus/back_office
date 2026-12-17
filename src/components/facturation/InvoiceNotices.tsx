@@ -50,12 +50,22 @@ const TONE: Record<NoticeTone, ToneStyle> = {
 // Gravité croissante : la carte adopte le ton le plus fort présent.
 const RANK: Record<NoticeTone, number> = { info: 0, ok: 1, warn: 2, error: 3 }
 
-export function InvoiceNotices({ record }: { record: InvoiceRecord }) {
-  const notices = invoiceNotices(record)
+export function InvoiceNotices({
+  record,
+  doublonNumero = null,
+}: {
+  record: InvoiceRecord
+  doublonNumero?: string | null
+}) {
+  const notices = invoiceNotices(record, doublonNumero)
   if (notices.length === 0) return null
-  const dominant = notices.reduce((a, b) => (RANK[b.tone] > RANK[a.tone] ? b : a))
+  const dominant = notices.reduce((a, b) =>
+    RANK[b.tone] > RANK[a.tone] ? b : a,
+  )
   return (
-    <div className={cn('shrink-0 rounded-xl border p-3', TONE[dominant.tone].card)}>
+    <div
+      className={cn('shrink-0 rounded-xl border p-3', TONE[dominant.tone].card)}
+    >
       <ul className="flex flex-col gap-2">
         {notices.map((n) => {
           const { icon: Icon, fg } = TONE[n.tone]

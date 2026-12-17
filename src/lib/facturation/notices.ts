@@ -38,8 +38,20 @@ export interface Notice {
 }
 
 /** Messages à afficher pour une facture, le plus important d'abord. En pratique un seul. */
-export function invoiceNotices(record: InvoiceRecord): Notice[] {
-  const notices = noticesDeLaFacture(record)
+export function invoiceNotices(
+  record: InvoiceRecord,
+  /** Même fournisseur et même numéro qu'une autre facture (`doublonNumero.ts`). */
+  doublonNumero: string | null = null,
+): Notice[] {
+  const base = noticesDeLaFacture(record)
+  // Dit en tête tant que la facture est à traiter, sans rien masquer.
+  const notices =
+    doublonNumero && record.status === 'ready' && !record.learned
+      ? [
+          { id: 'doublon-numero', tone: 'warn' as const, text: doublonNumero },
+          ...base,
+        ]
+      : base
   // PDF déposé déjà tamponné : dit en tête, tant que la facture est à traiter.
   return record.tamponRetire && record.status === 'ready' && !record.learned
     ? [

@@ -3797,6 +3797,14 @@ les mots disent ce qui est vrai. »
   `retirerTampon` gardent le XML à l'octet près (vérifié sur 13 factures
   réelles, figé par `facturX.test.ts`). Non fait : le SIREN et les lignes du
   XML ne servent pas encore à la reconnaissance ni au rangement.
+  DOUBLON PAR NUMÉRO (même jour, demande utilisateur, « une surcouche ») :
+  même fournisseur (clé émetteur) ET même numéro (`normaliserNumero` :
+  lettres et chiffres, capitales, sans zéros de tête) qu'une facture déjà
+  tamponnée (`fetchNumerosEmetteur`, dernière version de chaque facture,
+  index `facturation_versions_issuer_numero_idx`) ou qu'une autre facture de
+  la file, sous une AUTRE empreinte : avertissement `doublon-numero` en tête
+  des messages (`doublonNumero.ts`), JAMAIS un blocage ; le doublon par
+  empreinte reste la preuve et passe avant.
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
