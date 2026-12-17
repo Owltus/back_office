@@ -1,13 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  fetchEntetesHistorique,
-  fetchVersions,
-} from '#/lib/facturation/cloudService.ts'
+import { fetchEntetesHistorique } from '#/lib/facturation/cloudService.ts'
 import { rechercheur } from '#/lib/facturation/rechercheHistorique.ts'
 import type { FicheHistorique } from '#/lib/facturation/rechercheHistorique.ts'
 import { facturationKeys } from '#/lib/facturation/keys.ts'
-import { dateVersion, enteteActuel } from '#/lib/facturation/versions.ts'
 import { clesDuJournal, codeDe } from '#/lib/facturation/cles.ts'
 import {
   Building2,
@@ -164,7 +160,7 @@ export function HistoriqueDialog({
     }))
     return rechercheur(fiches, {
       imputation: budgetLabel,
-      compte: (c) => compteLabel(c) ?? '',
+      compte: compteLabel,
     })
   }, [journal, entetes, displayOf])
   const trouvees = useMemo(
@@ -433,7 +429,22 @@ export function HistoriqueDialog({
                           })}
                         </ul>
                       )}
-                      {ouverte && <VersionsDe hash={e.hash} />}
+                      {ouverte && (
+                        // Dépliée : la date de la facture seule (numéro, totaux
+                        // et heure du tampon sont déjà sur la carte ; les
+                        // passages au tampon ne sont plus listés, décisions
+                        // utilisateur du 2026-12-18).
+                        <section className="border-t border-border px-4 py-2.5 text-xs">
+                          <dl>
+                            <dt className="text-muted-foreground">
+                              Date de la facture
+                            </dt>
+                            <dd className="min-h-4 tabular-nums text-foreground/90">
+                              {entete?.date ? jourFr(entete.date) : ''}
+                            </dd>
+                          </dl>
+                        </section>
+                      )}
                     </article>
                   )
                   if (!canManage) return <div key={e.hash}>{carte}</div>
@@ -487,73 +498,6 @@ export function HistoriqueDialog({
 }
 
 /** « Décembre 2026 », heure de Paris. */
-/** Les passages de la facture au tampon, quand il y en a eu plusieurs : chaque
- *  version avec sa date et ses imputations (`versions.ts`). Lu à l'ouverture. */
-function VersionsDe({ hash }: { hash: string }) {
-  const { data } = useQuery({
-    queryKey: facturationKeys.versions(hash),
-    queryFn: () => fetchVersions(hash),
-  })
-  if (!data) return null
-  const entete = enteteActuel(data)
-  // Dépliée : la date de la facture seule (le numéro, les totaux et l'heure
-  // du tampon sont déjà sur la carte, décision utilisateur du 2026-12-18).
-  const enTete = (
-    <section className="border-t border-border px-4 py-2.5 text-xs">
-      <dl>
-        <dt className="text-muted-foreground">Date de la facture</dt>
-        <dd className="min-h-4 tabular-nums text-foreground/90">
-          {entete?.date ? jourFr(entete.date) : ''}
-        </dd>
-      </dl>
-    </section>
-  )
-  if (data.length < 2) return enTete
-  const derniere = data[data.length - 1].version
-  return (
-    <>
-      {enTete}
-      <section className="border-t border-border px-4 py-2.5">
-        <h5 className="text-xs font-medium text-muted-foreground">
-          {data.length} passages au tampon
-        </h5>
-        <ol className="mt-1.5 flex flex-col gap-1">
-          {[...data].reverse().map((v) => {
-            const total = Object.values(v.montants).reduce((a, b) => a + b, 0)
-            return (
-              <li
-                key={v.version}
-                className="flex items-baseline justify-between gap-3 text-xs"
-              >
-                <span className="min-w-0 truncate text-foreground/90">
-                  <span className="tabular-nums text-muted-foreground">
-                    Version {v.version} · {dateVersion(v.createdAt)}
-                  </span>{' '}
-                  {v.codes.map((c) => budgetLabel(c)).join(', ') ||
-                    'Aucune imputation'}
-                  {v.nature === 'copie' && (
-                    <span className="text-muted-foreground">
-                      {' '}
-                      · retamponnée
-                    </span>
-                  )}
-                  {v.version === derniere && (
-                    <span className="text-muted-foreground"> · fait foi</span>
-                  )}
-                </span>
-                {total > 0 && (
-                  <span className="shrink-0 tabular-nums text-foreground/90">
-                    {formatMontant(total)}
-                  </span>
-                )}
-              </li>
-            )
-          })}
-        </ol>
-      </section>
-    </>
-  )
-}
 
 /** « 08/12/2026 » d'un jour « 2026-12-08 ». */
 function jourFr(jour: string): string {

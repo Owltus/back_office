@@ -3770,7 +3770,8 @@ les mots disent ce qui est vrai. »
   `copie`. Jamais effacées, même si l'apprentissage est oublié. Au dépôt,
   l'empreinte des octets retrouve la facture ET sa version (scans compris) ;
   message « Tamponnée 3 fois… Ce PDF est sa version 2 : la version 3 fait
-  foi. » (`versions.ts`) ; Historique : « N passages au tampon ». Un DOUBLON
+  foi. » (`versions.ts`) ; l'Historique ne liste plus les passages
+  (décision utilisateur du 18/12). Un DOUBLON
   s'ouvre au dépôt TEL QU'IL A ÉTÉ APPRIS (`etatAppris`, correction.ts :
   imputations, montants, lignes cliquées resurlignées même à une seule
   imputation, tampon rempli), pas d'après la détection.
@@ -3847,7 +3848,8 @@ les mots disent ce qui est vrai. »
   droite la date et l'heure du TAMPON (historique au fil de l'eau) et le total
   HT (somme des imputations à défaut). Dépliée : la date de la facture seule
   (vide si inconnue), puis les imputations ; ni fichier, ni numéro, ni totaux
-  en double.
+  en double, ni la liste des passages au tampon (« confusant », 18/12 ; les
+  versions restent en base).
 
 ## Audit complet du 2026-09-28 (relecture de code, 6 zones)
 
