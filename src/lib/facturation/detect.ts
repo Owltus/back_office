@@ -1,3 +1,4 @@
+import { datesLues } from '#/lib/facturation/datesLues.ts'
 import { issuerKey, normalize } from '#/lib/facturation/text.ts'
 
 /*
@@ -19,16 +20,8 @@ export const MIN_LEARN_LEN = 4
 export const canLearn = (supplier: string, siren?: string): boolean =>
   issuerKey(supplier, siren).length >= MIN_LEARN_LEN
 
-const DATE_RE = /\b(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})\b/
-
-/** Première date jj/mm/aaaa du texte (aaaa-mm-jj), sinon null. */
+/** Date d'émission lue sur la page (aaaa-mm-jj), tous formats, sinon null
+ *  (`datesLues`). */
 export function dateDeFacture(text: string): string | null {
-  const m = DATE_RE.exec(text)
-  if (!m) return null
-  const [, d, mo, y] = m
-  const year = y.length === 2 ? `20${y}` : y
-  const dd = d.padStart(2, '0')
-  const mm = mo.padStart(2, '0')
-  if (Number(mm) > 12 || Number(dd) > 31) return null
-  return `${year}-${mm}-${dd}`
+  return datesLues(text).emission
 }

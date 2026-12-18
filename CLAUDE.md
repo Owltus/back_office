@@ -3846,6 +3846,21 @@ les mots disent ce qui est vrai. »
   à payer » n'est plus lue comme total HT (`A_PAYER`, imputations.ts : elle
   donnait le net à payer, faux sur 3 factures) ; « Net HT à payer » reste un
   HT. Toute valeur lue comparable au XML lui est égale.
+  DATES LUES SUR LA PAGE (18/12, demande utilisateur : « les dates ne sont
+  pas toujours dans un format classique… pour tous les formats ») :
+  `datesLues.ts` (pur) lit toute date (07/12/26, 09.12.2026, ISO, « 07 juil.
+  2026 », « 1er décembre », anglais ; jamais dans un numéro « LF-2026-12-07-… »)
+  et la désigne par le libellé PRÉCIS le plus proche avant elle (émission,
+  échéance, ou à écarter : livraison, commande, période…), sinon « date »,
+  « du », « le » ; une ligne d'en-têtes suivie de ses valeurs se lit dans
+  l'ordre ; échéance sinon d'après « à 30 jours », « fin de mois », « à
+  réception ». `dateDeFacture` passe par elle. Mesuré sur les 53 factures de
+  la décade, page seule (XML en corrigé) : émission 53/53 (l'ancien lecteur
+  19), échéance 28/28. ÉCHÉANCE = case FACULTATIVE de l'en-tête
+  (`dateEcheance`, jamais un blocage) : XML (`FactureXml.echeance`), sinon la
+  page, sinon rien ; un doublon reprend celle de sa dernière version et la
+  complète sinon ; posée après `noterXml` par `facturation_version_echeance`
+  (migration `20261218110000`, gestion), donc corrigeable à la main.
   RECHERCHE DANS L'HISTORIQUE (même jour, demande utilisateur) : barre en
   haut de la fenêtre Historique (`rechercheHistorique.ts`, pur) ; chaque mot
   tapé doit se retrouver dans la facture : fournisseur, fichier, numéro

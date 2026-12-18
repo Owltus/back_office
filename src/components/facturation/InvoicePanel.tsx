@@ -66,6 +66,7 @@ import {
   forgetLearnedDoc,
   learnInvoiceDocumentV2,
   noterEntete,
+  noterEcheance,
   noterXml,
   noterVersionPdf,
   reapprendreDocument,
@@ -854,6 +855,12 @@ export function InvoicePanel({
           .catch((err: unknown) => log.warn('facturation', err))
           // Puis tout le XML, rangé, pour plus tard (rien ne le lit encore).
           .then(() => (xml ? noterXml(h, xml) : null))
+          .catch((err: unknown) => log.warn('facturation', err))
+          // L'échéance de l'en-tête (XML ou page, corrigeable) fait foi.
+          .then(() =>
+            entete ? noterEcheance(h, entete.echeance ?? null) : null,
+          )
+          .catch((err: unknown) => log.warn('facturation', err))
           .then(() =>
             Promise.all([
               queryClient.invalidateQueries({

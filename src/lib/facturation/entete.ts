@@ -13,6 +13,7 @@
  *   avertissement, jamais un blocage.
  */
 
+import { datesLues } from '#/lib/facturation/datesLues.ts'
 import { estAvoir } from '#/lib/facturation/facturX.ts'
 import type { FactureXml } from '#/lib/facturation/facturX.ts'
 import { totalHtLu } from '#/lib/facturation/imputations.ts'
@@ -24,6 +25,8 @@ import { termeMontant } from '#/lib/facturation/zonesMontants.ts'
 export interface Entete {
   numeroFacture: string
   invoiceDate: string
+  /** Facultative : jamais un blocage du tampon. */
+  dateEcheance: string
   totalHt: string
   totalTtc: string
   /** Ce que dit le XML de la facture électronique (gardé même quand une case
@@ -139,6 +142,7 @@ export function enteteDepuisXml(x: FactureXml): Entete {
   return {
     numeroFacture: x.numero,
     invoiceDate: x.date ?? '',
+    dateEcheance: x.echeance ?? '',
     totalHt: enTexte(x.ht),
     totalTtc: enTexte(x.ttc),
     enteteXmlOrigine: origineXml(x),
@@ -155,14 +159,14 @@ function origineXml(x: FactureXml): EnteteXmlOrigine {
   }
 }
 
-/** En-tête pré-rempli d'après la page, faute de XML. */
-export function enteteLu(
-  r: Pick<InvoiceRecord, 'previews' | 'text'>,
-  date: string | null,
-): Entete {
+/** En-tête pré-rempli d'après la page, faute de XML : dates lues par
+ *  `datesLues` (tous formats, désignées par leur libellé). */
+export function enteteLu(r: Pick<InvoiceRecord, 'previews' | 'text'>): Entete {
+  const dates = datesLues(r.text ?? '')
   return {
     numeroFacture: numeroLu(r.text ?? '') ?? '',
-    invoiceDate: date ?? '',
+    invoiceDate: dates.emission ?? '',
+    dateEcheance: dates.echeance ?? '',
     totalHt: enTexte(totalHtLu(r)),
     totalTtc: enTexte(totalTtcLu(r)),
     enteteXmlOrigine: null,
@@ -171,7 +175,7 @@ export function enteteLu(
 }
 
 type AvecEntete = Partial<
-  Pick<InvoiceRecord, 'numeroFacture' | 'totalHt' | 'totalTtc'>
+  Pick<InvoiceRecord, 'numeroFacture' | 'totalHt' | 'totalTtc' | 'dateEcheance'>
 > &
   Pick<InvoiceRecord, 'invoiceDate'>
 
@@ -219,16 +223,20 @@ export function enteteAuDepot(
   xml: FactureXml | null,
   lu: Entete,
 ): Entete {
+  // L'échéance, facultative, se complète de la source suivante quand la
+  // première ne l'a pas (une version d'avant cette lecture, un XML sans elle).
+  const echeance = passe?.echeance || xml?.echeance || lu.dateEcheance || ''
   if (passe)
     return {
       numeroFacture: passe.numero,
       invoiceDate: passe.date,
+      dateEcheance: echeance,
       totalHt: termeMontant(passe.ht),
       totalTtc: termeMontant(passe.ttc),
       enteteXmlOrigine: xml ? origineXml(xml) : null,
       avoir: xml ? estAvoir(xml.type) : false,
     }
-  return xml ? enteteDepuisXml(xml) : lu
+  return xml ? { ...enteteDepuisXml(xml), dateEcheance: echeance } : lu
 }
 
 /** L'en-tête tel qu'il part en base, ou `null` s'il est incomplet. */
@@ -241,6 +249,9 @@ export function enteteAEnregistrer(
     date: r.invoiceDate,
     ht: lireMontant(r.totalHt)!,
     ttc: lireMontant(r.totalTtc)!,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(r.dateEcheance ?? '') && {
+      echeance: r.dateEcheance,
+    }),
     // « Lu dans la facture électronique » : les quatre valeurs sont celles du XML.
     xml: CHAMPS.every((c) => sourceChamp(r, c) === 'xml'),
   }

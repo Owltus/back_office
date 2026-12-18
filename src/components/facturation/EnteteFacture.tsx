@@ -10,8 +10,8 @@ import type { InvoiceRecord } from '#/lib/facturation/types.ts'
 import { cn } from '#/lib/utils.ts'
 
 /*
- * En-tête de la facture (2026-12-17) : numéro, date d'émission, total HT et
- * total TTC. Lus dans le XML de la facture électronique quand il y en a un,
+ * En-tête de la facture (2026-12-17) : numéro, date d'émission, échéance
+ * (facultative, 18/12), total HT et total TTC. Lus dans le XML de la facture électronique quand il y en a un,
  * sinon pré-remplis d'après la page ; toujours modifiables. Obligatoires avant
  * le tampon (`raisonBlocageTampon`), gardés dans l'Historique, jamais imprimés
  * sur le tampon. Aucune mention de la provenance à l'écran (décision
@@ -33,7 +33,7 @@ export function EnteteFacture({
   const avecMots = record.previews.some((p) => (p.lignes ?? []).length)
   return (
     <div className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-1.5">
-      <Champ label="N° de facture" id="entete-numero">
+      <Champ label="N° de facture" id="entete-numero" className="col-span-2">
         <Input
           id="entete-numero"
           value={record.numeroFacture ?? ''}
@@ -75,6 +75,14 @@ export function EnteteFacture({
           id="entete-date"
           value={record.invoiceDate}
           onChange={(invoiceDate) => onPatch({ invoiceDate })}
+        />
+      </Champ>
+      <Champ label="Échéance" id="entete-echeance">
+        {/* Facultative : lue dans le XML, sinon sur la page (`datesLues`). */}
+        <DateField
+          id="entete-echeance"
+          value={record.dateEcheance ?? ''}
+          onChange={(dateEcheance) => onPatch({ dateEcheance })}
         />
       </Champ>
       <ChampEuros
@@ -169,14 +177,16 @@ function ChampEuros({
 function Champ({
   label,
   id,
+  className,
   children,
 }: {
   label: string
   id: string
+  className?: string
   children: React.ReactNode
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className={cn('flex min-w-0 flex-col gap-1', className)}>
       <Label htmlFor={id} className="text-xs">
         {label}
       </Label>

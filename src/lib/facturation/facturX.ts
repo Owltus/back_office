@@ -18,6 +18,8 @@ export interface FactureXml {
   numero: string
   /** aaaa-mm-jj */
   date: string | null
+  /** Date d'échéance (aaaa-mm-jj), facultative. */
+  echeance?: string | null
   /** 380 facture, 381 avoir, 384 facture rectificative… */
   type: string
   ht: number | null
@@ -136,6 +138,15 @@ export function lireFactureXml(xml: string): FactureXml | null {
   return {
     numero,
     date: dateIso(bloc(bloc(doc, 'IssueDateTime') ?? '', 'DateTimeString')),
+    echeance: dateIso(
+      bloc(
+        bloc(
+          bloc(xml, 'SpecifiedTradePaymentTerms') ?? '',
+          'DueDateDateTime',
+        ) ?? '',
+        'DateTimeString',
+      ),
+    ),
     type: texte(bloc(doc, 'TypeCode') ?? ''),
     ht: nombre(bloc(somme, 'TaxBasisTotalAmount')),
     tva,

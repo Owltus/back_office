@@ -667,7 +667,7 @@ export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
   const { data, error } = await supabase
     .from('facturation_versions')
     .select(
-      'version, nature, codes, comptes, montants, created_at, numero, date_facture, total_ht, total_ttc, entete_xml',
+      'version, nature, codes, comptes, montants, created_at, numero, date_facture, total_ht, total_ttc, entete_xml, date_echeance',
     )
     .eq('hash', hash)
     .order('version', { ascending: true })
@@ -686,6 +686,7 @@ export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
       total_ht: number | string | null
       total_ttc: number | string | null
       entete_xml: boolean | null
+      date_echeance: string | null
     }[]
   ).map((r) => ({
     version: r.version,
@@ -701,6 +702,7 @@ export async function fetchVersions(hash: string): Promise<VersionFacture[]> {
             date: r.date_facture,
             ht: Number(r.total_ht),
             ttc: Number(r.total_ttc),
+            ...(r.date_echeance && { echeance: r.date_echeance }),
             xml: r.entete_xml === true,
           }
         : undefined,
@@ -723,6 +725,19 @@ export async function noterEntete(
   })
   if (error) throw error
   return typeof data === 'number' ? data : null
+}
+
+/** Échéance de l'en-tête sur la dernière version (`null` l'efface). Posée
+ *  APRÈS `noterXml`, qui y recopie celle du XML : l'en-tête fait foi. */
+export async function noterEcheance(
+  hash: string,
+  echeance: string | null,
+): Promise<void> {
+  const { error } = await supabase.rpc('facturation_version_echeance', {
+    p_hash: hash,
+    p_echeance: echeance,
+  })
+  if (error) throw error
 }
 
 /** La facture et la version dont ce PDF est le PDF tamponné, ou `null`. */

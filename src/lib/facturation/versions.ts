@@ -26,6 +26,8 @@ export interface EnteteVersion {
   date: string
   ht: number
   ttc: number
+  /** Date d'échéance (aaaa-mm-jj), facultative. */
+  echeance?: string
   /** Lu dans le XML de la facture électronique. */
   xml: boolean
 }

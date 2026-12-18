@@ -48,6 +48,7 @@ describe('lecture de l’en-tête', () => {
     expect(enteteDepuisXml(XML)).toEqual({
       numeroFacture: 'FA-42',
       invoiceDate: '2026-12-10',
+      dateEcheance: '',
       totalHt: '52,50',
       totalTtc: '57,75',
       enteteXmlOrigine: {
@@ -73,9 +74,10 @@ describe('lecture de l’en-tête', () => {
         ]),
       ],
     }
-    expect(enteteLu(r, '2026-12-10')).toEqual({
+    expect(enteteLu(r)).toEqual({
       numeroFacture: '01051068',
       invoiceDate: '2026-12-10',
+      dateEcheance: '',
       totalHt: '309,38',
       totalTtc: '326,90',
       enteteXmlOrigine: null,
@@ -114,15 +116,12 @@ describe('lecture de l’en-tête', () => {
 
   it('le net à payer n’est jamais le total HT', () => {
     expect(
-      enteteLu(
-        {
-          text: '',
-          previews: [
-            page([zone(340.25, 'Montant HT TVA Montant TVA Net à payer :')]),
-          ],
-        },
-        null,
-      ).totalHt,
+      enteteLu({
+        text: '',
+        previews: [
+          page([zone(340.25, 'Montant HT TVA Montant TVA Net à payer :')]),
+        ],
+      }).totalHt,
     ).toBe('')
   })
 
@@ -142,7 +141,7 @@ describe('lecture de l’en-tête', () => {
   })
 
   it('au dépôt : le dernier passage au tampon, puis le XML, puis la page', () => {
-    const lu = enteteLu({ text: '', previews: [] }, null)
+    const lu = enteteLu({ text: '', previews: [] })
     const passe = {
       numero: 'CORRIGE',
       date: '2026-12-11',
@@ -153,6 +152,37 @@ describe('lecture de l’en-tête', () => {
     expect(enteteAuDepot(passe, XML, lu).numeroFacture).toBe('CORRIGE')
     expect(enteteAuDepot(null, XML, lu).numeroFacture).toBe('FA-42')
     expect(enteteAuDepot(null, null, lu)).toBe(lu)
+  })
+
+  it('l’échéance : la page sans XML, le XML sinon, et elle se complète', () => {
+    const lu = enteteLu({
+      text: 'Date d’émission 07 déc. 2026 Date d’échéance 06 janv. 2027',
+      previews: [],
+    })
+    expect(lu.invoiceDate).toBe('2026-12-07')
+    expect(lu.dateEcheance).toBe('2027-01-06')
+    const xml = { ...XML, echeance: '2027-01-15' }
+    expect(enteteAuDepot(null, xml, lu).dateEcheance).toBe('2027-01-15')
+    // Un XML sans échéance : celle de la page.
+    expect(enteteAuDepot(null, XML, lu).dateEcheance).toBe('2027-01-06')
+    const passe = { numero: 'A', date: '2026-12-07', ht: 1, ttc: 1, xml: false }
+    expect(
+      enteteAuDepot({ ...passe, echeance: '2027-02-01' }, xml, lu).dateEcheance,
+    ).toBe('2027-02-01')
+    expect(enteteAuDepot(passe, null, lu).dateEcheance).toBe('2027-01-06')
+  })
+
+  it('l’échéance part avec l’en-tête, jamais obligatoire', () => {
+    const r = {
+      numeroFacture: 'A',
+      invoiceDate: '2026-12-07',
+      totalHt: '1,00',
+      totalTtc: '1,20',
+    }
+    expect(enteteAEnregistrer(r)?.echeance).toBeUndefined()
+    expect(
+      enteteAEnregistrer({ ...r, dateEcheance: '2027-01-06' })?.echeance,
+    ).toBe('2027-01-06')
   })
 })
 

@@ -66,7 +66,7 @@ import {
   optionsSavoirGlobal,
   useFacturationModel,
 } from '#/components/facturation/useFacturationModel.ts'
-import { canLearn, dateDeFacture } from '#/lib/facturation/detect.ts'
+import { canLearn } from '#/lib/facturation/detect.ts'
 import { detectV2 } from '#/lib/facturation/detectV2.ts'
 import { choisirEmpreinte } from '#/lib/facturation/empreinte.ts'
 import { countTokens } from '#/lib/facturation/wordpool.ts'
@@ -490,11 +490,7 @@ async function processInvoice(
       xmlFacture: factureXml && xmlBrut ? xmlAGarder(xmlBrut) : undefined,
       // En-tête : celui du dernier passage au tampon (doublon), sinon le XML
       // de la facture électronique, sinon ce qui est lu sur la page.
-      ...enteteAuDepot(
-        enteteActuel(versions ?? []),
-        factureXml,
-        enteteLu(res, dateDeFacture(res.text)),
-      ),
+      ...enteteAuDepot(enteteActuel(versions ?? []), factureXml, enteteLu(res)),
     })
   } catch (e) {
     patchInvoice(record.id, {

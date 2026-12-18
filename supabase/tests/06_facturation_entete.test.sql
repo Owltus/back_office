@@ -8,7 +8,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 set constraints all immediate;
 
-select plan(9);
+select plan(14);
 
 set local session_replication_role = replica;
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, created_at, updated_at)
@@ -84,6 +84,27 @@ select is(
 select is(
   (select count(*)::int from public.facturation_versions where hash = 'essai-absente'),
   0, 'aucune version créée');
+
+-- Échéance (migration 20261218110000).
+select is(
+  pg_temp.faire('a6300000-0000-4000-8000-000000000002',
+    $$select public.facturation_version_echeance('essai-entete-1', '2027-01-08')$$),
+  'err=P0001:not authorized',
+  'échéance sans gestion : refusé');
+select is(
+  pg_temp.g($$select public.facturation_version_echeance('essai-entete-1', '2027-01-08')$$),
+  'ok', 'la gestion pose l''échéance');
+select is(
+  (select format('%s|%s', (select date_echeance from public.facturation_versions where hash = 'essai-entete-1' and version = 2),
+                          coalesce((select date_echeance::text from public.facturation_versions where hash = 'essai-entete-1' and version = 1), '-'))),
+  '2027-01-08|-',
+  'sur la DERNIÈRE version seulement');
+select is(
+  pg_temp.g($$select public.facturation_version_echeance('essai-entete-1', null)$$),
+  'ok', 'null efface');
+select is(
+  (select date_echeance from public.facturation_versions where hash = 'essai-entete-1' and version = 2),
+  null, 'échéance effacée');
 
 select * from finish();
 rollback;

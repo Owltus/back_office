@@ -238,6 +238,8 @@ export interface InvoiceRecord {
    *  est `invoiceDate`), lus dans le XML de la facture électronique ou sur la
    *  page, corrigeables. Obligatoires avant le tampon. */
   numeroFacture?: string
+  /** Date d'échéance (aaaa-mm-jj), facultative : XML, sinon la page. */
+  dateEcheance?: string
   totalHt?: string
   totalTtc?: string
   /** Valeurs de l'en-tête données par le XML (Factur-X), gardées même quand
